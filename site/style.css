@@ -103,10 +103,9 @@ figcaption{padding-top:.65rem;font-weight:500}
 .turn button{font:500 1.7rem/1 var(--text);width:4rem;height:4rem;background:var(--hot);color:#fff;border:0;cursor:pointer}
 .turn button:hover{background:var(--ink)}
 .turn output{font:500 1.6rem/1 var(--display);font-variant-numeric:tabular-nums;margin-left:1rem}
-.look{display:grid;grid-template-columns:minmax(0,10fr) minmax(0,2.4fr);gap:var(--gap);align-items:end}
-.look .split{max-height:80svh}
-.pick{display:flex;flex-direction:column;gap:.6rem}
-.pick button{font:500 1.15rem/1 var(--display);text-align:left;padding:1rem 1.1rem;background:none;color:inherit;border:2px solid currentColor;cursor:pointer}
+.look{display:grid;grid-template-columns:minmax(0,1fr) 11.5rem;gap:1rem}
+.pick{display:flex;flex-direction:column;gap:4px}
+.pick button{flex:1;font:500 1.05rem/1 var(--display);text-align:left;padding:.3rem .8rem;background:none;color:inherit;border:2px solid currentColor;cursor:pointer}
 .pick button[aria-pressed=true]{background:var(--hot);border-color:var(--hot);color:var(--paper)}
 
 /* comparison */
@@ -140,7 +139,9 @@ pre{margin:0;padding-right:8rem!important;background:#f1f1ef;color:var(--ink);pa
 code{font-family:Consolas,"Cascadia Mono",monospace;font-size:.94em}
 
 footer{padding:clamp(2.5rem,6vw,5rem) var(--edge) 2rem;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,24rem);gap:var(--gap);align-items:end}
-footer .word{font:500 clamp(5rem,19vw,17rem)/.8 var(--display);letter-spacing:-.05em;margin-left:-.05em}
+footer .word{font:500 clamp(5rem,19vw,17rem)/.8 var(--display);letter-spacing:-.05em;margin-left:.016em}
+/* the dots of the letters reach past their edge, and those of I stay behind it */
+h1,h2,h3,.reel figcaption b,.owe b{margin-left:.016em}h2.i{margin-left:-.078em}
 footer .barcode svg{width:100%;height:6.5rem;fill:var(--paper)}
 footer .barcode a{display:block;margin-top:.6rem;font-weight:600}
 footer .legal{grid-column:1/-1;border-top:3px solid var(--paper);padding-top:1rem;max-width:none}
@@ -150,6 +151,7 @@ footer .legal{grid-column:1/-1;border-top:3px solid var(--paper);padding-top:1re
  #renders{padding-block:clamp(2.5rem,6vw,4rem)}.reel{grid-template-columns:minmax(0,1fr);grid-template-rows:none}.reel .lead,.reel .turn,.reel .small{grid-area:auto}.reel .lead{padding-top:0}.reel figure{grid-area:auto;display:block}.reel .split{max-width:34rem}.reel figcaption{padding-top:.9rem}
  .hero{min-height:0}.ascii{min-height:0;aspect-ratio:1/1}
  .block{grid-template-columns:minmax(0,1fr)}.shots:not(.n2,.n3){grid-column:1}
+ .pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(8.5rem,1fr))}.pick button{padding:.8rem}
  .bar nav{display:none}.bar .button{margin-left:auto}
  .plain li{grid-template-columns:minmax(0,1fr)}.steps li:not(.plain li){grid-template-columns:3rem minmax(0,1fr)}.steps .code{grid-column:1/-1}
  .mosaic{padding:0}.side{grid-template-rows:none;height:auto;min-height:0}.side a{aspect-ratio:1/1}

@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bitcount+Single:wght@300..700&family=Golos+Text:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="site/style.css?v=7">
+<link rel="stylesheet" href="site/style.css?v=8">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -48,10 +48,10 @@
 			<img src="site/img/crawler.webp" width="1920" height="1080" alt="Desert crawler scene at 153 samples per pixel" data-value="153" data-text="Path tracing, Open Image Denoise">
 		</div>
 		<div class="side">
-			<a href="#ships"><img src="site/img/ship2.webp" width="1280" height="1600" alt="Ship 2, scene by Oscar Creativo"></a>
+			<a href="#renders"><img src="site/img/ship2.webp" width="1280" height="1600" alt="Ship 2, scene by Oscar Creativo"></a>
 			<a href="#shading"><img src="site/img/candles.webp" width="1080" height="1080" alt="Wax candles, subsurface scattering"></a>
 			<a href="#core"><img src="site/img/gems.webp" width="1200" height="900" alt="Gems with photon traced caustics"></a>
-			<a href="#ships"><img src="site/img/ship1.webp" width="1280" height="1600" alt="Ship, scene by Oscar Creativo"></a>
+			<a href="#renders"><img src="site/img/ship1.webp" width="1280" height="1600" alt="Ship, scene by Oscar Creativo"></a>
 		</div>
 	</div>
 	<div class="dial">
@@ -91,19 +91,27 @@
 		<div class="lead"><h3>AOVs</h3><p>Light passes sum to the beauty.</p></div>
 		<dl><div><dt>Light passes</dt><dd>Diffuse direct and indirect, reflection direct and indirect, refraction, subsurface, volume, emission, environment</dd></div><div><dt>Geometry</dt><dd>Albedo, normal, geometric normal, position, UV, depth</dd></div><div><dt>Cryptomatte</dt><dd>Object and material layers</dd></div><div><dt>Deep EXR</dt><dd>Deep scan line files with a depth tolerance</dd></div><div><dt>Info channels</dt><dd>20 types, available in the Live Viewer without changing render settings</dd></div></dl>
 		<div class="look">
-			<div class="split"><img src="site/img/crawler.webp" width="1600" height="900" alt="Beauty" loading="lazy"><img class="over" src="site/img/crawler_wire.webp" width="1600" height="900" alt="Wireframe" loading="lazy"><input type="range" min="0" max="100" value="50" aria-label="Divider between beauty and info channel"></div>
-			<div class="pick" role="group" aria-label="Info channel">
-				<button type="button" aria-pressed="true" data-src="site/img/crawler_wire.webp" data-alt="Wireframe">Wireframe</button>
-				<button type="button" aria-pressed="false" data-src="site/img/crawler_normal.webp" data-alt="Shading normals">Normals</button>
-				<button type="button" aria-pressed="false" data-src="site/img/crawler_ao.webp" data-alt="Ambient occlusion">AO</button>
+			<div class="split"><img src="site/img/crawler.webp" width="1600" height="900" alt="Beauty" loading="lazy"><img class="over" src="site/img/crawler_depth.webp" width="1600" height="900" alt="Depth" loading="lazy"><input type="range" min="0" max="100" value="50" aria-label="Divider between beauty and info channel"></div>
+			<div class="pick" role="group" aria-label="Info channel or clay mode">
+				<button type="button" aria-pressed="true" data-src="site/img/crawler_depth.webp" data-alt="Depth">Depth</button>
+				<button type="button" aria-pressed="false" data-src="site/img/crawler_wire.webp" data-alt="Wireframe">Wireframe</button>
+				<button type="button" aria-pressed="false" data-src="site/img/crawler_normal.webp" data-alt="Normals">Normals</button>
+				<button type="button" aria-pressed="false" data-src="site/img/crawler_tangent.webp" data-alt="Tangents">Tangents</button>
+				<button type="button" aria-pressed="false" data-src="site/img/crawler_position.webp" data-alt="Position">Position</button>
+				<button type="button" aria-pressed="false" data-src="site/img/crawler_uv.webp" data-alt="UV">UV</button>
+				<button type="button" aria-pressed="false" data-src="site/img/crawler_material.webp" data-alt="Material ID">Material ID</button>
+				<button type="button" aria-pressed="false" data-src="site/img/crawler_object.webp" data-alt="Object ID">Object ID</button>
+				<button type="button" aria-pressed="false" data-src="site/img/crawler_ao.webp" data-alt="AO">AO</button>
+				<button type="button" aria-pressed="false" data-src="site/img/crawler_roughness.webp" data-alt="Roughness">Roughness</button>
+				<button type="button" aria-pressed="false" data-src="site/img/crawler_diffuse.webp" data-alt="Diffuse">Diffuse</button>
+				<button type="button" aria-pressed="false" data-src="site/img/crawler_reflection.webp" data-alt="Reflection">Reflection</button>
+				<button type="button" aria-pressed="false" data-src="site/img/crawler_clay.webp" data-alt="Clay">Clay</button>
 			</div>
 		</div>
 	</article>
 	<article class="block" id="integration">
 		<div class="lead"><h3>Cinema 4D</h3><p>Final renders, previews and the Live Viewer share one engine.</p></div>
 		<dl><div><dt>Live Viewer</dt><dd>Octane-style layout, render region, film region, focus and material pickers, A/B comparison, clay mode</dd></div><div><dt>Node Editor</dt><dd>Dedicated editor with live thumbnails. Native Cinema 4D node space</dd></div><div><dt>Scene</dt><dd>Polygons, instances, hair, splines as curves, volumes, deformers. Incremental updates</dd></div><div><dt>Vectron</dt><dd>SDF primitives and operators: union, subtract, intersect, ink, inset, offset, clip, domain transform. Shapes in OSL, displacement by noise or texture</dd></div><div><dt>Conversion</dt><dd>Standard Cinema 4D materials, translated on the fly or converted to nodes</dd></div><div><dt>Octane files</dt><dd>Import .orbx and .ocs, export .orbx</dd></div><div><dt>Octane scenes</dt><dd>.c4d files made with OctaneRender open directly: materials, lights, sky and exposure. Octane need not be installed</dd></div></dl>
-		<div class="shots n3" id="ships"><figure><img src="site/img/ship1.webp" width="1280" height="1600" alt="Ship, rendered in Octa" loading="lazy"><figcaption>Ship. Scene by <a href="https://www.c4dzone.com/en/gallery/oscar-creativo-123178/alb/octane-render-free-scenes-by-oscar-creativo-5823/">Oscar Creativo</a></figcaption></figure><figure><img src="site/img/ship2.webp" width="1280" height="1600" alt="Ship 2, rendered in Octa" loading="lazy"><figcaption>Ship 2. Scene by <a href="https://www.c4dzone.com/en/gallery/oscar-creativo-123178/alb/octane-render-free-scenes-by-oscar-creativo-5823/">Oscar Creativo</a></figcaption></figure><figure><img src="site/img/ship3.webp" width="1280" height="1600" alt="Ship 3, rendered in Octa" loading="lazy"><figcaption>Ship 3. Scene by <a href="https://www.c4dzone.com/en/gallery/oscar-creativo-123178/alb/octane-render-free-scenes-by-oscar-creativo-5823/">Oscar Creativo</a></figcaption></figure></div>
-		<p class="notes small wide">OctaneRender scenes opened in Octa without conversion. Shown with permission of the author.</p>
 	</article>
 </section>
 
@@ -162,7 +170,7 @@
 </section>
 
 <section id="install" aria-labelledby="install-title">
-	<div class="head"><h2 id="install-title">Install</h2><p>Windows 10 or newer, Cinema 4D 2024, a GPU driver with Vulkan ray tracing.</p></div>
+	<div class="head"><h2 id="install-title" class="i">Install</h2><p>Windows 10 or newer, Cinema 4D 2024, a GPU driver with Vulkan ray tracing.</p></div>
 	<ul class="steps plain">
 		<li><h3>Setup</h3><div class="get"><a class="button" href="https://github.com/iaa2005/octa/releases/latest/download/OctaSetup.exe">OctaSetup.exe</a><p>One folder for the plugin, library and cache. No administrator rights. The same program updates, reinstalls and removes it.</p></div></li>
 		<li><h3>Source</h3><div class="code"><pre>git clone https://github.com/iaa2005/octa
@@ -180,6 +188,6 @@ Installer/build.ps1</pre><button class="copy" type="button">Copy</button></div><
 	<div class="barcode"><svg viewBox="0 0 167 40" preserveAspectRatio="none" role="img" aria-label="Barcode: iaa2005/octa"><path d="M0 0h2v40h-2zM3 0h1v40h-1zM6 0h1v40h-1zM11 0h1v40h-1zM16 0h2v40h-2zM19 0h1v40h-1zM22 0h1v40h-1zM25 0h1v40h-1zM27 0h2v40h-2zM33 0h1v40h-1zM36 0h1v40h-1zM38 0h2v40h-2zM44 0h2v40h-2zM48 0h3v40h-3zM53 0h1v40h-1zM55 0h1v40h-1zM58 0h3v40h-3zM62 0h2v40h-2zM66 0h1v40h-1zM69 0h3v40h-3zM73 0h2v40h-2zM77 0h2v40h-2zM80 0h3v40h-3zM85 0h1v40h-1zM88 0h1v40h-1zM90 0h3v40h-3zM95 0h2v40h-2zM99 0h1v40h-1zM103 0h4v40h-4zM108 0h1v40h-1zM110 0h1v40h-1zM115 0h1v40h-1zM117 0h2v40h-2zM121 0h1v40h-1zM124 0h4v40h-4zM129 0h1v40h-1zM132 0h1v40h-1zM135 0h1v40h-1zM137 0h2v40h-2zM143 0h1v40h-1zM146 0h4v40h-4zM152 0h1v40h-1zM154 0h2v40h-2zM159 0h3v40h-3zM163 0h1v40h-1zM165 0h2v40h-2z"/></svg><a href="https://github.com/iaa2005/octa">github.com/iaa2005/octa</a></div>
 	<p class="legal small">MIT license. Octa is not affiliated with OTOY or Maxon. Octane, OctaneRender and Vectron are trademarks of OTOY. Redshift and Cinema 4D are trademarks of Maxon. The project contains no OTOY code, shaders or icons.</p>
 </footer>
-<script src="site/app.js?v=3" defer></script>
+<script src="site/app.js?v=4" defer></script>
 </body>
 </html>
