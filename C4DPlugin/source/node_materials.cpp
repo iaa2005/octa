@@ -1618,42 +1618,70 @@ maxon::Result<void> CreateNodeGraph(BaseMaterial* material, const Char* node)
 	return maxon::OK;
 }
 
-// Octane's materials cannot hold a node graph, so a new material takes their place everywhere.
-static maxon::Result<void> ReplaceOctaneMaterial(BaseMaterial* material, BaseDocument* doc, BaseMaterial*& result)
+// Octane's materials cannot hold a node graph, so new ones take their place everywhere. Node materials
+// know no tiling of tags: every tiling in use gets a material of its own.
+static maxon::Result<void> ReplaceOctaneMaterial(BaseMaterial* material, BaseDocument* doc, BaseMaterial*& last)
 {
 	iferr_scope;
-	ColorSpace colors;
-	colors.Init(doc);
-	MaterialSync recorder(nullptr);
-	recorder.Begin(doc, colors) iferr_return;
-	MaterialBuild build;
-	TranslateOctaneMaterial(material, nullptr, recorder, colors, build) iferr_return;
-	BaseMaterial* target = BaseMaterial::Alloc(Mmaterial);
-	if (!target)
-		return maxon::OutOfMemoryError(MAXON_SOURCE_LOCATION);
-	target->SetName(material->GetName());
-	iferr (WriteNodeMaterial(target, recorder, colors, build, maxon::Delegate<const MaterialBuild*(UInt32)>()))
-	{
-		BaseMaterial::Free(target);
-		return err;
-	}
-	doc->InsertMaterial(target, material);
-	doc->AddUndo(UNDOTYPE::NEWOBJ, target);
-	// The tags that used the old one.
-	std::function<void(BaseObject*)> replace = [&](BaseObject* first) {
+	maxon::BaseArray<TextureTag*> tags;
+	std::function<maxon::Result<void>(BaseObject*)> collect = [&](BaseObject* first) -> maxon::Result<void> {
+		iferr_scope;
 		for (BaseObject* op = first; op; op = op->GetNext())
 		{
 			for (BaseTag* tag = op->GetFirstTag(); tag; tag = tag->GetNext())
 				if (tag->IsInstanceOf(Ttexture) && static_cast<TextureTag*>(tag)->GetMaterial() == material)
 				{
-					doc->AddUndo(UNDOTYPE::CHANGE, tag);
-					static_cast<TextureTag*>(tag)->SetMaterial(target);
+					tags.Append(static_cast<TextureTag*>(tag)) iferr_return;
 				}
-			replace(op->GetDown());
+			collect(op->GetDown()) iferr_return;
 		}
+		return maxon::OK;
 	};
-	replace(doc->GetFirstObject());
-	result = target;
+	collect(doc->GetFirstObject()) iferr_return;
+	auto same = [](const TextureTag* a, const TextureTag* b) {
+		for (const auto& value : { maxon::Pair<Int32, Float>(TEXTURETAG_LENGTHX, 1.0), maxon::Pair<Int32, Float>(TEXTURETAG_LENGTHY, 1.0),
+				maxon::Pair<Int32, Float>(TEXTURETAG_OFFSETX, 0.0), maxon::Pair<Int32, Float>(TEXTURETAG_OFFSETY, 0.0) })
+			if (Abs(GetFloat(a, value.first, value.second) - GetFloat(b, value.first, value.second)) > 1e-6)
+				return false;
+		return true;
+	};
+	ColorSpace colors;
+	colors.Init(doc);
+	Int32 number = 0;
+	do
+	{
+		const TextureTag* placement = tags.IsEmpty() ? nullptr : tags[0];
+		MaterialSync recorder(nullptr);
+		recorder.Begin(doc, colors) iferr_return;
+		MaterialBuild build;
+		TranslateOctaneMaterial(material, placement, recorder, colors, build) iferr_return;
+		BaseMaterial* target = BaseMaterial::Alloc(Mmaterial);
+		if (!target)
+			return maxon::OutOfMemoryError(MAXON_SOURCE_LOCATION);
+		++number;
+		target->SetName(number == 1 ? maxon::String(material->GetName()) : FormatString("@ @", material->GetName(), number));
+		iferr (WriteNodeMaterial(target, recorder, colors, build, maxon::Delegate<const MaterialBuild*(UInt32)>()))
+		{
+			BaseMaterial::Free(target);
+			return err;
+		}
+		doc->InsertMaterial(target, last ? last : material);
+		doc->AddUndo(UNDOTYPE::NEWOBJ, target);
+		last = target;
+		maxon::BaseArray<TextureTag*> rest;
+		for (TextureTag* tag : tags)
+		{
+			if (!same(tag, placement))
+			{
+				rest.Append(tag) iferr_return;
+				continue;
+			}
+			doc->AddUndo(UNDOTYPE::CHANGE, tag);
+			tag->SetMaterial(target);
+		}
+		tags = std::move(rest);
+	}
+	while (!tags.IsEmpty());
 	return maxon::OK;
 }
 
@@ -1715,9 +1743,13 @@ public:
 			if (IsOctaneMaterial(m))
 			{
 				BaseMaterial* replacement = nullptr;
+				Bool complete = true;
 				iferr (ReplaceOctaneMaterial(m, doc, replacement))
+				{
 					GePrint(FormatString("Octa: @: @", m->GetName(), err));
-				if (replacement)
+					complete = false;
+				}
+				if (replacement && complete)
 				{
 					doc->AddUndo(UNDOTYPE::DELETEOBJ, m);
 					m->Remove();
