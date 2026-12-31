@@ -9,7 +9,7 @@
 <meta property="og:description" content="Open source. Vulkan ray tracing. MIT license.">
 <meta property="og:image" content="https://iaa2005.github.io/octa/site/img/hero.jpg">
 <meta property="og:type" content="website">
-<meta name="theme-color" content="#0b0b0b">
+<meta name="theme-color" content="#ff4d00">
 <link rel="icon" href="site/logo.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -18,16 +18,16 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="bar">
+<header class="bar hot">
 	<a class="brand" href="#main"><svg viewBox="306 208 140 148" aria-hidden="true"><path fill-rule="evenodd" d="M445.6 264A55.6 55.6 0 0 0 342 236.2L308.3 295A16.2 16.2 0 0 0 322.3 319.6H337C346 319.6 349.8 325 351.6 333L353.2 340A17 17 0 0 0 382 349.6L391 340.8C397 335 404 335 410.5 338.8L421.5 345.6A15.6 15.6 0 0 0 445.6 332ZM363.5 276.8a14.3 20.6 0 1 1 28.6 0a14.3 20.6 0 1 1-28.6 0ZM403.7 276.8a14.3 20.6 0 1 1 28.6 0a14.3 20.6 0 1 1-28.6 0Z"/></svg>Octa</a>
 	<nav aria-label="Sections"><a href="#features">Features</a><a href="#compare">Compare</a><a href="#roadmap">Roadmap</a><a href="#install">Install</a></nav>
 	<a class="button" href="https://github.com/iaa2005/octa">GitHub</a>
 </header>
 
 <main id="main">
-<div class="hero">
+<div class="hero hot">
 	<div class="pitch">
-		<h1>Unbiased spectral rendering for <em>Cinema&nbsp;4D</em></h1>
+		<h1>Unbiased spectral rendering for Cinema&nbsp;4D</h1>
 		<div>
 			<p>Octa is an open source GPU renderer built on Vulkan ray tracing. Path tracing, photon and PMC kernels, node materials, a Live Viewer, and Octane <code>.orbx</code> import and export.</p>
 			<div class="act"><a class="button" href="https://github.com/iaa2005/octa/releases/latest/download/OctaSetup.exe">Download for Windows</a><a href="https://github.com/iaa2005/octa">View on GitHub</a></div>
@@ -37,14 +37,22 @@
 	<div class="ascii"><canvas role="img" aria-label="Octa ghost logo drawn with characters"></canvas></div>
 </div>
 
-<section class="noise" aria-labelledby="noise-title">
-	<div class="stage">
-		<img src="site/img/crawler_0001.webp" width="1600" height="900" alt="Desert crawler scene at 1 samples per pixel" data-value="1" data-text="Path tracing, no denoiser" loading="lazy">
-		<img src="site/img/crawler_0004.webp" width="1600" height="900" alt="Desert crawler scene at 4 samples per pixel" data-value="4" data-text="Path tracing, no denoiser" loading="lazy">
-		<img src="site/img/crawler_0016.webp" width="1600" height="900" alt="Desert crawler scene at 16 samples per pixel" data-value="16" data-text="Path tracing, no denoiser" loading="lazy">
-		<img src="site/img/crawler_0064.webp" width="1600" height="900" alt="Desert crawler scene at 64 samples per pixel" data-value="64" data-text="Path tracing, no denoiser" loading="lazy">
-		<img src="site/img/crawler_0256.webp" width="1600" height="900" alt="Desert crawler scene at 256 samples per pixel" data-value="256" data-text="Path tracing, no denoiser" loading="lazy">
-		<img src="site/img/crawler.webp" width="1920" height="1080" alt="Desert crawler scene at 153 samples per pixel" data-value="153" data-text="Path tracing, Open Image Denoise">
+<section class="wall hot" aria-labelledby="noise-title">
+	<div class="mosaic">
+		<div class="stage">
+			<img src="site/img/crawler_0001.webp" width="1600" height="900" alt="Desert crawler scene at 1 samples per pixel" data-value="1" data-text="Path tracing, no denoiser" loading="lazy">
+			<img src="site/img/crawler_0004.webp" width="1600" height="900" alt="Desert crawler scene at 4 samples per pixel" data-value="4" data-text="Path tracing, no denoiser" loading="lazy">
+			<img src="site/img/crawler_0016.webp" width="1600" height="900" alt="Desert crawler scene at 16 samples per pixel" data-value="16" data-text="Path tracing, no denoiser" loading="lazy">
+			<img src="site/img/crawler_0064.webp" width="1600" height="900" alt="Desert crawler scene at 64 samples per pixel" data-value="64" data-text="Path tracing, no denoiser" loading="lazy">
+			<img src="site/img/crawler_0256.webp" width="1600" height="900" alt="Desert crawler scene at 256 samples per pixel" data-value="256" data-text="Path tracing, no denoiser" loading="lazy">
+			<img src="site/img/crawler.webp" width="1920" height="1080" alt="Desert crawler scene at 153 samples per pixel" data-value="153" data-text="Path tracing, Open Image Denoise">
+		</div>
+		<div class="side">
+			<a href="#ships"><img src="site/img/ship2.webp" width="1280" height="1600" alt="Ship 2, scene by Oscar Creativo"></a>
+			<a href="#shading"><img src="site/img/candles.webp" width="1080" height="1080" alt="Wax candles, subsurface scattering"></a>
+			<a href="#core"><img src="site/img/gems.webp" width="1200" height="900" alt="Gems with photon traced caustics"></a>
+			<a href="#ships"><img src="site/img/ship1.webp" width="1280" height="1600" alt="Ship, scene by Oscar Creativo"></a>
+		</div>
 	</div>
 	<div class="dial">
 		<h2 id="noise-title">Convergence</h2>
@@ -94,7 +102,7 @@
 	<article class="block" id="integration">
 		<div class="lead"><h3>Cinema 4D</h3><p>Final renders, previews and the Live Viewer share one engine.</p></div>
 		<dl><div><dt>Live Viewer</dt><dd>Octane-style layout, render region, film region, focus and material pickers, A/B comparison, clay mode</dd></div><div><dt>Node Editor</dt><dd>Dedicated editor with live thumbnails. Native Cinema 4D node space</dd></div><div><dt>Scene</dt><dd>Polygons, instances, hair, splines as curves, volumes, deformers. Incremental updates</dd></div><div><dt>Vectron</dt><dd>SDF primitives and operators: union, subtract, intersect, ink, inset, offset, clip, domain transform. Shapes in OSL, displacement by noise or texture</dd></div><div><dt>Conversion</dt><dd>Standard Cinema 4D materials, translated on the fly or converted to nodes</dd></div><div><dt>Octane files</dt><dd>Import .orbx and .ocs, export .orbx</dd></div><div><dt>Octane scenes</dt><dd>.c4d files made with OctaneRender open directly: materials, lights, sky and exposure. Octane need not be installed</dd></div></dl>
-		<div class="shots n3"><figure><img src="site/img/ship1.webp" width="1280" height="1600" alt="Ship, rendered in Octa" loading="lazy"><figcaption>Ship. Scene by <a href="https://www.c4dzone.com/en/gallery/oscar-creativo-123178/alb/octane-render-free-scenes-by-oscar-creativo-5823/">Oscar Creativo</a></figcaption></figure><figure><img src="site/img/ship2.webp" width="1280" height="1600" alt="Ship 2, rendered in Octa" loading="lazy"><figcaption>Ship 2. Scene by <a href="https://www.c4dzone.com/en/gallery/oscar-creativo-123178/alb/octane-render-free-scenes-by-oscar-creativo-5823/">Oscar Creativo</a></figcaption></figure><figure><img src="site/img/ship3.webp" width="1280" height="1600" alt="Ship 3, rendered in Octa" loading="lazy"><figcaption>Ship 3. Scene by <a href="https://www.c4dzone.com/en/gallery/oscar-creativo-123178/alb/octane-render-free-scenes-by-oscar-creativo-5823/">Oscar Creativo</a></figcaption></figure></div>
+		<div class="shots n3" id="ships"><figure><img src="site/img/ship1.webp" width="1280" height="1600" alt="Ship, rendered in Octa" loading="lazy"><figcaption>Ship. Scene by <a href="https://www.c4dzone.com/en/gallery/oscar-creativo-123178/alb/octane-render-free-scenes-by-oscar-creativo-5823/">Oscar Creativo</a></figcaption></figure><figure><img src="site/img/ship2.webp" width="1280" height="1600" alt="Ship 2, rendered in Octa" loading="lazy"><figcaption>Ship 2. Scene by <a href="https://www.c4dzone.com/en/gallery/oscar-creativo-123178/alb/octane-render-free-scenes-by-oscar-creativo-5823/">Oscar Creativo</a></figcaption></figure><figure><img src="site/img/ship3.webp" width="1280" height="1600" alt="Ship 3, rendered in Octa" loading="lazy"><figcaption>Ship 3. Scene by <a href="https://www.c4dzone.com/en/gallery/oscar-creativo-123178/alb/octane-render-free-scenes-by-oscar-creativo-5823/">Oscar Creativo</a></figcaption></figure></div>
 		<p class="notes small wide">OctaneRender scenes opened in Octa without conversion. Shown with permission of the author.</p>
 	</article>
 </section>
@@ -126,7 +134,7 @@
 	<p class="notes small">As of December 31, 2026. Sources: <a href="https://www.maxon.net/en/redshift">Maxon</a>, <a href="https://www.cgchannel.com/2026/09/maxon-releases-redshift-2026-9/">CG Channel on Redshift</a>, <a href="https://www.cgchannel.com/2026/07/otoy-releases-octanerender-2026-4/">CG Channel on OctaneRender</a>, <a href="https://docs.otoy.com/cinema4d/OctaneRenderforCinema4D.html">OTOY documentation</a>. No common benchmark has been run.</p>
 </section>
 
-<section class="dark" id="roadmap" aria-labelledby="roadmap-title">
+<section class="hot" id="roadmap" aria-labelledby="roadmap-title">
 	<div class="head"><h2 id="roadmap-title">Roadmap</h2><p>Current status of what is not in the plugin.</p></div>
 	<div class="owe">
 		<div><h3>Planned</h3><ul>
@@ -145,7 +153,7 @@
 <section id="install" aria-labelledby="install-title">
 	<div class="head"><h2 id="install-title">Install</h2><p>Windows 10 or newer, Cinema 4D 2024, a GPU driver with Vulkan ray tracing.</p></div>
 	<ul class="steps plain">
-		<li><h3>Setup</h3><div class="get"><a class="button dark-hover" href="https://github.com/iaa2005/octa/releases/latest/download/OctaSetup.exe">OctaSetup.exe</a><p>One folder for the plugin, library and cache. No administrator rights. The same program updates, reinstalls and removes it.</p></div></li>
+		<li><h3>Setup</h3><div class="get"><a class="button" href="https://github.com/iaa2005/octa/releases/latest/download/OctaSetup.exe">OctaSetup.exe</a><p>One folder for the plugin, library and cache. No administrator rights. The same program updates, reinstalls and removes it.</p></div></li>
 		<li><h3>Source</h3><div class="code"><pre>git clone https://github.com/iaa2005/octa
 cd octa
 cmake -S . -B build -A x64 "-DSPEKTRA_C4D_SDK=C:/Program Files/Maxon Cinema 4D 2024/sdk.zip"
