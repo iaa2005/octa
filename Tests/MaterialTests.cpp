@@ -125,14 +125,17 @@ void testUniversalLayers()
 	}
 	for (float roughness : { 0.05f, 1.0f })
 	{
-		// Roughness blurs such a reflection and takes nothing from it.
+		// Roughness blurs such a reflection and takes little from it.
 		spkMaterial m = makeMaterial(0, 0, 0);
 		m.flags = SPK_MATERIAL_CLEAR_GRAZING;
 		m.ior = 1.5f;
 		m.roughness = 0.0f;
 		const double smooth = furnace(m, 256, 2, 0);
 		m.roughness = roughness;
-		expectNear("rough reflections as strong as smooth ones", furnace(m, 512, 2, 0) / smooth, 1.0, 0.06);
+		const double clear = furnace(m, 512, 2, 0) / smooth;
+		m.flags = 0;
+		const double microfacets = furnace(m, 512, 2, 0) / smooth;
+		expectNear("rough reflections come close to smooth ones", clear, microfacets + 0.9 * (1 - microfacets), 0.04);
 	}
 	{
 		spkMaterial m = makeMaterial(1, 1, 1);

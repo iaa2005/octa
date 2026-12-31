@@ -156,6 +156,9 @@ float interfaceAlbedo(float* table, float ior, float roughness, float cosine)
 	return lerp(a, b, fz);
 }
 
+// How far rough reflections go from microfacets to the strength of a smooth surface; measured.
+static const float kClearGrazing = 0.9;
+
 struct Lobes
 {
 	float sheen, coat, metal, specular, diffuse, diffuseTransmit, transmit;
@@ -224,9 +227,9 @@ struct Bsdf
 	// Light that the rough interface returns before it reaches the diffuse body.
 	float4 bodyLoss(float cosine)
 	{
-		if (clearGrazing)
-			return interface(cosine);
 		float rough = interfaceAlbedo(interfaceTable, ior, roughness, cosine);
+		if (clearGrazing)
+			return lerp(float4(rough), interface(cosine), kClearGrazing);
 		if (!film.active())
 			return float4(rough);
 		return saturate(interface(cosine) * rough / max(fresnelDielectric(cosine, max(eta, 1.0 / eta)), 1e-4));
@@ -350,7 +353,7 @@ struct Bsdf
 					float4 boost = 1.0 + baseColor * ((1.0 - metalAlbedo) / metalAlbedo);
 					r.glossy += under * metallic * metalFresnel(hv) * boost * dg;
 				}
-				r.glossy += dielectric * specularColor * (clearGrazing ? interface(wo.z) / metalAlbedo : interface(hv)) * dg;
+				r.glossy += dielectric * specularColor * (clearGrazing ? lerp(interface(hv), interface(wo.z) / metalAlbedo, kClearGrazing) : interface(hv)) * dg;
 				r.pdf += (l.metal + l.specular) * base.pdf(wo, h) / (4.0 * hv);
 			}
 		}

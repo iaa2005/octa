@@ -34,11 +34,24 @@ constexpr Int32 kType = 2509, kDiffuse = 2510, kSpecular = 2513, kMetallic = 251
 constexpr Channel kDiffuseChannel = { 2515, 2518, 2517 }, kSpecularChannel = { 2522, 2523, 2524 }, kRoughnessChannel = { 2531, 2532, 2533 }, kFilmChannel = { 2536, 2537, 2535 },
 	kBumpChannel = { 2540, 2541, 2539 }, kNormalChannel = { 2543, 2544, 2542 }, kOpacityChannel = { 2546, 2547, 2545 }, kTransmissionChannel = { 2554, 2556, 2555 };
 
-// Films of the engine.
-constexpr UInt32 kAgfacolorHdc200 = 16, kAgfacolorUltra50 = 20, kEktachrome100 = 29, kEktachrome64T = 33, kKodachrome25 = 42;
+// Films by their numbers in Octane, from 99, 201 and 301 on. The documents hold 5000 more. OTOY does not publish
+// the list. Those marked were compared with pictures, and the digital cameras of the last group, which the
+// engine does not have, use the film that came closest.
+constexpr UChar kFilms99[] = { 9, 10, 11, 12, 13, 20 /* compared */, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 5, 4, 6, 7, 8 };
+constexpr UChar kFilms201[] = { 1, 2, 3, 39, 40, 44, 45, 46, 47, 50, 49, 48, 28, 30, 31, 32, 33, 34, 29, 41, 42, 43 };
+constexpr UChar kFilms301[] = { 35, 36, 37, 38, 42 /* compared */, 33, 33 /* compared */, 33, 33, 33, 33 };
 
-// A black body without a texture turns this share of its power into light. Lamps with a light tag do not lose any.
-constexpr Float kEfficiency = 0.025;
+UInt32 GetFilm(Int32 number)
+{
+	number -= 5000;
+	auto find = [number](const auto& films, Int32 first) -> UInt32 {
+		return number >= first && number < first + Int32(SIZEOF(films)) ? films[number - first] : 0;
+	};
+	return maxon::Max(find(kFilms99, 99), maxon::Max(find(kFilms201, 201), find(kFilms301, 301)));
+}
+
+// A black body without a texture turns this share of its power into light; measured. Lamps with a light tag do not lose any.
+constexpr Float kEfficiency = 0.045;
 
 // Perlin, turbulence, circular, chips.
 constexpr UInt32 kNoiseTypes[] = { 1, 2, 3, 4 };
@@ -963,17 +976,15 @@ void ReadOctaneCamera(BaseObject* camera, CameraOptions& options)
 		StorePositive(data->GetVector(1436, Vector(1.0)), 1.0, post.whiteBalance);
 		const Float gamma = maxon::Max(data->GetFloat(1427, 1.0), 0.05);
 		post.filmGamma = float(gamma);
-		// The numbers of three films are known from pictures whose skies follow their curves within 1.5 %.
-		// The others get a film of the same family.
 		const Int32 film = data->GetInt32(1428);
 		if (film >= 5400)
 		{
 			// Without a film: values for a screen made by the gamma alone, or by sRGB and the gamma.
 			post.gamma = float(film == 5400 ? gamma / 2.2 : gamma);
+			post.exposure *= 1.8f;      // measured against the scenes with a film
 			post.highlightCompression = float(maxon::Clamp01(data->GetFloat(1454)) * 0.25);
 		}
-		post.film = film < 5000 ? 0 : film == 5104 ? kAgfacolorUltra50 : film == 5305 ? kKodachrome25 : film == 5307 ? kEktachrome64T : film < 5200 ? kAgfacolorHdc200
-			: film < 5400 ? kEktachrome100 : 0;
+		post.film = GetFilm(film);
 		post.filmExposure = float((film == 5305 ? 2.1 : 0.93) / (1.0 + maxon::Clamp01(data->GetFloat(1454))));
 	}
 	options.lensRadius = maxon::Max(data->GetFloat(1412), 0.0);
@@ -985,7 +996,7 @@ void ReadOctaneCamera(BaseObject* camera, CameraOptions& options)
 		const Float power = maxon::Max(data->GetFloat(1474), 0.0);
 		options.post.bloom = float(maxon::Min(Sqr(power / 33.0), 0.85));
 		options.post.glow = float(maxon::Clamp01(data->GetFloat(1475) * 0.06));
-		options.post.veil = float(maxon::Clamp01(data->GetFloat(1475) * 0.18));
+		options.post.veil = float(maxon::Clamp01(data->GetFloat(1475) * 0.24));
 	}
 }
 

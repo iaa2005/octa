@@ -117,17 +117,17 @@ How the values are meant was measured: eight scenes of several artists were rend
 | Picture gamma | the exponent up to 2.2; above that `2.2² / gamma`, so pictures get brighter |
 | Normal maps | read as directions; gamma does not matter, power is the strength |
 | Displacement | black stays in place; an inverted picture pushes inwards |
-| Rough reflections | as strong as smooth ones at every angle (`SPK_MATERIAL_CLEAR_GRAZING`), unlike plain GGX |
+| Rough reflections | between GGX and the strength of a smooth surface (`SPK_MATERIAL_CLEAR_GRAZING`), so brighter at grazing angles |
 | Lamps with a light tag | power / π, per square metre or for the whole lamp; invisible lamps show in reflections with the sky behind them |
-| Black bodies on materials | 2.5 % of the power unless a texture says otherwise; colours paler than a real black body |
+| Black bodies on materials | 4.5 % of the power unless a texture says otherwise; colours paler than a real black body |
 | Emission without cast illumination | seen by the camera, in mirrors and through glass, lights nothing |
 | Sky picture | turned and moved vertically; with a daylight it replaces the sky and keeps the sun |
 | Visible environment | seen by the camera, and in reflections or refractions when the tag says so |
-| Daylight | its own sky colours at 7.5 times the brightness of the physical sky |
-| Film response | the measured curves of `FilmCurves.inl`; the numbers of three films are known, others get a similar film |
-| Bloom and glare | bloom shares out all light evenly over all distances, glare adds a glow around bright spots |
+| Daylight | its own sky colours at 3.2 times the brightness of the physical sky |
+| Film response | the measured curves of `FilmCurves.inl`; three numbers were compared with pictures, the others follow the order of Octane's list as far as it is known |
+| Bloom and glare | bloom shares out all light evenly over all distances, glare adds a glow around bright spots and an even veil over the picture |
 
-Known gaps: volumes from VDB files, hair and standard surface materials, the coating, sheen and anisotropy of Universal materials, the tint of films that are not neutral, and most film numbers. Post work that authors did in Photoshop is of course not in the scene.
+Known gaps: volumes from VDB files, hair and standard surface materials, the coating, sheen and anisotropy of Universal materials, and the tint of films that are not neutral. Post work that authors did in Photoshop is of course not in the scene.
 
 ## Mix Material and relief
 

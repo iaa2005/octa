@@ -1497,8 +1497,8 @@ maxon::Result<void> SceneSync::SendEnvironment()
 	if (_hasOctaneDaylight)
 	{
 		// Measured on finished pictures: next to the sun, the sky of Octane is far brighter than a real one.
-		d.sunIntensity = float(_options.sunPower * (_octaneDaylight.physical ? 3.0 : 0.8));
-		d.skyIntensity = _octaneDaylight.physical ? 5.0f : 5.5f;
+		d.sunIntensity = float(_options.sunPower * (_octaneDaylight.physical ? 3.0 : 0.45));
+		d.skyIntensity = _octaneDaylight.physical ? 5.0f : 3.2f;
 		d.turbidity = float(_octaneDaylight.turbidity);
 		d.power = float(_octaneDaylight.power);
 		d.sunSize = float(_octaneDaylight.sunSize);
@@ -1693,9 +1693,12 @@ maxon::Result<void> SceneSync::SendCamera()
 		return maxon::IllegalStateError(MAXON_SOURCE_LOCATION, "The document has no render camera."_s);
 	_cameraOptions = CameraOptions();
 	ReadOctaneCamera(camera, _cameraOptions);
-	// Pictures behind the scene take no part in the bloom of Octane.
+	// Pictures behind the scene take no part in the bloom of Octane and little in its veil.
 	if (_skyIsBackground)
+	{
 		_cameraOptions.post.bloom = 0.0f;
+		_cameraOptions.post.veil *= 0.8f;
+	}
 	ReadCameraTag(camera, _colors, _cameraOptions);
 	if (_cameraOptions.lut != _lutName)
 	{

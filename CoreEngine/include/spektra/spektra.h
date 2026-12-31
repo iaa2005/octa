@@ -290,8 +290,8 @@ typedef struct spkGraph
 #define SPK_MATERIAL_SCATTER 4u     /* random walk subsurface scattering inside the object */
 #define SPK_MATERIAL_EMIT_TRANSPARENT 64u /* illuminates even with an opacity of zero, without being visible */
 #define SPK_MATERIAL_EMIT_SEEN_ONLY 256u /* the emission shows to the camera, in mirrors and through glass, but lights nothing */
-#define SPK_MATERIAL_CLEAR_GRAZING 128u /* rough surfaces reflect as much as smooth ones: roughness only blurs.
-                                        Brighter at grazing angles than microfacets, as in OctaneRender. */
+#define SPK_MATERIAL_CLEAR_GRAZING 128u /* rough surfaces reflect nearly as much as smooth ones, which is
+                                        brighter at grazing angles than microfacets, as in OctaneRender */
 #define SPK_MATERIAL_TINT 32u       /* refraction is multiplied by the base colour at every surface */
 
 typedef enum spkMaterialKind
