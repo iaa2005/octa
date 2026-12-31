@@ -1498,7 +1498,7 @@ maxon::Result<void> SceneSync::SendEnvironment()
 	{
 		// Measured on finished pictures: next to the sun, the sky of Octane is far brighter than a real one.
 		d.sunIntensity = float(_options.sunPower * (_octaneDaylight.physical ? 3.0 : 0.8));
-		d.skyIntensity = _octaneDaylight.physical ? 5.0f : 7.5f;
+		d.skyIntensity = _octaneDaylight.physical ? 5.0f : 5.5f;
 		d.turbidity = float(_octaneDaylight.turbidity);
 		d.power = float(_octaneDaylight.power);
 		d.sunSize = float(_octaneDaylight.sunSize);

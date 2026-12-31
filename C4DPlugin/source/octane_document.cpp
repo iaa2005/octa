@@ -980,11 +980,12 @@ void ReadOctaneCamera(BaseObject* camera, CameraOptions& options)
 	options.depthOfField = options.lensRadius > 0.0;
 	if (data->GetBool(1461))
 	{
-		// Measured on finished pictures: bloom shares out all light, glare adds a glow around emitters, and
-		// both give every doubling of the distance the same part.
+		// Measured on finished pictures: bloom shares out all light, glare adds a glow around emitters and an even
+		// veil over the picture. Bloom and glow give every doubling of the distance the same part.
 		const Float power = maxon::Max(data->GetFloat(1474), 0.0);
 		options.post.bloom = float(maxon::Min(Sqr(power / 33.0), 0.85));
-		options.post.glow = float(maxon::Clamp01(data->GetFloat(1475) * 0.12));
+		options.post.glow = float(maxon::Clamp01(data->GetFloat(1475) * 0.06));
+		options.post.veil = float(maxon::Clamp01(data->GetFloat(1475) * 0.18));
 	}
 }
 

@@ -403,6 +403,7 @@ private:
 		option(SPEKTRA_CAMERA_TO_WHITE, GeData(Float(view.post.saturateToWhite)));
 		option(SPEKTRA_CAMERA_BLOOM, GeData(Float(view.post.bloom)));
 		option(SPEKTRA_CAMERA_GLOW, GeData(Float(view.post.glow)));
+		option(SPEKTRA_CAMERA_VEIL, GeData(Float(view.post.veil)));
 		option(SPEKTRA_CAMERA_GLARE, GeData(Float(view.post.glare)));
 		option(SPEKTRA_CAMERA_GLARE_RAYS, GeData(Int32(view.post.glareRays)));
 		option(SPEKTRA_CAMERA_GLARE_ANGLE, GeData(Float(view.post.glareAngle)));

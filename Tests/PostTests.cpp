@@ -254,6 +254,11 @@ void testBloom()
 	expectNear("dim light does not glow", mean(dim, 1) / mean(plain, 1), 0.01, 1e-4);
 	settings.exposure = 1;
 	settings.glow = 0;
+	settings.veil = 0.2f;
+	const auto veiled = process(s, settings);
+	expectNear("the veil adds its share of the picture", mean(veiled, 1) / mean(plain, 1), 1.2, 0.03);
+	expect(veiled[1] > 0, "and reaches the corners", veiled[1], 0.01);
+	settings.veil = 0;
 	settings.glare = 0.5f;
 	settings.glareRays = 4;
 	const auto glare = process(s, settings);

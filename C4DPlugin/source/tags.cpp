@@ -75,6 +75,7 @@ public:
 			data.SetFloat(SPEKTRA_CAMERA_TO_WHITE, 0.0);
 			data.SetFloat(SPEKTRA_CAMERA_BLOOM, 0.0);
 			data.SetFloat(SPEKTRA_CAMERA_GLOW, 0.0);
+			data.SetFloat(SPEKTRA_CAMERA_VEIL, 0.0);
 			data.SetFloat(SPEKTRA_CAMERA_GLARE, 0.0);
 			data.SetInt32(SPEKTRA_CAMERA_GLARE_RAYS, 6);
 			data.SetFloat(SPEKTRA_CAMERA_GLARE_ANGLE, 0.0);
@@ -144,6 +145,7 @@ void ReadCameraTag(BaseObject* camera, const ColorSpace& colors, CameraOptions& 
 	}
 	options.post.bloom = float(data.GetFloat(SPEKTRA_CAMERA_BLOOM));
 	options.post.glow = float(data.GetFloat(SPEKTRA_CAMERA_GLOW));
+	options.post.veil = float(data.GetFloat(SPEKTRA_CAMERA_VEIL));
 	options.post.glare = float(data.GetFloat(SPEKTRA_CAMERA_GLARE));
 	options.post.glareRays = UInt32(data.GetInt32(SPEKTRA_CAMERA_GLARE_RAYS));
 	options.post.glareAngle = float(data.GetFloat(SPEKTRA_CAMERA_GLARE_ANGLE));

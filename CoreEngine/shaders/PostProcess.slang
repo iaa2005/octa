@@ -172,7 +172,9 @@ struct Pass
 		return total > 0.0 ? float4(sum / total, sumVariance / (total * total)) : center;
 	}
 
-	float4 sampleSource(float2 uv)
+	float4 sampleSource(float2 uv) { return sampleLevel(k.source, uv); }
+
+	float4 sampleLevel(float4* level, float2 uv)
 	{
 		int2 size2 = int2(int(k.sourceWidth), int(k.sourceHeight));
 		float2 x = uv * float2(size2) - 0.5;
@@ -182,7 +184,7 @@ struct Pass
 		for (int o = 0; o < 4; ++o)
 		{
 			int2 s = clamp(base + int2(o & 1, o >> 1), int2(0), size2 - 1);
-			float4 value = k.source[s.y * size2.x + s.x];
+			float4 value = level[s.y * size2.x + s.x];
 			if (k.glowCutoff > 0.0)
 				value *= smoothstep(0.7 * k.glowCutoff, 1.1 * k.glowCutoff, max(max(value.x, value.y), value.z));
 			r += ((o & 1) != 0 ? f.x : 1.0 - f.x) * ((o >> 1) != 0 ? f.y : 1.0 - f.y) * value;
@@ -249,6 +251,8 @@ struct Pass
 		float4 value = k.source[i];
 		float3 c = value.xyz;
 		float3 glow = k.glowStrength > 0.0 ? k.glowStrength * k.glow[i].xyz : float3(0.0);
+		if (k.veilStrength > 0.0)
+			glow += k.veilStrength * sampleLevel(k.veil, (float2(p) + 0.5) / float2(size)).xyz;
 		if (k.bloomStrength > 0.0)
 			c = lerp(c, k.bloom[i].xyz, k.bloomStrength);
 		if (k.glareStrength > 0.0)

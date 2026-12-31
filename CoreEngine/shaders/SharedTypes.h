@@ -541,7 +541,7 @@ struct PostConstants
 	SPK_PTR(float4) glare;
 	SPK_PTR(float4) glow;
 	SPK_PTR(float4) lut;
-	SPK_PTR(float4) unused;
+	SPK_PTR(float4) veil;           // the coarsest level, sourceWidth x sourceHeight
 	uint width, height;             // of the target
 	uint sourceWidth, sourceHeight;
 	uint mode;
@@ -565,7 +565,8 @@ struct PostConstants
 	float glowStrength;
 	float share;                    // up: of the finer level; negative: the levels are added
 	float filmExposure;
-	float pad0, pad1, pad2;
+	float veilStrength;
+	float pad0, pad1;
 	float4 filmCurve[6];            // brightness at (i / 20)^2, i = 0..20
 };
 

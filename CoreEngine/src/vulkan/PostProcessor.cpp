@@ -182,7 +182,7 @@ void PostProcessor::run(const PostInput& input, const LiveFilm* live, uint32_t w
 
 	// Spreads light over all scales alike. The result is either an average of the levels or, for a glow,
 	// their sum without the picture itself.
-	auto spread = [&](const Buffer& target, bool added) {
+	auto spread = [&](const Buffer* target, bool added) {
 		const size_t count = levels_.size();
 		for (size_t i = 0; i < count; ++i)
 		{
@@ -194,6 +194,8 @@ void PostProcessor::run(const PostInput& input, const LiveFilm* live, uint32_t w
 			if (added && i == 0)
 				pass.glowCutoff = 2.0f / std::max(settings.exposure, 1e-6f);
 		}
+		if (!target)
+			return;     // only the levels were asked for
 		for (size_t i = count; i-- > 0;)
 		{
 			// Level i receives level i + 1; the full size image receives level 0.
@@ -206,13 +208,13 @@ void PostProcessor::run(const PostInput& input, const LiveFilm* live, uint32_t w
 			pass.bloom = last && added ? 0 : pyramid_[i].address();
 			pass.share = added ? -1.0f : 1.0f / float(count - i);
 		}
-		gpu::PostConstants& pass = add(gpu::kPostUp, pyramid_[count], target);
+		gpu::PostConstants& pass = add(gpu::kPostUp, pyramid_[count], *target);
 		pass.sourceWidth = levels_[0].width;
 		pass.sourceHeight = levels_[0].height;
 		pass.bloom = added ? 0 : work_[resultIndex].address();
 		pass.share = added ? -1.0f : 1.0f / float(count + 1);
 	};
-	if (settings.bloom > 0.0f || settings.glow > 0.0f)
+	if (settings.bloom > 0.0f || settings.glow > 0.0f || settings.veil > 0.0f)
 	{
 		if (levels_.empty())
 		{
@@ -228,10 +230,11 @@ void PostProcessor::run(const PostInput& input, const LiveFilm* live, uint32_t w
 		for (Buffer* target : { &bloom_, &glow_ })
 			if (!*target && (target == &bloom_ ? settings.bloom : settings.glow) > 0.0f)
 				*target = image(uint64_t(width) * height);
-		if (settings.bloom > 0.0f && !levels_.empty())
-			spread(bloom_, false);
 		if (settings.glow > 0.0f && !levels_.empty())
-			spread(glow_, true);
+			spread(&glow_, true);
+		// Last, because the veil needs the coarsest level of the whole picture.
+		if ((settings.bloom > 0.0f || settings.veil > 0.0f) && !levels_.empty())
+			spread(settings.bloom > 0.0f ? &bloom_ : nullptr, false);
 	}
 
 	const uint32_t rays = std::clamp(settings.glareRays, 1u, 8u);
@@ -271,6 +274,13 @@ void PostProcessor::run(const PostInput& input, const LiveFilm* live, uint32_t w
 	imager.glare = glare_.address();
 	imager.bloomStrength = levels_.empty() ? 0.0f : std::clamp(settings.bloom, 0.0f, 1.0f);
 	imager.glow = glow_.address();
+	if (settings.veil > 0.0f && !levels_.empty())
+	{
+		imager.veil = pyramid_[levels_.size() - 1].address();
+		imager.veilStrength = std::min(settings.veil, 1.0f);
+		imager.sourceWidth = levels_.back().width;
+		imager.sourceHeight = levels_.back().height;
+	}
 	imager.glowStrength = levels_.empty() ? 0.0f : std::clamp(settings.glow, 0.0f, 1.0f);
 	imager.glareStrength = std::clamp(settings.glare, 0.0f, 1.0f);
 	auto gain = [](float white) { return 1.0f / std::max(white, 1e-3f); };
