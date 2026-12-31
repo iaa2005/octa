@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <iterator>
 
 namespace spektra::vk
 {
@@ -12,11 +13,23 @@ namespace spektra::vk
 namespace
 {
 
+struct FilmCurve
+{
+	const char* name;
+	uint16_t brightness[19];
+};
+constexpr FilmCurve kFilms[] = {
+#include "vulkan/FilmCurves.inl"
+};
+static_assert(std::size(kFilms) == SPK_FILM_COUNT - 1);
+
 constexpr uint32_t kMaxPasses = 96;
 constexpr VkBufferUsageFlags kImageUsage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT
 	| VK_BUFFER_USAGE_TRANSFER_DST_BIT;
 
 } // namespace
+
+const char* filmName(uint32_t film) { return film > 0 && film < SPK_FILM_COUNT ? kFilms[film - 1].name : "Linear"; }
 
 PostProcessor::PostProcessor(Device& device, PipelineCache& cache) : device_(device)
 {
@@ -66,7 +79,7 @@ void PostProcessor::resize(uint32_t width, uint32_t height)
 	if (width == width_ && height == height_)
 		return;
 	const uint64_t pixels = uint64_t(width) * height;
-	for (Buffer* buffer : { &film_, &albedo_, &normal_, &work_[0], &work_[1], &current_, &currentNormal_, &history_, &historyNormal_, &bloom_, &glare_ })
+	for (Buffer* buffer : { &film_, &albedo_, &normal_, &work_[0], &work_[1], &current_, &currentNormal_, &history_, &historyNormal_, &bloom_, &glare_, &glow_ })
 		buffer->reset();
 	pyramid_.clear();
 	levels_.clear();
@@ -167,20 +180,9 @@ void PostProcessor::run(const PostInput& input, const LiveFilm* live, uint32_t w
 		add(gpu::kPostNormals, work_[0], currentNormal_);
 	}
 
-	if (settings.bloom > 0.0f)
-	{
-		if (levels_.empty())
-		{
-			for (VkExtent2D e{ width, height }; levels_.size() < 8 && std::min(e.width, e.height) > 4;)
-			{
-				e = { (e.width + 1) / 2, (e.height + 1) / 2 };
-				levels_.push_back(e);
-			}
-			for (int direction = 0; direction < 2; ++direction)
-				for (const VkExtent2D& e : levels_)
-					pyramid_.push_back(image(uint64_t(e.width) * e.height));
-			bloom_ = image(uint64_t(width) * height);
-		}
+	// Spreads light over all scales alike. The result is either an average of the levels or, for a glow,
+	// their sum without the picture itself.
+	auto spread = [&](const Buffer& target, bool added) {
 		const size_t count = levels_.size();
 		for (size_t i = 0; i < count; ++i)
 		{
@@ -189,6 +191,8 @@ void PostProcessor::run(const PostInput& input, const LiveFilm* live, uint32_t w
 			pass.sourceHeight = i ? levels_[i - 1].height : height;
 			pass.width = levels_[i].width;
 			pass.height = levels_[i].height;
+			if (added && i == 0)
+				pass.glowCutoff = 2.0f / std::max(settings.exposure, 1e-6f);
 		}
 		for (size_t i = count; i-- > 0;)
 		{
@@ -199,12 +203,35 @@ void PostProcessor::run(const PostInput& input, const LiveFilm* live, uint32_t w
 			pass.sourceHeight = levels_[last ? i : i + 1].height;
 			pass.width = levels_[i].width;
 			pass.height = levels_[i].height;
-			pass.bloom = pyramid_[i].address();
+			pass.bloom = last && added ? 0 : pyramid_[i].address();
+			pass.share = added ? -1.0f : 1.0f / float(count - i);
 		}
-		gpu::PostConstants& pass = add(gpu::kPostUp, pyramid_[count], bloom_);
+		gpu::PostConstants& pass = add(gpu::kPostUp, pyramid_[count], target);
 		pass.sourceWidth = levels_[0].width;
 		pass.sourceHeight = levels_[0].height;
-		pass.bloom = work_[resultIndex].address();
+		pass.bloom = added ? 0 : work_[resultIndex].address();
+		pass.share = added ? -1.0f : 1.0f / float(count + 1);
+	};
+	if (settings.bloom > 0.0f || settings.glow > 0.0f)
+	{
+		if (levels_.empty())
+		{
+			for (VkExtent2D e{ width, height }; levels_.size() < 10 && std::min(e.width, e.height) > 4;)
+			{
+				e = { (e.width + 1) / 2, (e.height + 1) / 2 };
+				levels_.push_back(e);
+			}
+			for (int direction = 0; direction < 2; ++direction)
+				for (const VkExtent2D& e : levels_)
+					pyramid_.push_back(image(uint64_t(e.width) * e.height));
+		}
+		for (Buffer* target : { &bloom_, &glow_ })
+			if (!*target && (target == &bloom_ ? settings.bloom : settings.glow) > 0.0f)
+				*target = image(uint64_t(width) * height);
+		if (settings.bloom > 0.0f && !levels_.empty())
+			spread(bloom_, false);
+		if (settings.glow > 0.0f && !levels_.empty())
+			spread(glow_, true);
 	}
 
 	const uint32_t rays = std::clamp(settings.glareRays, 1u, 8u);
@@ -242,7 +269,9 @@ void PostProcessor::run(const PostInput& input, const LiveFilm* live, uint32_t w
 	gpu::PostConstants& imager = add(gpu::kPostImager, work_[resultIndex], work_[resultIndex ^ 1]);
 	imager.bloom = bloom_.address();
 	imager.glare = glare_.address();
-	imager.bloomStrength = std::clamp(settings.bloom, 0.0f, 1.0f);
+	imager.bloomStrength = levels_.empty() ? 0.0f : std::clamp(settings.bloom, 0.0f, 1.0f);
+	imager.glow = glow_.address();
+	imager.glowStrength = levels_.empty() ? 0.0f : std::clamp(settings.glow, 0.0f, 1.0f);
 	imager.glareStrength = std::clamp(settings.glare, 0.0f, 1.0f);
 	auto gain = [](float white) { return 1.0f / std::max(white, 1e-3f); };
 	const float* white = settings.whiteBalance;
@@ -252,6 +281,18 @@ void PostProcessor::run(const PostInput& input, const LiveFilm* live, uint32_t w
 	imager.saturation = std::max(settings.saturation, 0.0f);
 	imager.contrast = std::max(settings.contrast, 0.01f);
 	imager.gamma = std::max(settings.gamma, 0.01f);
+	if (settings.film > 0 && settings.film < SPK_FILM_COUNT)
+	{
+		imager.filmStock = settings.film;
+		const FilmCurve& film = kFilms[settings.film - 1];
+		float* curve = &imager.filmCurve[0].x;
+		for (int i = 0; i < 19; ++i)
+			curve[i + 1] = float(film.brightness[i]) * 0.001f;
+		curve[20] = 1.0f;
+	}
+	imager.filmExposure = std::max(settings.filmExposure, 0.0f);
+	imager.filmGamma = std::max(settings.filmGamma, 0.01f);
+	imager.saturateToWhite = std::clamp(settings.saturateToWhite, 0.0f, 1.0f);
 	imager.vignetting = std::clamp(settings.vignetting, 0.0f, 1.0f);
 	if (settings.lut && settings.lutSize > 1)
 	{

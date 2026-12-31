@@ -36,7 +36,7 @@ private:
 	Buffer constants_, readback_, lut_;
 	std::vector<Buffer> pyramid_;       // reduced copies, then the same sizes going back up
 	std::vector<VkExtent2D> levels_;
-	Buffer bloom_, glare_;
+	Buffer bloom_, glare_, glow_;
 	gpu::CameraRecord camera_{};
 	gpu::CameraRecord historyCamera_{};
 	uint32_t samples_ = 0;
@@ -44,5 +44,8 @@ private:
 	bool hasHistory_ = false;
 	std::vector<gpu::float4> lutValues_;     // what lut_ holds
 };
+
+// Films of spkPostSettings; 0 is none.
+const char* filmName(uint32_t film);
 
 } // namespace spektra::vk

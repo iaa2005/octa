@@ -9,6 +9,8 @@ namespace spektra
 {
 
 Bool IsOctaneMaterial(const BaseMaterial* material);
+// Square metres of the surface that shares the power of an emitter; 0 when the power is given for each of them.
+Float GetOctaneEmitterArea(BaseMaterial* material, const TextureTag* tag);
 maxon::Result<void> TranslateOctaneMaterial(BaseMaterial* material, const TextureTag* tag, MaterialSync& sync, const ColorSpace& colors, MaterialBuild& build);
 
 struct OctaneLight
@@ -19,12 +21,23 @@ struct OctaneLight
 struct OctaneDaylight
 {
 	Float turbidity = 1.0, power = 1.0, sunSize = 1.0;
+	Vector skyColor, sunsetColor, groundColor;  // linear
+	Bool physical = false;          // one of the models without colours of its own
+	Bool mix = false;               // added to the picture of the sky
+	// A ball of fog around the camera.
+	Float fogRadius = 0.0;          // scene units; 0: none
+	Float fogDensity = 0.0;         // extinction per scene unit
+	Vector fogAlbedo;
 };
 struct OctaneSky
 {
 	Filename picture;
+	Vector color = Vector(1.0);     // without a picture, linear
 	Float power = 1.0;
 	Float rotation = 0.0;           // about the vertical axis, radians
+	Float offset = 0.0;             // share of the height of the picture
+	Bool background = false;        // the camera sees it, and
+	Bool reflected = false, refracted = false;
 };
 
 // These are false when the object has no such tag. area in square metres.

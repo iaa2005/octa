@@ -29,6 +29,7 @@ struct CameraOptions
 {
 	Bool depthOfField = false;
 	Float fStop = 2.8;
+	Float lensRadius = 0.0;         // scene units; replaces the f-stop
 	Int32 blades = 0;
 	Float bladeRotation = 0.0;
 	Float apertureAspect = 1.0;

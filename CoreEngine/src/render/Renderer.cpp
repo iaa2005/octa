@@ -110,6 +110,10 @@ gpu::MaterialRecord toRecord(const spkMaterial& m)
 	r.filmIor = std::max(m.filmIor, 1.0001f);
 	r.coatNormalScale = m.coatNormalScale;
 	r.flags = m.flags & (gpu::kMaterialThinWall | gpu::kMaterialEmitFront | gpu::kMaterialScatter | gpu::kMaterialTint);
+	if (m.flags & SPK_MATERIAL_CLEAR_GRAZING)
+		r.flags |= gpu::kMaterialClearGrazing;
+	if (m.flags & SPK_MATERIAL_EMIT_SEEN_ONLY)
+		r.flags |= gpu::kMaterialSeenOnly | gpu::kMaterialNotSampled;
 	r.baseColorTexture = m.baseColorTexture;
 	r.roughnessTexture = m.roughnessTexture;
 	r.normalTexture = m.normalTexture;
@@ -322,6 +326,7 @@ Renderer::Renderer(std::vector<std::unique_ptr<RenderBackend>> backends, LogFunc
 	frame_.regionWidth = 640;
 	frame_.regionHeight = 360;
 	std::fill(std::begin(frame_.aovLayer), std::end(frame_.aovLayer), gpu::kInvalidIndex);
+	frame_.backplate = gpu::kInvalidIndex;
 }
 
 // Rendering and the programs of the user come first.
@@ -723,6 +728,7 @@ void Renderer::destroyTexture(uint32_t id)
 	}
 	for (const auto& [geometry, g] : geometries_)
 		require(std::find(g.pictures.begin(), g.pictures.end(), id) == g.pictures.end(), "the texture is still used by a distance field");
+	require(frame_.backplate != id, "the texture is still used by the background");
 	for (const spkLight& light : lights_)
 		require(light.iesTexture != id, "the texture is still used by a light");
 	require(frame_.camera.apertureTexture != id || !hasCamera_, "the texture is still used by the camera");
@@ -1056,23 +1062,20 @@ void Renderer::setCameraMotion(const spkCamera* cameras, uint32_t keyCount)
 	restart_ = true;
 }
 
-void Renderer::setDaylight(const spkDaylight& daylight)
+// The sun of a daylight as a light of its own. The mutex is held.
+void Renderer::setSun(const spkDaylight& daylight, const float (&irradiance)[3], float angularRadius)
 {
-	requireFinite(daylight.sunDirection, sizeof(spkDaylight) / sizeof(float), "the daylight has a non-finite parameter");
-	const SkyModel sky = computeSky(daylight);
-	std::lock_guard lock(mutex_);
-	applyEnvironment({ sky.pixels.data(), sky.width, sky.height, { 1.0f, 1.0f, 1.0f }, 0.0f });
 	sun_.clear();
-	if (sky.sunIrradiance[0] + sky.sunIrradiance[1] + sky.sunIrradiance[2] > 0.0f)
+	if (irradiance[0] + irradiance[1] + irradiance[2] > 0.0f)
 	{
 		spkLight sun{};
 		sun.type = SPK_LIGHT_DISTANT;
 		for (int i = 0; i < 3; ++i)
 		{
 			sun.direction[i] = -daylight.sunDirection[i];
-			sun.intensity[i] = sky.sunIrradiance[i];
+			sun.intensity[i] = irradiance[i];
 		}
-		sun.angularRadius = sky.sunAngularRadius;
+		sun.angularRadius = angularRadius;
 		sun.iesTexture = SPK_NONE;
 		sun.id = SPK_LIGHT_ID_SUN;
 		sun_.push_back(sun);
@@ -1080,15 +1083,83 @@ void Renderer::setDaylight(const spkDaylight& daylight)
 	tablesDirty_ = restart_ = true;
 }
 
+void Renderer::setDaylight(const spkDaylight& daylight)
+{
+	requireFinite(daylight.sunDirection, sizeof(spkDaylight) / sizeof(float), "the daylight has a non-finite parameter");
+	const SkyModel sky = computeSky(daylight);
+	std::lock_guard lock(mutex_);
+	applyEnvironment({ sky.pixels.data(), sky.width, sky.height, { 1.0f, 1.0f, 1.0f } });
+	setSun(daylight, sky.sunIrradiance, sky.sunAngularRadius);
+}
+
 void Renderer::setEnvironment(const spkEnvironment& e)
 {
+	if (!e.daylight && (e.offset == 0.0f || !e.pixels))
+	{
+		std::lock_guard lock(mutex_);
+		applyEnvironment(e);
+		if (!sun_.empty())
+		{
+			sun_.clear();
+			tablesDirty_ = true;
+		}
+		return;
+	}
+	require(!e.pixels || (e.width && e.height), "the environment map has no size");
+	const float placement[2] = { e.rotation, e.offset };
+	requireFinite(placement, 2, "the placement of the environment is not finite");
+	SkyModel sky;
+	if (e.daylight)
+	{
+		requireFinite(e.daylight->sunDirection, sizeof(spkDaylight) / sizeof(float), "the daylight has a non-finite parameter");
+		sky = computeSky(*e.daylight);
+	}
+	// The placement goes into the picture.
+	spkEnvironment sum = e;
+	sum.rotation = sum.offset = 0.0f;
+	std::vector<float> pixels(e.pixels ? size_t(sum.width) * sum.height * 3 : 0);
+	auto sample = [](const float* map, uint32_t width, uint32_t height, float u, float v, float* rgb) {
+		const float x = (u - std::floor(u)) * float(width) - 0.5f, y = (v - std::floor(v)) * float(height) - 0.5f;
+		const int x0 = int(std::floor(x)), y0 = int(std::floor(y)), w = int(width), h = int(height);
+		for (int k = 0; k < 4; ++k)
+		{
+			const int xi = ((x0 + (k & 1)) % w + w) % w, yw = ((y0 + (k >> 1)) % h + h) % h;
+			const float f = ((k & 1) ? x - float(x0) : 1.0f - x + float(x0)) * ((k >> 1) ? y - float(y0) : 1.0f - y + float(y0));
+			for (int c = 0; c < 3; ++c)
+				rgb[c] += f * map[(size_t(yw) * width + size_t(xi)) * 3 + size_t(c)];
+		}
+	};
+	const float turn = e.rotation / 6.2831853f;
+	for (uint32_t y = 0; e.pixels && y < sum.height; ++y)
+		for (uint32_t x = 0; x < sum.width; ++x)
+		{
+			const float u = (float(x) + 0.5f) / float(sum.width), v = (float(y) + 0.5f) / float(sum.height);
+			sample(e.pixels, e.width, e.height, u + turn, v + e.offset, &pixels[(size_t(y) * sum.width + x) * 3]);
+		}
+	sum.pixels = e.pixels ? pixels.data() : nullptr;
 	std::lock_guard lock(mutex_);
-	applyEnvironment(e);
-	if (!sun_.empty())
+	applyEnvironment(sum);
+	if (e.daylight)
+		setSun(*e.daylight, sky.sunIrradiance, sky.sunAngularRadius);
+	else if (!sun_.empty())
 	{
 		sun_.clear();
 		tablesDirty_ = true;
 	}
+}
+
+void Renderer::setBackplate(const spkBackplate& b)
+{
+	requireFinite(b.color, 5, "the background is not finite");
+	std::lock_guard lock(mutex_);
+	require(b.texture == SPK_NONE || textures_.count(b.texture) != 0, "the background uses an unknown texture");
+	frame_.backplate = b.texture;
+	frame_.backplateColor = toFloat3(b.color);
+	frame_.backplateRotation = b.rotation;
+	frame_.backplateOffset = b.offset;
+	tablesDirty_ = true;
+	frame_.backplateUse = (b.inReflections ? 1u : 0u) | (b.inRefractions ? 2u : 0u);
+	restart_ = true;
 }
 
 void Renderer::applyEnvironment(const spkEnvironment& e)
@@ -1265,7 +1336,7 @@ SceneTables Renderer::buildTables()
 		const bool layered = v.coat > 0.0f || v.filmThickness > 0.0f || v.diffuseTransmission > 0.0f || v.sheen[0] + v.sheen[1] + v.sheen[2] > 0.0f
 			|| linked(m, SPK_PIN_COAT) || linked(m, SPK_PIN_FILM_THICKNESS) || linked(m, SPK_PIN_DIFFUSE_TRANSMISSION) || linked(m, SPK_PIN_SHEEN);
 		tables.features |= (m.active ? gpu::kFeatureGraphs : 0u) | (layered ? gpu::kFeatureLayers : 0u)
-			| (record.flags & gpu::kMaterialScatter ? gpu::kFeatureMedia : 0u)
+			| (record.flags & gpu::kMaterialScatter ? gpu::kFeatureMedia : 0u) | (record.flags & gpu::kMaterialSeenOnly ? gpu::kFeatureSpecial : 0u)
 			| (v.kind != SPK_KIND_UNIVERSAL || record.mixLayer > gpu::kLayerOpaque || (v.coat > 0.0f && v.coatColor[0] * v.coatColor[1] * v.coatColor[2] < 1.0f)
 				|| linked(m, SPK_PIN_COAT_COLOR) ? gpu::kFeatureSpecial : 0u);
 	}
@@ -1295,6 +1366,8 @@ SceneTables Renderer::buildTables()
 		require(index < materials_.size(), "the material table refers to an unknown material");
 
 	frame_.flags &= ~gpu::kFrameClipping;
+	if (frame_.backplate != gpu::kInvalidIndex && frame_.backplateUse != 0)
+		tables.features |= gpu::kFeatureSpecial;    // counts diffuse events
 	bool lightLinks = frame_.disabledLights != 0;
 	for (const spkInstance& instance : instances_)
 		lightLinks |= instance.lightExclude != 0;

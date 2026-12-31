@@ -11,7 +11,7 @@ import sys
 
 DATABASE = "net.spektra.nodes"
 PREFIX = "net.spektra.node."
-VERSION = 10
+VERSION = 11
 COLOR, FLOAT = "net.maxon.parametrictype.col<3,float>", "float"
 INT, BOOL, URL, ENUM = "int", "bool", "net.maxon.interface.url-C", "net.maxon.datatype.internedid"
 TEXT = "net.maxon.interface.string-C"
@@ -159,9 +159,9 @@ TEXTURES = {
     "float": ("Float Texture", [number("value", "Value", 0.5)]),
     "noise": ("Noise", [
         color("power", "Power", 1),
-        choice("type", "Type", ("perlin", "Perlin"), ("fbm", "Circular"), ("turbulence", "Turbulence"), ("ridged", "Ridged"), ("cellular", "Chips")),
+        choice("type", "Type", ("perlin", "Perlin"), ("fbm", "Circular"), ("turbulence", "Turbulence"), ("ridged", "Ridged"), ("cellular", "Chips"), ("marble", "Marble")),
         number("size", "Size", 100, 0.001, step=1), integer("octaves", "Octaves", 5, 1, 16), number("lacunarity", "Lacunarity", 2, 1, 8),
-        number("omega", "Omega", 0.5, 0, 1), number("offset", "Offset", 0),
+        number("omega", "Omega", 0.5, 0, 1), number("offset", "Offset", 0), number("variance", "Variance (Marble)", 0.2, 0),
         choice("space", "Coordinates", ("object", "Object"), ("world", "World"), ("uv", "UV"))]),
     "checks": ("Checks", [
         color("color1", "Color 1", 0), color("color2", "Color 2", 1), number("scaleX", "Tiles U", 8, 0), number("scaleY", "Tiles V", 8, 0)]),

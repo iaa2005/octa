@@ -180,7 +180,8 @@ typedef enum spkNodeType
 	SPK_NODE_CONSTANT = 0,          /* in0 */
 	SPK_NODE_IMAGE = 1,             /* in0 multiplier, in1 uv scale xy + offset zw, in2 rotation; flag INVERT */
 	SPK_NODE_NOISE = 2,             /* in0 scale xyz, in1 octaves, in2 lacunarity, in3 gain, in4 offset;
-	                                   variant: 0 Perlin, 1 FBM, 2 turbulence, 3 ridged, 4 cellular;
+	                                   variant: 0 Perlin, 1 FBM, 2 turbulence, 3 ridged, 4 cellular, 5 marble
+	                                   with in5 the strength of its veins;
 	                                   space: 0 object, 1 world, 2 uv */
 	SPK_NODE_FALLOFF = 3,           /* in0 facing, in1 grazing, in2 skew, in3 direction; variant: angle to
 	                                   0 the eye ray, 1 direction over 180 degrees, 2 over 90 degrees */
@@ -288,6 +289,9 @@ typedef struct spkGraph
 #define SPK_MATERIAL_EMIT_FRONT 2u  /* emission leaves the front side only */
 #define SPK_MATERIAL_SCATTER 4u     /* random walk subsurface scattering inside the object */
 #define SPK_MATERIAL_EMIT_TRANSPARENT 64u /* illuminates even with an opacity of zero, without being visible */
+#define SPK_MATERIAL_EMIT_SEEN_ONLY 256u /* the emission shows to the camera, in mirrors and through glass, but lights nothing */
+#define SPK_MATERIAL_CLEAR_GRAZING 128u /* rough surfaces reflect as much as smooth ones: roughness only blurs.
+                                        Brighter at grazing angles than microfacets, as in OctaneRender. */
 #define SPK_MATERIAL_TINT 32u       /* refraction is multiplied by the base colour at every surface */
 
 typedef enum spkMaterialKind
@@ -424,7 +428,10 @@ typedef struct spkDaylight
 	float power;                    /* multiplies sky and sun */
 	float sunIntensity;             /* extra multiplier of the sun */
 	float sunSize;                  /* angular radius multiplier; 1 is 0.2665 degrees */
+	float skyIntensity;             /* extra multiplier of the sky */
 	float groundColor[3];
+	float skyColor[3];              /* colour of scattered light and of its last rays, at the brightness of */
+	float sunsetColor[3];           /* the physical sky; black sky colour: physical colours */
 } spkDaylight;
 
 typedef enum spkProjection
@@ -456,7 +463,19 @@ typedef struct spkEnvironment
 	uint32_t width, height;
 	float color[3];                 /* multiplies the map */
 	float rotation;                 /* radians about +Y */
+	float offset;                   /* moves the map up by this share of its height; it repeats */
+	const spkDaylight* daylight;    /* its sun is added, its sky is not; or null */
 } spkEnvironment;
+
+/* A picture the camera sees instead of the environment. It gives no light to matte surfaces. */
+typedef struct spkBackplate
+{
+	uint32_t texture;               /* latitude-longitude, or SPK_NONE */
+	float color[3];
+	float rotation, offset;         /* as in spkEnvironment */
+	uint32_t inReflections;         /* also seen in mirrors and gloss, */
+	uint32_t inRefractions;         /* and through glass */
+} spkBackplate;
 
 typedef enum spkAov
 {
@@ -598,6 +617,8 @@ typedef enum spkDenoiser
 } spkDenoiser;
 
 /* Everything after the film: denoising, lens effects and the camera imager. */
+#define SPK_FILM_COUNT 51               /* 0 is no film, the others are measured responses; see spkGetFilmName */
+
 typedef struct spkPostSettings
 {
 	spkDenoiser denoiser;
@@ -617,6 +638,11 @@ typedef struct spkPostSettings
 	const float* lut;               /* rgb, size^3 entries, red varies fastest, or null */
 	uint32_t lutSize;
 	float lutStrength;
+	uint32_t film;                  /* 0..SPK_FILM_COUNT - 1. The output stays linear: the curve holds for an sRGB view */
+	float filmExposure;             /* exposure of the film relative to that of the picture */
+	float filmGamma;                /* of the film curve, 1 is neutral */
+	float saturateToWhite;          /* 0..1: strong light loses its colour */
+	float glow;                     /* 0..1: light brighter than white by far adds this much of itself at every scale */
 } spkPostSettings;
 
 typedef struct spkStats
@@ -683,6 +709,7 @@ SPK_API spkResult spkSetCameraMotion(spkEngine engine, const spkCamera* cameras,
 SPK_API spkResult spkSetLights(spkEngine engine, const spkLight* lights, uint32_t count);
 SPK_API spkResult spkSetCamera(spkEngine engine, const spkCamera* camera);
 SPK_API spkResult spkSetEnvironment(spkEngine engine, const spkEnvironment* environment);
+SPK_API spkResult spkSetBackplate(spkEngine engine, const spkBackplate* backplate);
 /* Replaces the environment by a sky and adds its sun until the next spkSetEnvironment. */
 SPK_API spkResult spkSetDaylight(spkEngine engine, const spkDaylight* daylight);
 SPK_API void spkInitDaylight(spkDaylight* daylight);
@@ -744,6 +771,7 @@ SPK_API void spkFreeMesh(spkMeshDesc* mesh);
 
 SPK_API spkResult spkPickPixel(spkEngine engine, uint32_t x, uint32_t y, spkPick* pick);
 SPK_API void spkInitPostSettings(spkPostSettings* settings);
+SPK_API const char* spkGetFilmName(uint32_t film);
 /* Denoised and developed picture, linear sRGB + alpha (gamma and LUT excepted). */
 SPK_API spkResult spkProcessImage(spkEngine engine, const spkPostSettings* settings, float* rgba, size_t floatCount);
 SPK_API spkResult spkGetStats(spkEngine engine, spkStats* stats);

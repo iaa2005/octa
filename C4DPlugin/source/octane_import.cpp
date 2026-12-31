@@ -397,7 +397,12 @@ private:
 		option(SPEKTRA_CAMERA_SATURATION, GeData(Float(view.post.saturation)));
 		option(SPEKTRA_CAMERA_VIGNETTING, GeData(Float(view.post.vignetting)));
 		option(SPEKTRA_CAMERA_WHITE, GeData(_colors.FromLinear(Vector(view.post.whiteBalance[0], view.post.whiteBalance[1], view.post.whiteBalance[2]))));
+		option(SPEKTRA_CAMERA_FILM, GeData(Int32(view.post.film)));
+		option(SPEKTRA_CAMERA_FILM_EXPOSURE, GeData(Float(view.post.filmExposure)));
+		option(SPEKTRA_CAMERA_FILM_GAMMA, GeData(Float(view.post.filmGamma)));
+		option(SPEKTRA_CAMERA_TO_WHITE, GeData(Float(view.post.saturateToWhite)));
 		option(SPEKTRA_CAMERA_BLOOM, GeData(Float(view.post.bloom)));
+		option(SPEKTRA_CAMERA_GLOW, GeData(Float(view.post.glow)));
 		option(SPEKTRA_CAMERA_GLARE, GeData(Float(view.post.glare)));
 		option(SPEKTRA_CAMERA_GLARE_RAYS, GeData(Int32(view.post.glareRays)));
 		option(SPEKTRA_CAMERA_GLARE_ANGLE, GeData(Float(view.post.glareAngle)));

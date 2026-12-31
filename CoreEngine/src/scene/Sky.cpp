@@ -157,6 +157,15 @@ SkyModel computeSky(const spkDaylight& daylight)
 	for (int c = 0; c < 3; ++c)
 		sky.sunIrradiance[c] = float(rgb[c] * power * std::max(daylight.sunIntensity, 0.0f));
 
+	const double skyIntensity = std::max(daylight.skyIntensity, 0.0f);
+	auto luminance = [](const auto& c) { return 0.2126390 * c[0] + 0.7151687 * c[1] + 0.0721923 * c[2]; };
+	const bool tinted = luminance(daylight.skyColor) > 0.0;
+	double day[3], evening[3];
+	for (int c = 0; c < 3; ++c)
+	{
+		day[c] = std::max(daylight.skyColor[c], 0.0f) / std::max<double>(luminance(daylight.skyColor), 1e-6);
+		evening[c] = std::max(daylight.sunsetColor[c], 0.0f) / std::max<double>(luminance(daylight.sunsetColor), 1e-6);
+	}
 	auto row = [&](uint32_t y) {
 		const double theta = (y + 0.5) / sky.height * kPi;
 		for (uint32_t x = 0; x < sky.width; ++x)
@@ -179,7 +188,7 @@ SkyModel computeSky(const spkDaylight& daylight)
 			const double g = kMieAnisotropy;
 			const double miePhase = 3.0 / (8.0 * kPi) * ((1.0 - g * g) * (1.0 + cosine * cosine))
 				/ ((2.0 + g * g) * std::pow(1.0 + g * g - 2.0 * g * cosine, 1.5));
-			Band radiance{};
+			Band radiance{}, scattered{};
 			Density path;
 			for (int i = 0; i < steps; ++i)
 			{
@@ -197,17 +206,29 @@ SkyModel computeSky(const spkDaylight& daylight)
 				for (int band = 0; band < kBands; ++band)
 				{
 					const size_t b = size_t(band);
-					radiance[b] += kPi * k.sun[b] * k.transmittance(band, total)
-						* (k.rayleigh[b] * here.rayleigh * rayleighPhase + k.mie[b] * here.mie * miePhase) * step;
+					const double light = kPi * k.sun[b] * k.transmittance(band, total) * step;
+					radiance[b] += light * k.mie[b] * here.mie * miePhase;
+					scattered[b] += light * k.rayleigh[b] * here.rayleigh * rayleighPhase;
 				}
 			}
-			double color[3];
+			double color[3], blue[3];
 			toRgb(radiance, color);
+			toRgb(scattered, blue);
+			if (tinted)
+			{
+				// The light of the air keeps its brightness and turns from one colour to the other as it reddens.
+				const double level = luminance(blue), redness = blue[2] > 0.0 ? blue[0] / blue[2] : 1e3;
+				const double t = std::clamp((redness - 0.6) / 2.0, 0.0, 1.0);
+				for (int c = 0; c < 3; ++c)
+					blue[c] = level * (day[c] + (evening[c] - day[c]) * t * t * (3.0 - 2.0 * t));
+			}
+			for (int c = 0; c < 3; ++c)
+				color[c] += blue[c];
 			for (int c = 0; c < 3; ++c)
 			{
 				if (ground)
 					color[c] = daylight.groundColor[c] * (color[c] + rgb[c] * std::max(sun.y, 0.0) / kPi);
-				out[c] = float(color[c] * power);
+				out[c] = float(color[c] * power * skyIntensity);
 			}
 		}
 	};

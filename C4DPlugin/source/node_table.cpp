@@ -400,16 +400,17 @@ const NodePortInfo g_falloff[] = {
 const NodePortInfo g_instancerange[] = {
 	{ "maximum", "Maximum ID", NodePort::INTEGER, { 100.0, 100.0, 100.0 }, 1.0, 1e9, 1.0, nullptr, nullptr, 0 },
 };
-const NodeOption g_noise_type[] = { { "perlin", "Perlin" }, { "fbm", "Circular" }, { "turbulence", "Turbulence" }, { "ridged", "Ridged" }, { "cellular", "Chips" } };
+const NodeOption g_noise_type[] = { { "perlin", "Perlin" }, { "fbm", "Circular" }, { "turbulence", "Turbulence" }, { "ridged", "Ridged" }, { "cellular", "Chips" }, { "marble", "Marble" } };
 const NodeOption g_noise_space[] = { { "object", "Object" }, { "world", "World" }, { "uv", "UV" } };
 const NodePortInfo g_noise[] = {
 	{ "power", "Power", NodePort::COLOR, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
-	{ "type", "Type", NodePort::CHOICE, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, g_noise_type, 5 },
+	{ "type", "Type", NodePort::CHOICE, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, g_noise_type, 6 },
 	{ "size", "Size", NodePort::NUMBER, { 100.0, 100.0, 100.0 }, 0.001, 1e9, 1.0, nullptr, nullptr, 0 },
 	{ "octaves", "Octaves", NodePort::INTEGER, { 5.0, 5.0, 5.0 }, 1.0, 16.0, 1.0, nullptr, nullptr, 0 },
 	{ "lacunarity", "Lacunarity", NodePort::NUMBER, { 2.0, 2.0, 2.0 }, 1.0, 8.0, 0.01, nullptr, nullptr, 0 },
 	{ "omega", "Omega", NodePort::NUMBER, { 0.5, 0.5, 0.5 }, 0.0, 1.0, 0.01, nullptr, nullptr, 0 },
 	{ "offset", "Offset", NodePort::NUMBER, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
+	{ "variance", "Variance (Marble)", NodePort::NUMBER, { 0.2, 0.2, 0.2 }, 0.0, 1e9, 0.01, nullptr, nullptr, 0 },
 	{ "space", "Coordinates", NodePort::CHOICE, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, g_noise_space, 3 },
 };
 const NodeOption g_osl_colorspace[] = { { "srgb", "sRGB" }, { "linear", "Linear" } };
@@ -525,7 +526,7 @@ const NodeInfo g_nodes[] = {
 	{ "net.spektra.node.instancecolor", "Instance Color", NodeCategory::GENERATOR, nullptr, 0 },
 	{ "net.spektra.node.instancerange", "Instance Range", NodeCategory::GENERATOR, g_instancerange, 1 },
 	{ "net.spektra.node.instanceweight", "Instance Weight", NodeCategory::GENERATOR, nullptr, 0 },
-	{ "net.spektra.node.noise", "Noise", NodeCategory::GENERATOR, g_noise, 8 },
+	{ "net.spektra.node.noise", "Noise", NodeCategory::GENERATOR, g_noise, 9 },
 	{ "net.spektra.node.osl", "OSL Texture", NodeCategory::GENERATOR, g_osl, 19 },
 	{ "net.spektra.node.random", "Random Color", NodeCategory::GENERATOR, g_random, 1 },
 	{ "net.spektra.node.side", "Polygon Side", NodeCategory::GENERATOR, g_side, 2 },

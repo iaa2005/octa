@@ -6,6 +6,7 @@
 #include <cstring>
 
 #include <cstdlib>
+#include "vulkan/PostProcessor.h"
 #include "vulkan/VulkanBackend.h"
 
 #include <algorithm>
@@ -294,6 +295,15 @@ spkResult spkSetLights(spkEngine engine, const spkLight* lights, uint32_t count)
 	});
 }
 
+spkResult spkSetBackplate(spkEngine engine, const spkBackplate* backplate)
+{
+	return guard([&] {
+		requireArguments(engine, backplate);
+		engine->renderer.setBackplate(*backplate);
+		return SPK_OK;
+	});
+}
+
 spkResult spkSetDaylight(spkEngine engine, const spkDaylight* daylight)
 {
 	return guard([&] {
@@ -420,7 +430,7 @@ void spkInitDaylight(spkDaylight* daylight)
 {
 	if (!daylight)
 		return;
-	*daylight = { { 0.4f, 0.7f, 0.5f }, 1.0f, 1.0f, 100.0f, 1.0f, 1.0f, 1.0f, { 0.3f, 0.3f, 0.3f } };
+	*daylight = { { 0.4f, 0.7f, 0.5f }, 1.0f, 1.0f, 100.0f, 1.0f, 1.0f, 1.0f, 1.0f, { 0.3f, 0.3f, 0.3f }, {}, {} };
 }
 
 void spkInitPostSettings(spkPostSettings* settings)
@@ -431,7 +441,10 @@ void spkInitPostSettings(spkPostSettings* settings)
 	settings->exposure = settings->saturation = settings->contrast = settings->gamma = settings->lutStrength = 1.0f;
 	settings->whiteBalance[0] = settings->whiteBalance[1] = settings->whiteBalance[2] = 1.0f;
 	settings->glareRays = 6;
+	settings->filmGamma = settings->filmExposure = 1.0f;
 }
+
+const char* spkGetFilmName(uint32_t film) { return spektra::vk::filmName(film); }
 
 spkResult spkDisplaceMesh(const spkMeshDesc* mesh, const spkDisplacement* const* slots, uint32_t slotCount, uint32_t maxTriangles, spkMeshDesc* result,
 	uint32_t* limited)

@@ -1020,6 +1020,7 @@ float3 scatteringModel(FrameRecord* frame, SurfacePayload hit, MaterialRecord ma
 	bsdf.eta = inside ? 1.0 / ior : ior;
 	bsdf.thinWall = thinWall;
 	bsdf.tint = (material.flags & kMaterialTint) != 0u;
+	bsdf.clearGrazing = (material.flags & kMaterialClearGrazing) != 0u && !inside;
 	float roughness = saturate(material.roughness);
 	bsdf.base = Ggx::create(roughness, material.anisotropy);
 	bsdf.coat = inside || !layers ? 0.0 : saturate(material.coat);
@@ -1045,7 +1046,7 @@ float3 scatteringModel(FrameRecord* frame, SurfacePayload hit, MaterialRecord ma
 	bsdf.film.lambda = wavelengths.lambda;
 	float3 localWo = surface.frame.toLocal(wo);
 	bsdf.metalAlbedo = 1.0;
-	if (bsdf.metallic > 0.0)
+	if (bsdf.metallic > 0.0 || bsdf.clearGrazing)
 		bsdf.metalAlbedo = max(material.anisotropy == 0.0 ? tableAlbedo(frame.energyTable, localWo.z, roughness)
 			: 0.5 * (tableAlbedo(frame.energyTable, localWo.z, sqrt(bsdf.base.ax)) + tableAlbedo(frame.energyTable, localWo.z, sqrt(bsdf.base.ay))), 0.05);
 	surface.bsdf = bsdf;
@@ -1294,6 +1295,7 @@ PathResult tracePath(FrameRecord* frame, inout Rng rng, inout Film film, float h
 	uint walk = 0u;
 	uint diffuseEvents = 0u, specularEvents = 0u, scatterEvents = 0u;
 	bool afterDiffuse = false;      // the last event was diffuse
+	bool passedThrough = false;     // it went into or out of a surface
 	// Photon tracing: light that met only casters since the last other surface comes from the photons.
 	bool shown = false, cast = false;
 	uint previousCell = kNoCell;    // where the last surface learned about lights
@@ -1424,6 +1426,12 @@ PathResult tracePath(FrameRecord* frame, inout Rng rng, inout Film film, float h
 			break;
 		else if (missed && kPhotons && shown && cast)
 			break;
+		else if (missed && frame.backplate != kInvalidIndex && (depth == 0u || (uses(kFeatureSpecial) && diffuseEvents == 0u && (frame.backplateUse & (passedThrough ? 2u : 1u)) != 0u)))
+		{
+			float phi = atan2(ray.direction.x, ray.direction.z) + frame.backplateRotation;
+			float2 uv = float2(phi / kTwoPi + 0.5, acos(clamp(ray.direction.y, -1.0, 1.0)) * kInvPi + frame.backplateOffset);
+			found = throughput * spectrum.emission(frame.backplateColor * sampleTextureTop(frame.backplate, uv).xyz);
+		}
 		else if (missed)
 		{
 			if (frame.environmentWidth > 0u && lightReaches(frame, previousExclude, kLightIdEnvironment))
@@ -1462,6 +1470,8 @@ PathResult tracePath(FrameRecord* frame, inout Rng rng, inout Film film, float h
 			evaluateMaterial(frame, hit, instance, wo, front, coneWidth, dx, dy, hitSeed, rng, material, call);
 			if (uses(kFeatureSpecial) && depth == 0u && (frame.flags & kFrameIrradiance) != 0u && kindOf(material) != kKindShadowCatcher)
 				showIrradiance(material);
+			if (uses(kFeatureSpecial) && (material.flags & kMaterialSeenOnly) != 0u && diffuseEvents > 0u)
+				material.emission = float3(0.0);
 			applyClay(frame.flags & (kFrameClayWhite | kFrameClayColored), material);
 			roundEdges(frame, material, front, hit, rng);
 			if (uses(kFeatureSpecial) && frame.causticBlur > 0.0 && diffuseEvents > 0u)
@@ -1617,6 +1627,7 @@ PathResult tracePath(FrameRecord* frame, inout Rng rng, inout Film film, float h
 		if (uses(kFeatureSpecial))
 		{
 			afterDiffuse = average(value.diffuse) > average(value.glossy) + average(value.transmitted);
+			passedThrough = average(value.transmitted) > average(value.glossy);
 			value.limit(diffuseOver, specularOver);
 			if (afterDiffuse)
 				++diffuseEvents;

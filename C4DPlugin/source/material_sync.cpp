@@ -724,6 +724,12 @@ maxon::Result<void> MaterialSync::TranslateDisplacement(BaseMaterial* material, 
 		d.offset[0] = float((0.5 - GetFloat(tag, TEXTURETAG_OFFSETX, 0.0)) * sx - 0.5);
 		d.offset[1] = float((0.5 - GetFloat(tag, TEXTURETAG_OFFSETY, 0.0)) * sy - 0.5);
 	}
+	return LoadShaderHeights(shader, target);
+}
+
+maxon::Result<void> MaterialSync::LoadShaderHeights(BaseShader* shader, Displacement& target)
+{
+	iferr_scope;
 	if (shader->IsInstanceOf(Xbitmap))
 		return LoadHeights(GetFilename(shader, BITMAPSHADER_FILENAME), target);
 	UInt64 key = HashBytes(&shader, SIZEOF(shader), 23);
@@ -788,6 +794,9 @@ maxon::Result<UInt32> MaterialSync::Get(BaseMaterial* material, const TextureTag
 		Float(tag ? GetInt(tag, TEXTURETAG_PROJECTION, TEXTURETAG_PROJECTION_UVW) : TEXTURETAG_PROJECTION_UVW) };
 	UInt64 key = HashBytes(&material, SIZEOF(material));
 	key = HashBytes(placement, SIZEOF(placement), key);
+	const Float emitter = IsOctaneMaterial(material) ? GetOctaneEmitterArea(material, tag) : 0.0;
+	if (emitter > 0.0)
+		key = HashBytes(&emitter, SIZEOF(emitter), key);
 	if (const auto* known = _known.Find(key))
 		return known->GetValue();
 

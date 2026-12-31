@@ -57,8 +57,8 @@ Without the setup: the finished plugin folder is `build/plugin/Release/spektra`.
 - **Vectron:** shapes, operators, displacement by noise or a texture, and scripts: OSL code with an output of type `_sdf`.
 - **Special materials:** Standard Surface, Hair, Toon, Composite, Layered, Clipping, Null, Portal, Shadow Catcher. The Objects menu creates light sources for Toon.
 - **Octane:** File → Open reads `.orbx` and `.ocs`. If a file has several render targets, the plugin asks which one to take. Textures of a package are unpacked next to it. File → Export → Octane Package writes the scene to `.orbx`; the console lists whatever could not be carried over.
-- **Scenes made with OctaneRender for Cinema 4D:** open the `.c4d` file as usual. Octane materials, lights, sky, daylight and camera exposure render directly, even if Octane is not installed. Convert Materials turns the materials into nodes.
-- **Tags:** an Object tag (visibility, layers, curves, volumes) and a Camera tag (bokeh, imager, LUT, bloom, glare).
+- **Scenes made with OctaneRender for Cinema 4D:** open the `.c4d` file as usual. Octane materials, lights, sky, daylight and the camera with its film response, bloom and glare render directly, even if Octane is not installed. [How close it gets](docs/ARCHITECTURE.md#octane-data-in-c4d-files) was measured against pictures made with Octane. Convert Materials turns the materials into nodes.
+- **Tags:** an Object tag (visibility, layers, curves, volumes) and a Camera tag (bokeh, imager, 50 measured film responses, LUT, bloom, glow, glare).
 
 ## Tests
 
@@ -91,4 +91,4 @@ All ids in `C4DPlugin/source/plugin_ids.h` are Maxon's test ids. Get unique ones
 
 ## License
 
-MIT, see [LICENSE](LICENSE). Octa is not affiliated with OTOY or Maxon. Octane, OctaneRender and Vectron are trademarks of OTOY; Redshift and Cinema 4D are trademarks of Maxon.
+MIT, see [LICENSE](LICENSE). The film responses come from the [Database of Response Functions](http://www.cs.columbia.edu/CAVE/software/softlib/dorf.php), Copyright © 2003-2011 Shree K. Nayar / Columbia University, in the form LuxCoreRender publishes them under the Apache License 2.0. Octa is not affiliated with OTOY or Maxon. Octane, OctaneRender and Vectron are trademarks of OTOY; Redshift and Cinema 4D are trademarks of Maxon.

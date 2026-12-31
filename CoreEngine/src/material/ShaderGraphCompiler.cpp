@@ -30,7 +30,7 @@ const NodeTraits& traits(spkNodeType type)
 	static constexpr NodeTraits kTraits[SPK_NODE_TYPE_COUNT] = {
 		{ 1, false, false },    // constant
 		{ 3, true, false },     // image
-		{ 5, false, false },    // noise
+		{ 6, false, false },    // noise
 		{ 4, false, false },    // falloff
 		{ 3, false, false },    // dirt
 		{ 3, true, false },     // triplanar
@@ -212,7 +212,7 @@ private:
 		{
 			case SPK_NODE_CONSTANT: value = in[0]; break;
 			case SPK_NODE_IMAGE: value = call("nodeImage", { "c", extra, in[0], in[1], in[2], invert }); break;
-			case SPK_NODE_NOISE: value = call("nodeNoise", { "c", variant, std::to_string(node.space) + "u", in[0], in[1], in[2], in[3], in[4] }); break;
+			case SPK_NODE_NOISE: value = call("nodeNoise", { "c", variant, std::to_string(node.space) + "u", in[0], in[1], in[2], in[3], in[4], in[5] }); break;
 			case SPK_NODE_FALLOFF: value = call("nodeFalloff", { "c", variant, in[0], in[1], in[2], in[3] }); break;
 			case SPK_NODE_DIRT: value = call("nodeDirt", { "c", in[0], in[1], in[2], invert }); break;
 			case SPK_NODE_TRIPLANAR: value = call("nodeTriplanar", { "c", extra, in[0], in[1], in[2] }); break;

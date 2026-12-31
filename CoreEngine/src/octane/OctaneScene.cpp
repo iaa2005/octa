@@ -35,7 +35,7 @@ enum NodeType
 	kMesh = 1, kGroup = 3, kPlacement = 4, kScatter = 5, kFloat3 = 6, kInt = 9, kBool = 11, kResolution = 12, kThinLens = 13, kDaylight = 14,
 	kImager = 15, kGlossy = 16, kDiffuse = 17, kSpecular = 18, kMix = 19, kPortal = 20, kTurbulence = 22, kPathTracing = 25,
 	kScaleTransform = 28, kSunDirection = 30, kFloatTexture = 31, kRgbTexture = 33, kImage = 34, kAlphaImage = 35, kGreyImage = 36,
-	kTextureEnvironment = 37, kMixTexture = 38, kMultiplyTexture = 39, kClamp = 41, kInvert = 46, kGradient = 49, kFalloff = 50, kColorCorrection = 51, kBlackBody = 53, kTextureEmission = 54,
+	kTextureEnvironment = 37, kMixTexture = 38, kMultiplyTexture = 39, kClamp = 41, kInvert = 46, kMarble = 47, kGradient = 49, kFalloff = 50, kColorCorrection = 51, kBlackBody = 53, kTextureEmission = 54,
 	kRenderTarget = 56, kEnum = 57, kAbsorption = 58, kScattering = 59, kPhase = 60, kPostProcessing = 61, kDirt = 63, kObjectLayerMap = 64, kObjectLayer = 65,
 	kTransform = 67, kSphericalProjection = 77, kMeshUv = 78, kNoise = 87, kDisplacement = 80, kRandomColor = 81, kVertexDisplacement = 97, kFilmSettings = 100, kAdd = 106, kSubtract = 108,
 	kMetallic = 120, kToon = 121, kUniversal = 130, kComposite = 138, kSpecularLayer = 139, kDiffuseLayer = 140,
@@ -897,6 +897,19 @@ Value spkOctaneSceneT::texture(const Element* node, MaterialData& m, double fall
 			m.input(n, 2, Value::constant(number(input(node, "lacunarity"), 2.1)));
 			m.input(n, 3, Value::constant(number(input(node, "gain"), 0.5)));
 			warn("Cinema 4D noises are drawn as fractal noise");
+			return m.combine(SPK_NODE_MULTIPLY, m.result(n), texture(input(node, "power"), m, 1.0, depth + 1));
+		}
+		case kMarble:
+		{
+			const uint32_t n = m.add(SPK_NODE_NOISE);
+			m.nodes[n].variant = 5u;
+			const Matrix x = transform(input(node, "transform"));
+			m.input(n, 0, Value::constant(1.0 / std::max(std::hypot(x.m[0], x.m[4], x.m[8]), 1e-9)));
+			m.input(n, 1, Value::constant(number(input(node, "octaves"), 5)));
+			m.input(n, 2, Value::constant(1.99));
+			m.input(n, 3, Value::constant(number(input(node, "omega"), 0.5)));
+			m.input(n, 4, Value::constant(number(input(node, "offset"), 0.0)));
+			m.input(n, 5, Value::constant(number(input(node, "variance"), 0.2)));
 			return m.combine(SPK_NODE_MULTIPLY, m.result(n), texture(input(node, "power"), m, 1.0, depth + 1));
 		}
 		case kNoise:
@@ -2083,7 +2096,12 @@ private:
 			}
 			case SPK_NODE_NOISE:
 			{
-				Element& e = node(pin, kNoise);
+				Element& e = node(pin, n.variant == 5 ? kMarble : kNoise);
+				if (n.variant == 5)
+				{
+					number(e, "offset", n.inputs[4].value[1]);
+					number(e, "variance", n.inputs[5].value[0]);
+				}
 				grey(e, "power", 1.0);
 				integer(e, "octaves", int64_t(n.inputs[1].value[0]));
 				number(e, "omega", n.inputs[3].value[0]);

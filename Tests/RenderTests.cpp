@@ -113,6 +113,80 @@ void testOneSidedEmission()
 	expectNear("mirrored light keeps its front", floorRadiance(true, -1), lit, 0.01);
 }
 
+// A picture behind the scene, and emitters that are only seen.
+void testBackplate()
+{
+	Scene s;
+	spkMaterial mirror = makeMaterial(1, 1, 1);
+	mirror.metallic = 1;
+	mirror.roughness = 0;
+	s.add(s.mesh(makeQuad({ -1, -1, 0 }, { 1, 0, 0 }, { 0, 2, 0 })), s.material(mirror));
+	spkMaterial matte = makeMaterial(1, 1, 1);
+	matte.specular[0] = matte.specular[1] = matte.specular[2] = 0;
+	s.add(s.mesh(makeQuad({ 0, -1, 0 }, { 1, 0, 0 }, { 0, 2, 0 })), s.material(matte));
+	s.commit();
+	const spkCamera camera = Scene::lookAt({ 0, 0, 4 }, { 0, 0, 0 }, 60);
+	SPK_VERIFY(spkSetCamera(s.engine, &camera));
+	s.settings(64, 64, 4);
+	const float light[3] = { 0.25f, 0.25f, 0.25f };
+	spkEnvironment e{};
+	std::copy(light, light + 3, e.color);
+	SPK_VERIFY(spkSetEnvironment(s.engine, &e));
+	const uint8_t white[4] = { 255, 255, 255, 255 };
+	spkTextureDesc desc{};
+	desc.pixels = white;
+	desc.width = desc.height = 1;
+	desc.format = SPK_TEXTURE_RGBA8_SRGB;
+	uint32_t texture = 0;
+	SPK_VERIFY(spkCreateTexture(s.engine, &desc, &texture));
+	spkBackplate plate{ texture, { 0.8f, 0.8f, 0.8f }, 0, 0, 0, 0 };
+	SPK_VERIFY(spkSetBackplate(s.engine, &plate));
+	const size_t background = (4 * 64 + 4) * 4, inMirror = (32 * 64 + 24) * 4, onMatte = (32 * 64 + 40) * 4;
+	auto image = s.render(256);
+	expectNear("the camera sees the picture", image[background], 0.8, 0.01);
+	expectNear("a mirror shows the environment", image[inMirror], 0.25, 0.01);
+	expectNear("and that lights matte surfaces", image[onMatte], 0.25, 0.01);
+	plate.inReflections = 1;
+	SPK_VERIFY(spkSetBackplate(s.engine, &plate));
+	image = s.render(256);
+	expectNear("the mirror can show the picture", image[inMirror], 0.8, 0.01);
+	expectNear("matte surfaces do not change", image[onMatte], 0.25, 0.01);
+	plate.texture = SPK_NONE;
+	SPK_VERIFY(spkSetBackplate(s.engine, &plate));
+
+	// A map moved up by a quarter of its height: what was below the horizon stands at 30 degrees.
+	std::vector<float> map(8 * 8 * 3, 0.0f);
+	std::fill_n(map.begin() + 4 * 8 * 3, 2 * 8 * 3, 1.0f);
+	e = {};
+	e.pixels = map.data();
+	e.width = e.height = 8;
+	e.color[0] = e.color[1] = e.color[2] = 1;
+	e.offset = 0.25f;
+	SPK_VERIFY(spkSetEnvironment(s.engine, &e));
+	const spkCamera up = Scene::lookAt({ 0, 0, 40 }, { 0, 11.5f, 60 }, 10);
+	SPK_VERIFY(spkSetCamera(s.engine, &up));
+	expect(mean(s.render(64), 1) > 0.9, "the offset moves the map up", mean(s.render(16), 1), 1.0);
+}
+
+void testSeenOnlyEmission()
+{
+	Scene s;
+	spkMaterial lamp = makeMaterial(0, 0, 0);
+	lamp.emission[0] = lamp.emission[1] = lamp.emission[2] = 1;
+	lamp.flags = SPK_MATERIAL_EMIT_SEEN_ONLY;
+	s.add(s.mesh(makeQuad({ -9, -9, -1 }, { 18, 0, 0 }, { 0, 18, 0 })), s.material(lamp));
+	spkMaterial matte = makeMaterial(1, 1, 1);
+	matte.specular[0] = matte.specular[1] = matte.specular[2] = 0;
+	s.add(s.mesh(makeQuad({ -9, -2, -1 }, { 18, 0, 0 }, { 0, 0, 9 })), s.material(matte));
+	s.commit();
+	const spkCamera camera = Scene::lookAt({ 0, 0, 6 }, { 0, -1.0f, 0 }, 40);
+	SPK_VERIFY(spkSetCamera(s.engine, &camera));
+	s.settings(32, 32, 4);
+	const auto image = s.render(64);
+	expectNear("the lamp is seen", image[(4 * 32 + 16) * 4], 1.0, 0.01);
+	expectNear("but lights nothing", image[(30 * 32 + 16) * 4], 0.0, 1e-6);
+}
+
 void testEnvironmentSampling()
 {
 	// A small bright patch overhead: E = integral of L cos over the patch.
@@ -382,7 +456,7 @@ int main(int argc, char** argv)
 
 	std::vector<std::pair<const char*, std::function<void()>>> tests = {
 		{ "errors", testErrors }, { "validation", testValidation }, { "spectrum", testDiffuseSpectrum },
-		{ "energy", testEnergyConservation }, { "area light", testAreaLight }, { "one-sided light", testOneSidedEmission }, { "environment", testEnvironmentSampling },
+		{ "energy", testEnergyConservation }, { "area light", testAreaLight }, { "one-sided light", testOneSidedEmission }, { "environment", testEnvironmentSampling }, { "backplate", testBackplate }, { "seen only", testSeenOnlyEmission },
 		{ "volume", testVolume }, { "curves", testCurves }, { "multi-device", testMultiDevice },
 		{ "out-of-core", testOutOfCore }, { "refit", testRefit }, { "opacity, instancing", testOpacityAndInstancing },
 	};

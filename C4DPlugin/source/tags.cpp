@@ -69,7 +69,12 @@ public:
 			data.SetFloat(SPEKTRA_CAMERA_CONTRAST, 1.0);
 			data.SetFloat(SPEKTRA_CAMERA_VIGNETTING, 0.0);
 			data.SetFloat(SPEKTRA_CAMERA_LUT_STRENGTH, 1.0);
+			data.SetInt32(SPEKTRA_CAMERA_FILM, SPEKTRA_CAMERA_FILM_NONE);
+			data.SetFloat(SPEKTRA_CAMERA_FILM_GAMMA, 1.0);
+			data.SetFloat(SPEKTRA_CAMERA_FILM_EXPOSURE, 1.0);
+			data.SetFloat(SPEKTRA_CAMERA_TO_WHITE, 0.0);
 			data.SetFloat(SPEKTRA_CAMERA_BLOOM, 0.0);
+			data.SetFloat(SPEKTRA_CAMERA_GLOW, 0.0);
 			data.SetFloat(SPEKTRA_CAMERA_GLARE, 0.0);
 			data.SetInt32(SPEKTRA_CAMERA_GLARE_RAYS, 6);
 			data.SetFloat(SPEKTRA_CAMERA_GLARE_ANGLE, 0.0);
@@ -115,6 +120,7 @@ void ReadCameraTag(BaseObject* camera, const ColorSpace& colors, CameraOptions& 
 	const BaseContainer& data = tag->GetDataInstanceRef();
 	options.depthOfField = data.GetBool(SPEKTRA_CAMERA_DOF);
 	options.fStop = data.GetFloat(SPEKTRA_CAMERA_FSTOP);
+	options.lensRadius = 0.0;
 	options.blades = data.GetInt32(SPEKTRA_CAMERA_BLADES);
 	options.bladeRotation = data.GetFloat(SPEKTRA_CAMERA_BLADE_ROTATION);
 	options.apertureAspect = data.GetFloat(SPEKTRA_CAMERA_APERTURE_ASPECT);
@@ -131,8 +137,13 @@ void ReadCameraTag(BaseObject* camera, const ColorSpace& colors, CameraOptions& 
 		options.post.vignetting = float(data.GetFloat(SPEKTRA_CAMERA_VIGNETTING));
 		options.lut = data.GetFilename(SPEKTRA_CAMERA_LUT);
 		options.post.lutStrength = float(data.GetFloat(SPEKTRA_CAMERA_LUT_STRENGTH));
+		options.post.film = UInt32(maxon::ClampValue(data.GetInt32(SPEKTRA_CAMERA_FILM), Int32(0), Int32(SPK_FILM_COUNT - 1)));
+		options.post.filmExposure = float(data.GetFloat(SPEKTRA_CAMERA_FILM_EXPOSURE, 1.0));
+		options.post.filmGamma = float(data.GetFloat(SPEKTRA_CAMERA_FILM_GAMMA, 1.0));
+		options.post.saturateToWhite = float(data.GetFloat(SPEKTRA_CAMERA_TO_WHITE));
 	}
 	options.post.bloom = float(data.GetFloat(SPEKTRA_CAMERA_BLOOM));
+	options.post.glow = float(data.GetFloat(SPEKTRA_CAMERA_GLOW));
 	options.post.glare = float(data.GetFloat(SPEKTRA_CAMERA_GLARE));
 	options.post.glareRays = UInt32(data.GetInt32(SPEKTRA_CAMERA_GLARE_RAYS));
 	options.post.glareAngle = float(data.GetFloat(SPEKTRA_CAMERA_GLARE_ANGLE));

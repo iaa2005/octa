@@ -38,6 +38,7 @@ public:
 	void setCamera(const spkCamera& camera);
 	void setCameraMotion(const spkCamera* cameras, uint32_t keyCount);
 	void setEnvironment(const spkEnvironment& environment);
+	void setBackplate(const spkBackplate& backplate);
 	void setDaylight(const spkDaylight& daylight);
 	void setSettings(const spkRenderSettings& settings);
 
@@ -83,6 +84,7 @@ private:
 	StoredGeometry& geometry(uint32_t id);
 	uint32_t addTexture(TextureData data);
 	void applyEnvironment(const spkEnvironment& environment);
+	void setSun(const spkDaylight& daylight, const float (&irradiance)[3], float angularRadius);
 	// Graphs on their way through the compilers.
 	struct GraphJob
 	{

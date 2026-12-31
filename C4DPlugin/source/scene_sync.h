@@ -149,6 +149,7 @@ private:
 	};
 
 	maxon::Result<void> WalkDocument();
+	maxon::Result<void> AddFog();
 	maxon::Result<void> ReadLightLists(BaseObject* first, Int32 lightId);
 	UInt32 GetLightId(const BaseObject* light, const Context& context) const;
 	UInt32 GetExcludedLights(const Context& context) const;
@@ -222,6 +223,9 @@ private:
 	Bool _hasDaylight = false;
 	Bool _hasOctaneDaylight = false;
 	OctaneDaylight _octaneDaylight;
+	Bool _skyIsBackground = false, _skyInReflections = false, _skyInRefractions = false;
+	Float _skyOffset = 0.0;
+	UInt64 _sentBackplate = 0;
 	Filename _skyPicture;
 	Vector _skyColor;
 	Bool _hasSky = false;

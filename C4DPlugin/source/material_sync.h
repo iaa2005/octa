@@ -86,6 +86,7 @@ public:
 	maxon::Result<UInt32> GetPicture(const Filename& name, Bool data, spkWrapMode wrap);
 	// Fill in the pixels of a displacement. The remaining parameters have to be set before.
 	maxon::Result<void> LoadHeights(const Filename& name, Displacement& target);
+	maxon::Result<void> LoadShaderHeights(BaseShader* shader, Displacement& target);
 	maxon::Result<void> StoreHeights(UInt64 key, maxon::BaseArray<float>&& rgba, Int32 width, Int32 height, Displacement& target);
 	Bool FindHeights(UInt64 key, Displacement& target);
 	// Texture of one row for toon materials.
@@ -98,6 +99,8 @@ public:
 	const MaterialBuild& GetBuild(UInt32 index) const { return _builds[index]; }
 
 	maxon::Result<void> TranslateStandard(BaseMaterial* material, const TextureTag* tag, MaterialBuild& build);
+	// Picture of any other shader, or SPK_NONE when it cannot be evaluated.
+	maxon::Result<UInt32> Bake(BaseShader* shader, Bool data);
 	BaseDocument* GetDocument() const { return _doc; }
 	Bool IsRecording() const { return !_engine; }
 
@@ -133,7 +136,6 @@ private:
 	maxon::Result<UInt32> AddShader(BaseMaterial* material, Int32 shaderId, const TextureTag* tag, Bool data, const Vector& multiplier, MaterialBuild& build);
 	// Evaluates a shader over the unit square; false when it cannot be evaluated.
 	maxon::Result<Bool> SampleShader(BaseShader* shader, Bool data, maxon::BaseArray<float>& pixels);
-	maxon::Result<UInt32> Bake(BaseShader* shader, Bool data);
 	maxon::Result<void> TranslateDisplacement(BaseMaterial* material, const TextureTag* tag, MaterialBuild& build);
 	maxon::Result<UInt32> RecordBaked(const maxon::BaseArray<float>& pixels, Bool data);
 	maxon::Result<Filename> SaveBaked(const maxon::BaseArray<float>& pixels, Int32 width, Int32 height);

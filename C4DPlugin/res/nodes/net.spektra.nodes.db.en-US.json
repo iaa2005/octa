@@ -1,7 +1,7 @@
 {
  "identification": "net.maxon.fileid.descriptiondefinition",
  "content": {
-  "_dbVersion": 10,
+  "_dbVersion": 11,
   "_db": [
    "net.spektra.node.universal",
    {
@@ -11578,6 +11578,30 @@
         "net.maxon.description.base.command",
         {
          "dataType": "net.maxon.datatype.id",
+         "content": "string"
+        },
+        "net.maxon.description.base.identifier",
+        {
+         "dataType": "net.maxon.datatype.internedid",
+         "content": "type#enum#marble"
+        },
+        "net.maxon.description.string.base.translatedstring",
+        {
+         "dataType": "net.maxon.interface.string-C",
+         "content": "Marble"
+        }
+       ]
+      }
+     },
+     {
+      "referenceDataType": "net.maxon.interface.datadictionary-C",
+      "_impl": {
+       "_mode": 1,
+       "_keyType": "net.maxon.datatype.internedid",
+       "_fastData": [
+        "net.maxon.description.base.command",
+        {
+         "dataType": "net.maxon.datatype.id",
          "content": "attribute"
         },
         "net.maxon.description.base.identifier",
@@ -11685,6 +11709,30 @@
         {
          "dataType": "net.maxon.interface.string-C",
          "content": "Offset"
+        }
+       ]
+      }
+     },
+     {
+      "referenceDataType": "net.maxon.interface.datadictionary-C",
+      "_impl": {
+       "_mode": 1,
+       "_keyType": "net.maxon.datatype.internedid",
+       "_fastData": [
+        "net.maxon.description.base.command",
+        {
+         "dataType": "net.maxon.datatype.id",
+         "content": "attribute"
+        },
+        "net.maxon.description.base.identifier",
+        {
+         "dataType": "net.maxon.datatype.internedid",
+         "content": "variance"
+        },
+        "net.maxon.description.string.base.translatedstring",
+        {
+         "dataType": "net.maxon.interface.string-C",
+         "content": "Variance (Marble)"
         }
        ]
       }

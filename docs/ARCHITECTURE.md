@@ -11,7 +11,7 @@ Cinema 4D ── C4DPlugin
                  octane/              XML, ORBX container, OBJ, EXR, scene translation in both directions
                  RenderBackend        interface of one GPU
                  └─ VulkanBackend     now;  CUDA/OptiX is the next implementation of the same interface
-                      PostProcessor   SVGF, bloom, glare, imager
+                      PostProcessor   SVGF, bloom, glow, glare, imager, film
 ```
 
 ## Files
@@ -107,7 +107,27 @@ Reconstructed from `benchmark.orbx` of OctaneBench 2025.2.1. Type numbers and in
 
 ## Octane data in .c4d files
 
-Cinema 4D keeps the parameters of plugins it does not have. `octane_document.cpp` reads them by number: material 1029501, its textures, and the tags of lights (1029526), sky (1029643), daylight (1029754) and camera (1029524). The numbers were found by comparing scenes, OTOY does not document them. Known gaps: only Diffuse, Glossy and Specular materials, Marble becomes a turbulence, box projection needs a guess of its size, imager settings other than exposure are ignored. A sky picture together with a daylight becomes a picture plus a distant sun, while Octane mixes both skies.
+Cinema 4D keeps the parameters of plugins it does not have. `octane_document.cpp` reads them by number: the materials (1029501 and the separate mix, composite, portal, clipping and shadow catcher types), their textures, and the tags of lights (1029526), sky (1029643), daylight (1029754) and camera (1029524). OTOY does not document the numbers. They come from comparing scenes and from the open [renderEngine](https://github.com/DunHouGo/renderEngine) wrapper.
+
+How the values are meant was measured: eight scenes of several artists were rendered next to the pictures their authors made with Octane, and light levels were compared region by region.
+
+| What | Rule |
+| --- | --- |
+| Colours | stored linear, whatever the document does |
+| Picture gamma | the exponent up to 2.2; above that `2.2² / gamma`, so pictures get brighter |
+| Normal maps | read as directions; gamma does not matter, power is the strength |
+| Displacement | black stays in place; an inverted picture pushes inwards |
+| Rough reflections | as strong as smooth ones at every angle (`SPK_MATERIAL_CLEAR_GRAZING`), unlike plain GGX |
+| Lamps with a light tag | power / π, per square metre or for the whole lamp; invisible lamps show in reflections with the sky behind them |
+| Black bodies on materials | 2.5 % of the power unless a texture says otherwise; colours paler than a real black body |
+| Emission without cast illumination | seen by the camera, in mirrors and through glass, lights nothing |
+| Sky picture | turned and moved vertically; with a daylight it replaces the sky and keeps the sun |
+| Visible environment | seen by the camera, and in reflections or refractions when the tag says so |
+| Daylight | its own sky colours at 7.5 times the brightness of the physical sky |
+| Film response | the measured curves of `FilmCurves.inl`; the numbers of three films are known, others get a similar film |
+| Bloom and glare | bloom shares out all light evenly over all distances, glare adds a glow around bright spots |
+
+Known gaps: volumes from VDB files, hair and standard surface materials, the coating, sheen and anisotropy of Universal materials, the tint of films that are not neutral, and most film numbers. Post work that authors did in Photoshop is of course not in the scene.
 
 ## Mix Material and relief
 

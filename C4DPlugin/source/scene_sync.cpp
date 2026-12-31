@@ -7,6 +7,7 @@
 #include "lib_hair.h"
 #include "lib_instanceobject.h"
 #include "lib_volumeobject.h"
+#include <algorithm>
 #include "maxon/volumeaccessors.h"
 #include "maxon/volumeiterators.h"
 
@@ -128,7 +129,8 @@ maxon::Result<SyncStats> SceneSync::Sync(BaseDocument* doc, BaseDraw* view, cons
 	_namedObjects.Flush();
 	_instanceNames.Flush();
 	_nameIds.Reset();
-	_hasSun = _hasDaylight = _hasSky = _hasOctaneDaylight = false;
+	_hasSun = _hasDaylight = _hasSky = _hasOctaneDaylight = _skyIsBackground = false;
+	_skyOffset = 0.0;
 	for (auto& entry : _geometries)
 	{
 		entry.GetValue()->used = false;
@@ -152,22 +154,6 @@ maxon::Result<SyncStats> SceneSync::Sync(BaseDocument* doc, BaseDraw* view, cons
 		_stats.materials = materials;
 		_stats.scene = scene != _sentScene;
 		_sentScene = scene;
-	}
-	// Octane adds its sun to a sky picture; here it becomes a light of its own.
-	if (_hasOctaneDaylight && _hasSky)
-	{
-		spkLight sun = {};
-		sun.type = SPK_LIGHT_DISTANT;
-		sun.iesTexture = SPK_NONE;
-		sun.id = SPK_LIGHT_ID_SUN;
-		sun.angularRadius = float(0.00465 * _octaneDaylight.sunSize);
-		Store(-_sunDirection, 1.0, sun.direction);
-		sun.tangent[0] = 1.0f;
-		const Float height = maxon::Clamp01(!_sunDirection.IsZero() ? _sunDirection.GetNormalized().y : 1.0);
-		// Low suns are red and weak.
-		const Vector tint(1.0, 0.45 + 0.5 * Sqrt(height), 0.15 + 0.75 * height);
-		StorePositive(tint, PI * _octaneDaylight.power * _options.sunPower * maxon::Min(4.0 * height + 0.1, 1.0), sun.intensity);
-		_lights.Append(sun) iferr_return;
 	}
 	const UInt64 lights = HashArray(_lights, 1);
 	if (lights != _sentLights && !(_options.holdLights && _sentLights != 0))
@@ -219,7 +205,7 @@ maxon::Result<void> SceneSync::WalkDocument()
 	Context root;
 	root.binding = &none;
 	Walk(_doc->GetFirstObject(), root, true) iferr_return;
-	return maxon::OK;
+	return AddFog();
 }
 
 // Engine ids 0..7 are the ids of the tags. Lights with lists get the ones from here on.
@@ -1185,6 +1171,9 @@ maxon::Result<void> SceneSync::AddVolumes(BaseObject* first, const Context& cont
 maxon::Result<void> SceneSync::AddLight(BaseObject* op, const Context& context)
 {
 	iferr_scope;
+	// Whatever is switched off neither shines nor makes a sky.
+	if (!op->GetDeformMode())
+		return maxon::OK;
 	const Matrix m = context.transform * op->GetMg();
 	const Vector axis = !m.sqmat.v3;
 	const Int32 type = GetInt(op, LIGHT_TYPE, LIGHT_TYPE_OMNI);
@@ -1276,6 +1265,16 @@ maxon::Result<void> SceneSync::AddLight(BaseObject* op, const Context& context)
 		: GetInt(op, LIGHT_AREADETAILS_SHAPE, LIGHT_AREADETAILS_SHAPE_RECTANGLE);
 	const Bool flat = shape == LIGHT_AREADETAILS_SHAPE_RECTANGLE || shape == LIGHT_AREADETAILS_SHAPE_DISC;
 	build.values.flags = SPK_MATERIAL_EMIT_FRONT;
+	const Bool hiddenLamp = fromOctane && !octane.visible;
+	if (hiddenLamp)
+	{
+		// Reflections show its light and, through it, what is behind.
+		build.values.flags |= SPK_MATERIAL_THIN_WALL;
+		build.values.transmission = 1.0f;
+		build.values.ior = 1.0f;
+		build.values.roughness = 0.0f;
+		std::fill_n(build.values.baseColor, 3, 1.0f);
+	}
 	UInt32 material = 0;
 	if (!IsMotionPass())
 	{
@@ -1283,7 +1282,7 @@ maxon::Result<void> SceneSync::AddLight(BaseObject* op, const Context& context)
 	}
 	Context emitter = context;
 	emitter.lightId = GetLightId(op, context);
-	emitter.options.visibility = SPK_VISIBLE_INDIRECT | ((fromOctane ? octane.visible : GetInt(op, LIGHT_AREADETAILS_SHOWINRENDER, 0) != 0) ? SPK_VISIBLE_CAMERA : 0);
+	emitter.options.visibility = SPK_VISIBLE_INDIRECT | (hiddenLamp ? SPK_VISIBLE_SHADOW : 0) | ((fromOctane ? octane.visible : GetInt(op, LIGHT_AREADETAILS_SHOWINRENDER, 0) != 0) ? SPK_VISIBLE_CAMERA : 0);
 
 	if (shape == LIGHT_AREADETAILS_SHAPE_OBJECT)
 	{
@@ -1445,12 +1444,16 @@ maxon::Result<void> SceneSync::ReadSky(BaseObject* op, const Context& context)
 		return maxon::OK;
 	}
 	OctaneSky octane;
-	if (ReadOctaneSky(op, octane))
+	if (op->GetDeformMode() && ReadOctaneSky(op, octane))
 	{
 		_hasSky = true;
 		_skyPicture = octane.picture;
-		_skyColor = Vector(octane.power);
+		_skyColor = octane.color * octane.power;
 		_skyRotation = octane.rotation;
+		_skyOffset = octane.offset;
+		_skyIsBackground = octane.background;
+		_skyInReflections = octane.reflected;
+		_skyInRefractions = octane.refracted;
 		return maxon::OK;
 	}
 	const TextureTag* tag = context.binding->base;
@@ -1482,27 +1485,53 @@ maxon::Result<void> SceneSync::ReadSky(BaseObject* op, const Context& context)
 maxon::Result<void> SceneSync::SendEnvironment()
 {
 	iferr_scope;
-	const Bool daylight = _hasDaylight || (_hasOctaneDaylight && !_hasSky) || (_options.environment == EnvironmentMode::DAYLIGHT && !_hasSky);
+	spkDaylight d;
+	spkInitDaylight(&d);
+	const Vector sun = _hasSun ? _sunDirection : _options.sunDirection;
+	if (sun.GetSquaredLength() > 1e-12)
+		Store(!sun, 1.0, d.sunDirection);
+	d.turbidity = float(_options.turbidity);
+	d.power = float(_options.environmentPower);
+	// An infinite light in the scene is already sent as a light of its own.
+	d.sunIntensity = _hasSun ? 0.0f : float(_options.sunPower);
+	if (_hasOctaneDaylight)
+	{
+		// Measured on finished pictures: next to the sun, the sky of Octane is far brighter than a real one.
+		d.sunIntensity = float(_options.sunPower * (_octaneDaylight.physical ? 3.0 : 0.8));
+		d.skyIntensity = _octaneDaylight.physical ? 5.0f : 7.5f;
+		d.turbidity = float(_octaneDaylight.turbidity);
+		d.power = float(_octaneDaylight.power);
+		d.sunSize = float(_octaneDaylight.sunSize);
+		if (!_octaneDaylight.physical)
+			StorePositive(_octaneDaylight.skyColor, 1.0, d.skyColor);
+		StorePositive(_octaneDaylight.sunsetColor, 1.0, d.sunsetColor);
+		StorePositive(_octaneDaylight.groundColor, 1.0, d.groundColor);
+	}
+
+	// A picture that only the camera sees.
+	spkBackplate plate = { SPK_NONE };
+	if (_hasSky && _skyIsBackground)
+	{
+		plate.texture = _materials.GetPicture(_skyPicture, false, SPK_WRAP_REPEAT) iferr_return;
+		StorePositive(_skyColor, 1.0, plate.color);
+		plate.rotation = float(_skyRotation);
+		plate.offset = float(_skyOffset);
+		plate.inReflections = _skyInReflections;
+		plate.inRefractions = _skyInRefractions;
+	}
+	const UInt64 plateHash = HashBytes(&plate, SIZEOF(plate), 7);
+	if (plateHash != _sentBackplate && (plate.texture != SPK_NONE || _sentBackplate != 0))
+	{
+		Check(spkSetBackplate(_engine, &plate)) iferr_return;
+		_sentBackplate = plateHash;
+		_stats.changed = true;
+	}
+
+	const Bool hasPicture = _hasSky && !_skyIsBackground;
+	const Bool mixed = hasPicture && _hasOctaneDaylight && _octaneDaylight.mix;
+	const Bool daylight = _hasDaylight || (_hasOctaneDaylight && !mixed) || (_options.environment == EnvironmentMode::DAYLIGHT && !_hasSky);
 	if (daylight)
 	{
-		spkDaylight d;
-		spkInitDaylight(&d);
-		const Vector sun = _hasSun ? _sunDirection : _options.sunDirection;
-		if (sun.GetSquaredLength() > 1e-12)
-			Store(!sun, 1.0, d.sunDirection);
-		d.sunIntensity = float(_options.sunPower);
-		d.turbidity = float(_options.turbidity);
-		d.power = float(_options.environmentPower);
-		// An infinite light in the scene is already sent as a light of its own.
-		if (_hasSun)
-			d.sunIntensity = 0.0f;
-		if (_hasOctaneDaylight)
-		{
-			d.sunIntensity = float(_options.sunPower);
-			d.turbidity = float(_octaneDaylight.turbidity);
-			d.power = float(_octaneDaylight.power);
-			d.sunSize = float(_octaneDaylight.sunSize);
-		}
 		const UInt64 hash = HashBytes(&d, SIZEOF(d), 3);
 		if (hash == _sentEnvironment)
 			return maxon::OK;
@@ -1515,22 +1544,25 @@ maxon::Result<void> SceneSync::SendEnvironment()
 		return maxon::OK;
 	}
 
-	const Vector color = _hasSky ? _skyColor : _colors.ToLinear(_options.environmentColor) * _options.environmentPower;
-	const maxon::String text = _hasSky ? _skyPicture.GetString() : maxon::String();
+	// A picture that is only seen leaves no other sky.
+	const Vector color = hasPicture ? _skyColor : _hasSky ? Vector(0.0) : _colors.ToLinear(_options.environmentColor) * _options.environmentPower;
+	const maxon::String text = hasPicture ? _skyPicture.GetString() : maxon::String();
 	const maxon::BaseArray<Char> name = text.GetCString() iferr_return;
-	const Float values[4] = { color.x, color.y, color.z, _hasSky ? _skyRotation : 0.0 };
-	const UInt64 hash = HashArray(name, HashBytes(values, SIZEOF(values), 5));
+	const Float values[5] = { color.x, color.y, color.z, hasPicture ? _skyRotation : 0.0, hasPicture ? _skyOffset : 0.0 };
+	const UInt64 hash = HashArray(name, HashBytes(values, SIZEOF(values), mixed ? HashBytes(&d, SIZEOF(d), 5) : 5));
 	if (hash == _sentEnvironment)
 		return maxon::OK;
 	spkEnvironment environment = {};
 	StorePositive(color, 1.0, environment.color);
 	environment.rotation = float(values[3]);
+	environment.offset = float(values[4]);
+	environment.daylight = mixed ? &d : nullptr;
 	_environment = EnvironmentState();
 	for (Int32 k = 0; k < 3; ++k)
 		_environment.color[k] = environment.color[k];
 	_environment.rotation = environment.rotation;
 	maxon::BaseArray<float> pixels;
-	if (_hasSky && _skyPicture.IsPopulated())
+	if (hasPicture && _skyPicture.IsPopulated())
 	{
 		Filename path;
 		if (!GenerateTexturePath(_doc->GetDocumentPath(), _skyPicture, Filename(), &path))
@@ -1595,7 +1627,7 @@ maxon::Result<spkCamera> SceneSync::ReadCamera(BaseObject* camera)
 	{
 		// Focal length in millimetres; a document unit is taken as a centimetre.
 		const Float focal = GetFloat(camera, CAMERA_FOCUS, 36.0);
-		c.lensRadius = float(0.05 * focal / maxon::Max(_cameraOptions.fStop, 0.01));
+		c.lensRadius = float(_cameraOptions.lensRadius > 0.0 ? _cameraOptions.lensRadius : 0.05 * focal / maxon::Max(_cameraOptions.fStop, 0.01));
 		c.bladeCount = UInt32(maxon::Max(_cameraOptions.blades, Int32(0)));
 		c.bladeRotation = float(_cameraOptions.bladeRotation);
 		c.apertureAspect = float(_cameraOptions.apertureAspect);
@@ -1613,6 +1645,46 @@ static BaseObject* FindCamera(BaseDocument* doc, BaseDraw* view)
 	return camera ? camera : view->GetEditorCamera();
 }
 
+// The fog of an Octane environment: an even ball around the camera.
+maxon::Result<void> SceneSync::AddFog()
+{
+	iferr_scope;
+	const BaseObject* camera = FindCamera(_doc, _view);
+	if (!_hasOctaneDaylight || _octaneDaylight.fogRadius <= 0.0 || !camera)
+		return maxon::OK;
+	Bool extract = false;
+	Geometry* geometry = Touch(0x666f67ull, 1, extract) iferr_return;
+	if (geometry->id == SPK_NONE)
+	{
+		constexpr Int32 kSize = 24;
+		maxon::BaseArray<float> density;
+		density.Resize(kSize * kSize * kSize) iferr_return;
+		auto along = [&](Int32 i) { return (i + 0.5) / kSize * 2.0 - 1.0; };
+		for (Int32 i = 0; i < density.GetCount(); ++i)
+			density[i] = Vector(along(i % kSize), along(i / kSize % kSize), along(i / (kSize * kSize))).GetSquaredLength() < 1.0 ? 1.0f : 0.0f;
+		spkVolumeDesc desc = {};
+		desc.density = density.GetFirst();
+		desc.sizeX = desc.sizeY = desc.sizeZ = UInt32(kSize);
+		Check(spkCreateVolume(_engine, &desc, &geometry->id)) iferr_return;
+		_stats.changed = true;
+	}
+	MaterialBuild build;
+	StorePositive(_octaneDaylight.fogAlbedo, 1.0, build.values.baseColor);
+	build.values.volumeDensity = float(_octaneDaylight.fogDensity);
+	const UInt32 material = _materials.AddBuild(std::move(build)) iferr_return;
+	const UInt32 slot = AddMaterialSlot(material) iferr_return;
+	const Float edge = 2.0 * _octaneDaylight.fogRadius;
+	Matrix m;
+	m.sqmat.v1 = Vector(edge, 0, 0);
+	m.sqmat.v2 = Vector(0, edge, 0);
+	m.sqmat.v3 = Vector(0, 0, edge);
+	m.off = camera->GetMg().off - Vector(0.5 * edge);
+	const Binding none;
+	Context context;
+	context.binding = &none;
+	return AddInstance(geometry->id, m, slot, context, SPK_VISIBLE_ALL);
+}
+
 maxon::Result<void> SceneSync::SendCamera()
 {
 	iferr_scope;
@@ -1621,6 +1693,9 @@ maxon::Result<void> SceneSync::SendCamera()
 		return maxon::IllegalStateError(MAXON_SOURCE_LOCATION, "The document has no render camera."_s);
 	_cameraOptions = CameraOptions();
 	ReadOctaneCamera(camera, _cameraOptions);
+	// Pictures behind the scene take no part in the bloom of Octane.
+	if (_skyIsBackground)
+		_cameraOptions.post.bloom = 0.0f;
 	ReadCameraTag(camera, _colors, _cameraOptions);
 	if (_cameraOptions.lut != _lutName)
 	{

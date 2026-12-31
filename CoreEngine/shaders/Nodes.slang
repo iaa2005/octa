@@ -68,9 +68,25 @@ float noiseValue(uint kind, float3 p, float octaves, float lacunarity, float gai
 }
 
 // space: 0 object position, 1 world position, 2 uv.
-float4 nodeNoise(GraphContext c, uint kind, uint space, float4 scale, float4 octaves, float4 lacunarity, float4 gain, float4 offset)
+float4 nodeNoise(GraphContext c, uint kind, uint space, float4 scale, float4 octaves, float4 lacunarity, float4 gain, float4 offset,
+	float4 variation)
 {
 	float3 p = space == 0u ? c.objectPosition : space == 1u ? c.position : float3(c.uv, 0.0);
+	if (kind == 5u)
+	{
+		// Layers along y that a fractal sum bends (Pharr et al., Physically Based Rendering).
+		p = p * scale.xyz + offset.xyz;
+		float3 q = p;
+		float sum = 0.0, amplitude = 1.0;
+		int count = clamp(int(octaves.x), 1, 16);
+		for (int i = 0; i < count; ++i)
+		{
+			sum += amplitude * perlin(q);
+			amplitude *= gain.x;
+			q *= lacunarity.x;
+		}
+		return float4(0.5 + 0.5 * sin(p.y + variation.x * sum));
+	}
 	return float4(noiseValue(kind, p * scale.xyz + offset.xyz, octaves.x, lacunarity.x, gain.x));
 }
 

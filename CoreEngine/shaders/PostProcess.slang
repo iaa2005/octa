@@ -182,7 +182,10 @@ struct Pass
 		for (int o = 0; o < 4; ++o)
 		{
 			int2 s = clamp(base + int2(o & 1, o >> 1), int2(0), size2 - 1);
-			r += ((o & 1) != 0 ? f.x : 1.0 - f.x) * ((o >> 1) != 0 ? f.y : 1.0 - f.y) * k.source[s.y * size2.x + s.x];
+			float4 value = k.source[s.y * size2.x + s.x];
+			if (k.glowCutoff > 0.0)
+				value *= smoothstep(0.7 * k.glowCutoff, 1.1 * k.glowCutoff, max(max(value.x, value.y), value.z));
+			r += ((o & 1) != 0 ? f.x : 1.0 - f.x) * ((o >> 1) != 0 ? f.y : 1.0 - f.y) * value;
 		}
 		return r;
 	}
@@ -233,16 +236,24 @@ struct Pass
 		return r;
 	}
 
+	float filmCurve(float x)
+	{
+		float t = sqrt(saturate(x)) * 20.0;
+		uint i = min(uint(t), 19u);
+		return lerp(k.filmCurve[i >> 2u][i & 3u], k.filmCurve[(i + 1u) >> 2u][(i + 1u) & 3u], t - float(i));
+	}
+
 	float4 imager(int2 p)
 	{
 		uint i = at(p);
 		float4 value = k.source[i];
 		float3 c = value.xyz;
+		float3 glow = k.glowStrength > 0.0 ? k.glowStrength * k.glow[i].xyz : float3(0.0);
 		if (k.bloomStrength > 0.0)
 			c = lerp(c, k.bloom[i].xyz, k.bloomStrength);
 		if (k.glareStrength > 0.0)
 			c = lerp(c, k.glare[i].xyz, k.glareStrength);
-		c *= k.whiteBalance.xyz * k.whiteBalance.w;
+		c = (c + glow) * (k.whiteBalance.xyz * k.whiteBalance.w);
 		if (k.vignetting > 0.0)
 		{
 			// Natural cos^4 falloff, reaching 45 degrees in the corners at full strength.
@@ -256,6 +267,18 @@ struct Pass
 			const float knee = 0.5;
 			if (l > knee)
 				c *= (knee + (l - knee) / (1.0 + 4.0 * k.highlightCompression * (l - knee))) / l;
+		}
+		if (k.saturateToWhite > 0.0)
+		{
+			// Channels that would leave the range spill into the others.
+			float peak = max(max(c.x, c.y), c.z), l = luminance(c);
+			c = lerp(c, float3(max(l, 0.0)), k.saturateToWhite * smoothstep(0.5, 4.0, peak));
+		}
+		if (k.filmStock != 0u)
+		{
+			// The curve gives what the screen shows; the output is linear, so the view transform is undone.
+			c = pow(float3(filmCurve(c.x * k.filmExposure), filmCurve(c.y * k.filmExposure), filmCurve(c.z * k.filmExposure)), 1.0 / k.filmGamma);
+			c = select(c <= 0.04045, c / 12.92, pow((c + 0.055) / 1.055, 2.4));
 		}
 		if (k.contrast != 1.0)
 			c = 0.18 * pow(max(c, 0.0) / 0.18, k.contrast);
@@ -291,7 +314,7 @@ void postProcess(uint3 id : SV_DispatchThreadID)
 		case kPostRemodulate: result = float4(k.source[i].xyz * pass.modulation(i), k.film[i].w / k.samples); break;
 		case kPostResolve: result = float4(xyzToRgb(k.film[i].xyz / k.samples), k.film[i].w / k.samples); break;
 		case kPostDown: result = pass.tent(p); break;
-		case kPostUp: result = 0.5 * (pass.tent(p) + k.bloom[i]); break;
+		case kPostUp: result = k.share < 0.0 ? pass.tent(p) + (k.bloom != nullptr ? k.bloom[i] : float4(0.0)) : lerp(pass.tent(p), k.bloom[i], k.share); break;
 		case kPostStreak: result = pass.streak(p); break;
 		case kPostImager: result = pass.imager(p); break;
 		case kPostNormals:

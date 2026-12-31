@@ -947,13 +947,15 @@ private:
 			{
 				const maxon::Id kind = Choice(node, maxon::Id("type")), space = Choice(node, maxon::Id("space"));
 				_build.nodes[n].variant = kind == maxon::Id("fbm") ? 1u : kind == maxon::Id("turbulence") ? 2u : kind == maxon::Id("ridged") ? 3u
-					: kind == maxon::Id("cellular") ? 4u : 0u;
+					: kind == maxon::Id("cellular") ? 4u : kind == maxon::Id("marble") ? 5u : 0u;
 				_build.nodes[n].space = space == maxon::Id("world") ? 1u : space == maxon::Id("uv") ? 2u : 0u;
 				_build.SetInput(n, 0, 1.0 / maxon::Max(constant(maxon::Id("size"), 100.0), 1e-6));
 				_build.SetInput(n, 1, constant(maxon::Id("octaves"), 5.0));
 				_build.SetInput(n, 2, constant(maxon::Id("lacunarity"), 2.0));
 				_build.SetInput(n, 3, constant(maxon::Id("omega"), 0.5));
 				_build.SetInput(n, 4, constant(maxon::Id("offset"), 0.0));
+				if (_build.nodes[n].variant == 5)
+					_build.SetInput(n, 5, constant(maxon::Id("variance"), 0.2));
 				const Input power = Read(node, maxon::Id("power"), true) iferr_return;
 				if (power.IsLinked() || (power.value - Vector(1.0)).GetSquaredLength() > 1e-12)
 				{
@@ -1422,15 +1424,16 @@ private:
 			case SPK_NODE_NOISE:
 			{
 				node = AddNode(maxon::Id("net.spektra.node.noise"), name) iferr_return;
-				const maxon::Id types[] = { maxon::Id("perlin"), maxon::Id("fbm"), maxon::Id("turbulence"), maxon::Id("ridged"), maxon::Id("cellular") };
+				const maxon::Id types[] = { maxon::Id("perlin"), maxon::Id("fbm"), maxon::Id("turbulence"), maxon::Id("ridged"), maxon::Id("cellular"), maxon::Id("marble") };
 				const maxon::Id spaces[] = { maxon::Id("object"), maxon::Id("world"), maxon::Id("uv") };
-				SetChoice(node, maxon::Id("type"), types[maxon::Min(n.variant, UInt32(4))]) iferr_return;
+				SetChoice(node, maxon::Id("type"), types[maxon::Min(n.variant, UInt32(5))]) iferr_return;
 				SetChoice(node, maxon::Id("space"), spaces[maxon::Min(n.space, UInt32(2))]) iferr_return;
 				SetFloat(node, maxon::Id("size"), 1.0 / maxon::Max(Float(n.inputs[0].value[0]), 1e-9)) iferr_return;
 				SetValue(node, maxon::Id("octaves"), maxon::Int(n.inputs[1].value[0])) iferr_return;
 				SetFloat(node, maxon::Id("lacunarity"), n.inputs[2].value[0]) iferr_return;
 				SetFloat(node, maxon::Id("omega"), n.inputs[3].value[0]) iferr_return;
-				SetFloat(node, maxon::Id("offset"), n.inputs[4].value[0]) iferr_return;
+				SetFloat(node, maxon::Id("offset"), n.inputs[4].value[1]) iferr_return;
+				SetFloat(node, maxon::Id("variance"), n.variant == 5 ? n.inputs[5].value[0] : 0.2) iferr_return;
 				break;
 			}
 			case SPK_NODE_FALLOFF:
@@ -1660,7 +1663,7 @@ static maxon::Result<void> ReplaceOctaneMaterial(BaseMaterial* material, BaseDoc
 			return maxon::OutOfMemoryError(MAXON_SOURCE_LOCATION);
 		++number;
 		target->SetName(number == 1 ? maxon::String(material->GetName()) : FormatString("@ @", material->GetName(), number));
-		iferr (WriteNodeMaterial(target, recorder, colors, build, maxon::Delegate<const MaterialBuild*(UInt32)>()))
+		iferr (WriteNodeMaterial(target, recorder, colors, build, [&recorder](UInt32 index) { return &recorder.GetBuild(index); }))
 		{
 			BaseMaterial::Free(target);
 			return err;

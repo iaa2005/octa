@@ -108,6 +108,8 @@ SPK_CONST kLayerSpecular = 2u;        // share of light a dielectric reflects
 SPK_CONST kLayerSheen = 3u;
 
 SPK_CONST kMaterialRoundEdges = 256u; // the row before graphParameters holds radius, samples, mode
+SPK_CONST kMaterialSeenOnly = 2048u; // emission that ends at the first matte surface
+SPK_CONST kMaterialClearGrazing = 1024u; // reflections keep the Fresnel term of the smooth surface
 SPK_CONST kMaterialNotSampled = 16u;  // emission varies, so it is absent from the light list
 
 // The emitter is absent from the light list, so hits on it count fully.
@@ -491,7 +493,14 @@ struct FrameRecord
 
 	uint deepSlots;                 // per pixel; 0: no deep image
 	float deepTolerance;            // relative distance below which depths become one
-	uint pad0, pad1;
+	uint pad0;
+	uint backplate;                 // texture shown where the camera sees nothing, or kInvalidIndex
+
+	float3 backplateColor;
+	float backplateRotation;        // radians about +Y
+	float backplateOffset;          // share of the height of the picture
+	uint backplateUse;              // 1: seen in reflections, 2: through refractions
+	uint pad2, pad3;
 
 	float3 toonAmbient;             // light in the shadow of toon lights
 	float adaptiveExposure;
@@ -530,7 +539,9 @@ struct PostConstants
 	SPK_PTR(float4) historyNormal;  // normal scaled by the accumulated sample count, depth
 	SPK_PTR(float4) bloom;
 	SPK_PTR(float4) glare;
+	SPK_PTR(float4) glow;
 	SPK_PTR(float4) lut;
+	SPK_PTR(float4) unused;
 	uint width, height;             // of the target
 	uint sourceWidth, sourceHeight;
 	uint mode;
@@ -547,7 +558,15 @@ struct PostConstants
 	float bloomStrength;
 	float glareStrength;
 	float directionX, directionY;
-	float pad0, pad1;
+	uint filmStock;                 // 0: none
+	float filmGamma;
+	float saturateToWhite;
+	float glowCutoff;               // down: darker light is left out; 0: none
+	float glowStrength;
+	float share;                    // up: of the finer level; negative: the levels are added
+	float filmExposure;
+	float pad0, pad1, pad2;
+	float4 filmCurve[6];            // brightness at (i / 20)^2, i = 0..20
 };
 
 struct PostDispatch
@@ -569,8 +588,8 @@ static_assert(sizeof(PickResult) == 32);
 static_assert(sizeof(PhotonRecord) == 64);
 static_assert(sizeof(LightGroup) == 16);
 static_assert(sizeof(DeepSlot) == 32);
-static_assert(sizeof(FrameRecord) == 640);
+static_assert(sizeof(FrameRecord) == 672);
 static_assert(sizeof(DispatchConstants) == 16);
-static_assert(sizeof(PostConstants) == 368);
+static_assert(sizeof(PostConstants) == 512);
 }
 #endif

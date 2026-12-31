@@ -195,6 +195,7 @@ struct Bsdf
 	bool interior;
 	bool thinWall;
 	bool tint;              // base colour applies to refraction
+	bool clearGrazing;      // roughness blurs reflections but takes nothing from them
 	Ggx base;
 	Ggx coatLobe;
 	float coat;
@@ -223,6 +224,8 @@ struct Bsdf
 	// Light that the rough interface returns before it reaches the diffuse body.
 	float4 bodyLoss(float cosine)
 	{
+		if (clearGrazing)
+			return interface(cosine);
 		float rough = interfaceAlbedo(interfaceTable, ior, roughness, cosine);
 		if (!film.active())
 			return float4(rough);
@@ -347,7 +350,7 @@ struct Bsdf
 					float4 boost = 1.0 + baseColor * ((1.0 - metalAlbedo) / metalAlbedo);
 					r.glossy += under * metallic * metalFresnel(hv) * boost * dg;
 				}
-				r.glossy += dielectric * specularColor * interface(hv) * dg;
+				r.glossy += dielectric * specularColor * (clearGrazing ? interface(wo.z) / metalAlbedo : interface(hv)) * dg;
 				r.pdf += (l.metal + l.specular) * base.pdf(wo, h) / (4.0 * hv);
 			}
 		}

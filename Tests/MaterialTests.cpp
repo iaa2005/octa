@@ -123,6 +123,24 @@ void testUniversalLayers()
 		metal.specular[0] = metal.specular[1] = metal.specular[2] = 0;
 		expectNear("metals ignore the specular tint", furnace(metal, 256, 2, 0), 1.0, 0.02);
 	}
+	for (float roughness : { 0.05f, 1.0f })
+	{
+		// Roughness blurs such a reflection and takes nothing from it.
+		spkMaterial m = makeMaterial(0, 0, 0);
+		m.flags = SPK_MATERIAL_CLEAR_GRAZING;
+		m.ior = 1.5f;
+		m.roughness = 0.0f;
+		const double smooth = furnace(m, 256, 2, 0);
+		m.roughness = roughness;
+		expectNear("rough reflections as strong as smooth ones", furnace(m, 512, 2, 0) / smooth, 1.0, 0.06);
+	}
+	{
+		spkMaterial m = makeMaterial(1, 1, 1);
+		m.flags = SPK_MATERIAL_CLEAR_GRAZING;
+		m.roughness = 0.6f;
+		const double v = furnace(m, 256, 64);
+		expect(v > 0.9 && v < 1.03, "and creates no energy over a white body", v, 1.0);
+	}
 	expectNear("Cauchy B of BK7 from its Abbe number", spkDispersionFromAbbe(1.5168f, 64.17f), 0.0042, 0.0001);
 }
 
@@ -286,12 +304,13 @@ void testNodes()
 		expectNear("arithmetic chain, green", mean(a, 1), 1 - (0.3 * 0.5 + 0.2), 1e-4);
 		expectNear("arithmetic chain, blue", mean(a, 2), 0.1, 1e-4);
 	}
-	for (uint32_t kind = 0; kind < 5; ++kind)
+	for (uint32_t kind = 0; kind < 6; ++kind)
 	{
 		GraphBuilder g;
 		const uint32_t n = g.node(SPK_NODE_NOISE);
 		g.nodes[n].variant = kind;
-		g.set(n, 0, 2.0f);
+		g.set(n, 0, kind == 5 ? 4.0f : 2.0f);
+		g.set(n, 5, 1.0f);
 		const auto a = wallAlbedo(g, n);
 		float lo = 1, hi = 0;
 		for (size_t i = 0; i < a.size(); i += 4)

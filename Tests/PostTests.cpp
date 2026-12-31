@@ -207,6 +207,20 @@ void testImager()
 	const auto swapped = process(s, settings);
 	expectNear("LUT swaps channels", swapped[center + 2], plain[center], 1e-3);
 	reset();
+	// A film curve gives what an sRGB screen shows: 0.15 of the light that makes white is a mid tone of this one.
+	settings.film = 20;
+	settings.exposure = 0.1f / plain[center + 1];
+	const double shown = process(s, settings)[center + 1];
+	expectNear("film response", 1.055 * std::pow(shown, 1 / 2.4) - 0.055, 0.457 + (0.519 - 0.457) * (std::sqrt(0.1) * 20 - 6), 0.005);
+	settings.exposure = 1000;
+	expectNear("film ends at white", process(s, settings)[center + 1], 1.0, 1e-3);
+	expect(std::string(spkGetFilmName(20)) == "Agfacolor Ultra 50" && std::string(spkGetFilmName(0)) == "Linear", "film names", 1, 1);
+	reset();
+	settings.saturateToWhite = 1;
+	settings.exposure = 100;
+	const auto burnt = process(s, settings);
+	expectNear("strong light turns white", burnt[center] / burnt[center + 2], 1.0, 0.01);
+	reset();
 	settings.highlightCompression = 1;
 	settings.exposure = 100;
 	const auto compressed = process(s, settings);
@@ -232,6 +246,14 @@ void testBloom()
 	expectNear("bloom moves light without creating it", mean(bloom, 1) / mean(plain, 1), 1.0, 0.05);
 	expect(bloom[(64 * 128 + 80) * 4] > 0.01 && plain[(64 * 128 + 80) * 4] == 0, "light spreads around the source", bloom[(64 * 128 + 80) * 4], 0.1);
 	settings.bloom = 0;
+	settings.glow = 0.1f;
+	const auto glow = process(s, settings);
+	expect(mean(glow, 1) > 1.2 * mean(plain, 1), "a glow is added to bright light", mean(glow, 1) / mean(plain, 1), 1.6);
+	settings.exposure = 0.01f;
+	const auto dim = process(s, settings);
+	expectNear("dim light does not glow", mean(dim, 1) / mean(plain, 1), 0.01, 1e-4);
+	settings.exposure = 1;
+	settings.glow = 0;
 	settings.glare = 0.5f;
 	settings.glareRays = 4;
 	const auto glare = process(s, settings);
