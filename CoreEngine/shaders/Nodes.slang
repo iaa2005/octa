@@ -1,0 +1,201 @@
+#pragma once
+#include "Material.slang"
+
+// Library behind the node graph compiler. Every node returns a float4; scalars are splatted.
+
+float3 hash3(int3 p)
+{
+	uint h = Rng::hash(uint(p.x) + Rng::hash(uint(p.y) + Rng::hash(uint(p.z))));
+	uint k = Rng::hash(h);
+	return float3(float(h & 0xffffu), float(h >> 16u), float(k & 0xffffu)) / 65535.0;
+}
+
+// Gradient noise in about [-1, 1].
+float perlin(float3 p)
+{
+	int3 i = int3(floor(p));
+	float3 f = p - float3(i);
+	float3 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+	float r[8];
+	for (int k = 0; k < 8; ++k)
+	{
+		int3 o = int3(k & 1, (k >> 1) & 1, k >> 2);
+		float3 gradient = hash3(i + o) * 2.0 - 1.0;
+		r[k] = dot(gradient, f - float3(o));
+	}
+	return 1.1547 * lerp(lerp(lerp(r[0], r[1], u.x), lerp(r[2], r[3], u.x), u.y),
+		lerp(lerp(r[4], r[5], u.x), lerp(r[6], r[7], u.x), u.y), u.z);
+}
+
+float cellular(float3 p)
+{
+	int3 i = int3(floor(p));
+	float best = 8.0;
+	for (int z = -1; z <= 1; ++z)
+		for (int y = -1; y <= 1; ++y)
+			for (int x = -1; x <= 1; ++x)
+			{
+				int3 cell = i + int3(x, y, z);
+				float3 d = float3(cell) + hash3(cell) - p;
+				best = min(best, dot(d, d));
+			}
+	return saturate(sqrt(best));
+}
+
+// kind: 0 Perlin, 1 fractal sum, 2 turbulence, 3 ridged, 4 cellular. Result in [0, 1].
+float noiseValue(uint kind, float3 p, float octaves, float lacunarity, float gain)
+{
+	if (kind == 0u)
+		return saturate(0.5 + 0.5 * perlin(p));
+	if (kind == 4u)
+		return cellular(p);
+	int count = clamp(int(octaves), 1, 16);
+	float sum = 0.0, amplitude = 1.0, total = 0.0;
+	for (int i = 0; i < count; ++i)
+	{
+		float n = perlin(p + float3(17.3 * float(i)));
+		if (kind == 2u)
+			n = abs(n);
+		else if (kind == 3u)
+			n = square(1.0 - abs(n));
+		sum += amplitude * n;
+		total += amplitude;
+		amplitude *= gain;
+		p *= lacunarity;
+	}
+	sum /= total;
+	return saturate(kind == 1u ? 0.5 + 0.5 * sum : sum);
+}
+
+// space: 0 object position, 1 world position, 2 uv.
+float4 nodeNoise(GraphContext c, uint kind, uint space, float4 scale, float4 octaves, float4 lacunarity, float4 gain, float4 offset)
+{
+	float3 p = space == 0u ? c.objectPosition : space == 1u ? c.position : float3(c.uv, 0.0);
+	return float4(noiseValue(kind, p * scale.xyz + offset.xyz, octaves.x, lacunarity.x, gain.x));
+}
+
+float4 nodeImage(GraphContext c, uint texture, float4 multiplier, float4 scaleOffset, float4 rotation, bool invert)
+{
+	if (texture == kInvalidIndex)
+		return multiplier;
+	float s = sin(rotation.x), k = cos(rotation.x);
+	float2 centered = c.uv - 0.5;
+	float2 uv = float2(k * centered.x - s * centered.y, s * centered.x + k * centered.y) * scaleOffset.xy + 0.5 + scaleOffset.zw;
+	float2 dx = float2(k * c.dx.x - s * c.dx.y, s * c.dx.x + k * c.dx.y) * scaleOffset.xy;
+	float2 dy = float2(k * c.dy.x - s * c.dy.y, s * c.dy.x + k * c.dy.y) * scaleOffset.xy;
+	float4 value = sampleTexture(texture, uv, dx, dy);
+	if (invert)
+		value.xyz = 1.0 - value.xyz;
+	return value * multiplier;
+}
+
+float4 nodeTriplanar(GraphContext c, uint texture, float4 multiplier, float4 scale, float4 sharpness)
+{
+	if (texture == kInvalidIndex)
+		return multiplier;
+	// Blend by the object space orientation, recovered from the object space tangents.
+	float3 n = abs(normalize(cross(c.objectTangent, c.objectBitangent)));
+	float3 w = pow(max(n, 1e-4), max(sharpness.x, 1.0));
+	w /= w.x + w.y + w.z;
+	float3 p = c.objectPosition * scale.xyz;
+	float footprint = c.coneWidth * length(c.objectTangent);
+	float2 dx = float2(footprint * scale.x, 0.0), dy = float2(0.0, footprint * scale.y);
+	return multiplier * (w.x * sampleTexture(texture, p.zy, dx, dy) + w.y * sampleTexture(texture, p.xz, dx, dy)
+		+ w.z * sampleTexture(texture, p.xy, dx, dy));
+}
+
+// kind 0: normal against the eye ray, 1: normal against a direction.
+// As in Octane: the angle is mapped to 0..1 and raised to the skew factor.
+// kind: 0 angle to the eye ray, 1 to a direction over 180 degrees, 2 to a direction over 90 degrees.
+float4 nodeFalloff(GraphContext c, uint kind, float4 facing, float4 grazing, float4 skew, float4 direction)
+{
+	float3 axis = kind == 0u ? c.view : normalize(direction.xyz + float3(0.0, 1e-9, 0.0));
+	float angle = acos(clamp(dot(c.normal, axis), -1.0, 1.0)) / (kind == 1u ? kPi : 0.5 * kPi);
+	return lerp(facing, grazing, pow(saturate(angle), max(skew.x, 1e-3)));
+}
+
+// Ambient occlusion within a radius: 1 is open, 0 is fully enclosed. One ray per evaluation;
+// the average over samples converges. invert looks inwards and finds worn edges instead.
+float4 nodeDirt(GraphContext c, float4 radius, float4 strength, float4 spread, bool invert)
+{
+	Rng rng = Rng::create(c.seed, c.primitive, 0x51f1u);
+	float3 n = invert ? -c.geometricNormal : c.geometricNormal;
+	float3 d = lerp(float3(0.0, 0.0, 1.0), cosineHemisphere(rng.next2()), saturate(spread.x));
+	RayDesc ray;
+	ray.Origin = offsetRayOrigin(c.position, n);
+	ray.Direction = normalize(Frame::fromNormal(n).toWorld(d));
+	ray.TMin = 0.0;
+	ray.TMax = max(radius.x, 1e-6);
+	RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> query;
+	query.TraceRayInline(gScene, RAY_FLAG_NONE, kMaskShadow, ray);
+	query.Proceed();
+	float open = 1.0;
+	if (query.CommittedStatus() == COMMITTED_TRIANGLE_HIT)
+		open = saturate(query.CommittedRayT() / ray.TMax);
+	return float4(lerp(1.0, open, saturate(strength.x)));
+}
+
+float4 nodeColorCorrection(float4 value, float4 brightness, float4 gamma, float4 contrast, float4 hue,
+	float4 saturation, float4 gain, bool invert)
+{
+	float3 v = max(value.xyz, 0.0);
+	if (invert)
+		v = max(1.0 - v, 0.0);
+	v = pow(v * brightness.x, 1.0 / max(gamma.x, 1e-3));
+	v = max((v - 0.18) * contrast.x + 0.18, 0.0);
+	if (hue.x != 0.0)
+	{
+		// Rotation about the grey axis.
+		float s = sin(hue.x * kTwoPi), k = cos(hue.x * kTwoPi);
+		const float3 axis = float3(0.57735027);
+		v = max(v * k + cross(axis, v) * s + axis * dot(axis, v) * (1.0 - k), 0.0);
+	}
+	v = max(lerp(float3(luminance(v)), v, saturation.x), 0.0);
+	return float4(v * gain.x, value.w);
+}
+
+// stops: x position, yzw colour, sorted. mode: 0 linear, 1 smooth, 2 constant.
+float4 nodeGradient(float4* stops, uint count, uint mode, float4 input)
+{
+	float x = input.x;
+	if (count == 0u)
+		return input;
+	if (x <= stops[0].x)
+		return float4(stops[0].yzw, 1.0);
+	for (uint i = 1u; i < count; ++i)
+	{
+		float4 a = stops[i - 1u], b = stops[i];
+		if (x > b.x)
+			continue;
+		float t = saturate((x - a.x) / max(b.x - a.x, 1e-6));
+		t = mode == 1u ? t * t * (3.0 - 2.0 * t) : mode == 2u ? 0.0 : t;
+		return float4(lerp(a.yzw, b.yzw, t), 1.0);
+	}
+	return float4(stops[count - 1u].yzw, 1.0);
+}
+
+float4 nodeRandomColor(GraphContext c, float4 seed)
+{
+	return float4(hash3(int3(int(c.objectId), int(seed.x), 77)), 1.0);
+}
+
+float4 nodeChecks(GraphContext c, float4 a, float4 b, float4 scale)
+{
+	int2 p = int2(floor(c.uv * scale.xy));
+	return ((p.x ^ p.y) & 1) != 0 ? b : a;
+}
+
+float4 nodeSide(GraphContext c, float4 front, float4 back) { return c.front != 0u ? front : back; }
+float4 nodeInstanceRange(GraphContext c, float4 maximum) { return float4(float(c.instanceIndex) / max(maximum.x, 1.0)); }
+
+// Tangent space normal from three height samples in world units.
+float3 bumpNormal(float h, float hT, float hB, float step)
+{
+	return normalize(float3((h - hT) / step, (h - hB) / step, 1.0));
+}
+
+float bumpStep(GraphContext c)
+{
+	float extent = max(max(abs(c.position.x), abs(c.position.y)), abs(c.position.z));
+	return max(0.5 * c.coneWidth, 1e-5 * extent + 1e-6);
+}

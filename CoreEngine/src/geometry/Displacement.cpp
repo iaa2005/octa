@@ -1,0 +1,368 @@
+#include "geometry/Displacement.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstring>
+#include <memory>
+#include <unordered_map>
+
+namespace spektra
+{
+
+namespace
+{
+
+struct Vec3
+{
+	float x = 0, y = 0, z = 0;
+	Vec3 operator+(const Vec3& o) const { return { x + o.x, y + o.y, z + o.z }; }
+	Vec3 operator-(const Vec3& o) const { return { x - o.x, y - o.y, z - o.z }; }
+	Vec3 operator*(float s) const { return { x * s, y * s, z * s }; }
+	Vec3& operator+=(const Vec3& o) { return *this = *this + o; }
+};
+Vec3 cross(const Vec3& a, const Vec3& b) { return { a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x }; }
+float dot(const Vec3& a, const Vec3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+Vec3 normalized(const Vec3& v, const Vec3& fallback = { 0, 1, 0 })
+{
+	const float l = std::sqrt(dot(v, v));
+	return l > 1e-20f ? v * (1.0f / l) : fallback;
+}
+
+struct Corner
+{
+	uint32_t vertex = 0;
+	Vec3 normal;
+	float u = 0, v = 0;
+};
+
+struct Triangle
+{
+	Corner c[3];
+	uint32_t slot = 0;
+};
+
+// Heights of a picture, reduced to the detail the mesh can show.
+class HeightMap
+{
+public:
+	explicit HeightMap(const spkDisplacement& d) : d_(d), width_(int(d.width)), height_(int(d.height))
+	{
+		values_.resize(size_t(width_) * size_t(height_));
+		for (size_t i = 0; i < values_.size(); ++i)
+		{
+			float sum = 0;
+			for (size_t k = 0; k < 3; ++k)
+			{
+				if (d.format == SPK_TEXTURE_RGBA32F)
+				{
+					const float v = static_cast<const float*>(d.pixels)[i * 4 + k];
+					sum += std::isfinite(v) ? v : 0.0f;
+					continue;
+				}
+				const float v = float(static_cast<const uint8_t*>(d.pixels)[i * 4 + k]) / 255.0f;
+				sum += d.format == SPK_TEXTURE_RGBA8_LINEAR ? v : v <= 0.04045f ? v / 12.92f : std::pow((v + 0.055f) / 1.055f, 2.4f);
+			}
+			values_[i] = sum / 3.0f;
+		}
+		// Texels finer than the triangles would only alias.
+		while (d.levelOfDetail > 0 && width_ > 1 && height_ > 1 && std::max(width_, height_) >= int(d.levelOfDetail) * 2)
+		{
+			const int w = width_ / 2, h = height_ / 2;
+			std::vector<float> half(size_t(w) * size_t(h));
+			for (int y = 0; y < h; ++y)
+				for (int x = 0; x < w; ++x)
+					half[size_t(y) * size_t(w) + size_t(x)] = 0.25f * (texel(2 * x, 2 * y) + texel(2 * x + 1, 2 * y) + texel(2 * x, 2 * y + 1) + texel(2 * x + 1, 2 * y + 1));
+			values_ = std::move(half);
+			width_ = w;
+			height_ = h;
+		}
+	}
+
+	// Distance along the normal at a texture coordinate, with the placement of image nodes.
+	float at(float u, float v) const
+	{
+		const float x = u - 0.5f, y = v - 0.5f, c = std::cos(d_.rotation), s = std::sin(d_.rotation);
+		const float px = (c * x - s * y) * d_.scale[0] + 0.5f + d_.offset[0], py = (s * x + c * y) * d_.scale[1] + 0.5f + d_.offset[1];
+		const float fx = px * float(width_) - 0.5f, fy = py * float(height_) - 0.5f;
+		const float x0 = std::floor(fx), y0 = std::floor(fy), tx = fx - x0, ty = fy - y0;
+		const int ix = int(x0), iy = int(y0);
+		const float value = (wrapped(ix, iy) * (1 - tx) + wrapped(ix + 1, iy) * tx) * (1 - ty) + (wrapped(ix, iy + 1) * (1 - tx) + wrapped(ix + 1, iy + 1) * tx) * ty;
+		return ((d_.invert ? 1.0f - value : value) - d_.midLevel) * d_.height3d;
+	}
+
+private:
+	float texel(int x, int y) const { return values_[size_t(y) * size_t(width_) + size_t(x)]; }
+	float wrapped(int x, int y) const
+	{
+		bool inside = true;
+		x = wrap(x, width_, inside);
+		y = wrap(y, height_, inside);
+		return inside ? texel(x, y) : 0.0f;
+	}
+	int wrap(int i, int n, bool& inside) const
+	{
+		switch (d_.wrap)
+		{
+			case SPK_WRAP_CLAMP: return std::clamp(i, 0, n - 1);
+			case SPK_WRAP_BLACK:
+				inside &= i >= 0 && i < n;
+				return std::clamp(i, 0, n - 1);
+			case SPK_WRAP_MIRROR:
+			{
+				const int m = ((i % (2 * n)) + 2 * n) % (2 * n);
+				return m < n ? m : 2 * n - 1 - m;
+			}
+			default: return ((i % n) + n) % n;
+		}
+	}
+
+	const spkDisplacement& d_;
+	int width_, height_;
+	std::vector<float> values_;
+};
+
+uint64_t edgeKey(uint32_t a, uint32_t b) { return a < b ? uint64_t(a) << 32 | b : uint64_t(b) << 32 | a; }
+
+struct PositionHash
+{
+	size_t operator()(const std::array<int32_t, 3>& p) const
+	{
+		return size_t(uint32_t(p[0])) * 73856093u ^ size_t(uint32_t(p[1])) * 19349663u ^ size_t(uint32_t(p[2])) * 83492791u;
+	}
+};
+
+Corner middle(const Corner& a, const Corner& b, uint32_t vertex)
+{
+	return { vertex, normalized(a.normal + b.normal, a.normal), 0.5f * (a.u + b.u), 0.5f * (a.v + b.v) };
+}
+
+// Splits every edge whose texture length exceeds a texel. Edges are judged as a whole, so
+// neighbours always agree and no gaps can open.
+bool refine(std::vector<Vec3>& points, std::vector<Triangle>& triangles, const spkDisplacement* const* slots, uint32_t slotCount, uint32_t maxTriangles)
+{
+	for (int pass = 0; pass < 16; ++pass)
+	{
+		std::unordered_map<uint64_t, uint32_t> split;           // edge -> middle point
+		split.reserve(triangles.size());
+		size_t added = 0;
+		for (const Triangle& t : triangles)
+		{
+			const spkDisplacement* d = t.slot < slotCount ? slots[t.slot] : nullptr;
+			if (!d || d->levelOfDetail == 0)
+				continue;
+			for (int i = 0; i < 3; ++i)
+			{
+				const Corner &a = t.c[i], &b = t.c[(i + 1) % 3];
+				const float du = (a.u - b.u) * d->scale[0], dv = (a.v - b.v) * d->scale[1];
+				if (std::sqrt(du * du + dv * dv) * float(d->levelOfDetail) > 1.0f && a.vertex != b.vertex)
+					split.emplace(edgeKey(a.vertex, b.vertex), 0u);
+			}
+		}
+		if (split.empty())
+			return false;
+		for (const Triangle& t : triangles)
+			for (int i = 0; i < 3; ++i)
+				added += split.count(edgeKey(t.c[i].vertex, t.c[(i + 1) % 3].vertex));
+		if (triangles.size() + added > maxTriangles)
+			return true;
+		for (const Triangle& t : triangles)             // in order of appearance: the result must not depend on hashing
+			for (int i = 0; i < 3; ++i)
+			{
+				const uint32_t a = t.c[i].vertex, b = t.c[(i + 1) % 3].vertex;
+				const auto found = split.find(edgeKey(a, b));
+				if (found != split.end() && found->second == 0)
+				{
+					points.push_back((points[a] + points[b]) * 0.5f);
+					found->second = uint32_t(points.size() - 1);
+				}
+			}
+		std::vector<Triangle> next;
+		next.reserve(triangles.size() + added);
+		for (const Triangle& t : triangles)
+		{
+			Corner m[3];
+			bool cut[3];
+			int cuts = 0;
+			for (int i = 0; i < 3; ++i)
+			{
+				const Corner &a = t.c[i], &b = t.c[(i + 1) % 3];
+				const auto found = split.find(edgeKey(a.vertex, b.vertex));
+				cut[i] = found != split.end();
+				if (cut[i])
+				{
+					m[i] = middle(a, b, found->second);
+					++cuts;
+				}
+			}
+			auto add = [&](const Corner& a, const Corner& b, const Corner& c) { next.push_back({ { a, b, c }, t.slot }); };
+			if (cuts == 0)
+				next.push_back(t);
+			else if (cuts == 3)
+			{
+				add(t.c[0], m[0], m[2]);
+				add(m[0], t.c[1], m[1]);
+				add(m[2], m[1], t.c[2]);
+				add(m[0], m[1], m[2]);
+			}
+			else
+			{
+				// Rotated so that edge 0 is cut, and with two cuts edge 2 is not.
+				int r = 0;
+				while (!(cut[r] && (cuts == 1 || cut[(r + 1) % 3])))
+					++r;
+				const Corner &a = t.c[r], &b = t.c[(r + 1) % 3], &c = t.c[(r + 2) % 3];
+				const Corner &ab = m[r], &bc = m[(r + 1) % 3];
+				if (cuts == 1)
+				{
+					add(a, ab, c);
+					add(ab, b, c);
+				}
+				else
+				{
+					add(ab, b, bc);
+					add(a, ab, bc);
+					add(a, bc, c);
+				}
+			}
+		}
+		triangles = std::move(next);
+	}
+	return false;
+}
+
+} // namespace
+
+DisplacedMesh displaceMesh(const spkMeshDesc& mesh, const spkDisplacement* const* slots, uint32_t slotCount, uint32_t maxTriangles)
+{
+	auto require = [](bool condition, const char* message) {
+		if (!condition)
+			throw Error(SPK_ERROR_INVALID_ARGUMENT, message);
+	};
+	require(mesh.positions && mesh.indices && mesh.vertexCount && mesh.triangleCount, "a mesh needs vertices and triangles");
+	require(mesh.uvs, "displacement needs texture coordinates");
+	std::vector<std::unique_ptr<HeightMap>> maps(slotCount);
+	for (uint32_t i = 0; i < slotCount; ++i)
+		if (const spkDisplacement* d = slots[i])
+		{
+			require(d->pixels && d->width && d->height && d->width <= 32768 && d->height <= 32768, "a displacement needs a height map");
+			require(std::isfinite(d->height3d) && std::isfinite(d->midLevel) && std::isfinite(d->rotation), "a displacement has a non-finite parameter");
+			maps[i] = std::make_unique<HeightMap>(*d);
+		}
+
+	// Points at the same place move together, whether the mesh shares them or not. Rounding
+	// forgives the last digits, in which the ends of a closed surface often differ.
+	float extent = 0;
+	for (size_t i = 0; i < size_t(mesh.vertexCount) * 3; ++i)
+		extent = std::max(extent, std::abs(mesh.positions[i]));
+	const float grid = extent > 0 ? 500000.0f / extent : 1.0f;
+	std::vector<Vec3> points;
+	std::vector<uint32_t> welded(mesh.vertexCount);
+	{
+		std::unordered_map<std::array<int32_t, 3>, uint32_t, PositionHash> known;
+		known.reserve(mesh.vertexCount);
+		for (uint32_t i = 0; i < mesh.vertexCount; ++i)
+		{
+			const float* p = mesh.positions + size_t(i) * 3;
+			const std::array<int32_t, 3> key = { int32_t(std::lround(p[0] * grid)), int32_t(std::lround(p[1] * grid)), int32_t(std::lround(p[2] * grid)) };
+			const auto [entry, isNew] = known.emplace(key, uint32_t(points.size()));
+			if (isNew)
+				points.push_back({ p[0], p[1], p[2] });
+			welded[i] = entry->second;
+		}
+	}
+	std::vector<Triangle> triangles(mesh.triangleCount);
+	for (uint32_t i = 0; i < mesh.triangleCount; ++i)
+	{
+		Triangle& t = triangles[i];
+		t.slot = mesh.materialSlots ? mesh.materialSlots[i] : 0;
+		for (uint32_t k = 0; k < 3; ++k)
+		{
+			const size_t corner = size_t(i) * 3 + k;
+			require(mesh.indices[corner] < mesh.vertexCount, "a mesh index is out of range");
+			t.c[k].vertex = welded[mesh.indices[corner]];
+			t.c[k].u = mesh.uvs[corner * 2];
+			t.c[k].v = mesh.uvs[corner * 2 + 1];
+		}
+		const Vec3 face = normalized(cross(points[t.c[1].vertex] - points[t.c[0].vertex], points[t.c[2].vertex] - points[t.c[0].vertex]));
+		for (uint32_t k = 0; k < 3; ++k)
+		{
+			const float* n = mesh.normals ? mesh.normals + (size_t(i) * 3 + k) * 3 : nullptr;
+			t.c[k].normal = n ? normalized({ n[0], n[1], n[2] }, face) : face;
+		}
+	}
+
+	std::erase_if(triangles, [](const Triangle& t) { return t.c[0].vertex == t.c[1].vertex || t.c[1].vertex == t.c[2].vertex || t.c[2].vertex == t.c[0].vertex; });
+
+	DisplacedMesh result;
+	result.limited = refine(points, triangles, slots, slotCount, std::max(maxTriangles, mesh.triangleCount));
+
+	// Every point gets one direction and one height: the averages over its corners. That keeps
+	// hard edges and texture seams closed.
+	std::vector<Vec3> direction(points.size());
+	std::vector<double> height(points.size(), 0.0);
+	std::vector<uint32_t> count(points.size(), 0);
+	for (const Triangle& t : triangles)
+	{
+		const HeightMap* map = t.slot < slotCount ? maps[t.slot].get() : nullptr;
+		for (const Corner& c : t.c)
+		{
+			direction[c.vertex] += c.normal;
+			height[c.vertex] += map ? map->at(c.u, c.v) : 0.0f;
+			++count[c.vertex];
+		}
+	}
+	std::vector<Vec3> moved(points.size());
+	for (size_t i = 0; i < points.size(); ++i)
+		moved[i] = count[i] ? points[i] + normalized(direction[i], {}) * float(height[i] / count[i]) : points[i];
+
+	// Shading normals follow the new surface. Corners that were smooth stay smooth, hard edges
+	// stay hard: only corners that shared a normal are averaged.
+	struct Group
+	{
+		uint32_t vertex;
+		int16_t normal[3];
+		bool operator==(const Group& o) const { return vertex == o.vertex && std::memcmp(normal, o.normal, sizeof(normal)) == 0; }
+	};
+	struct GroupHash
+	{
+		size_t operator()(const Group& g) const
+		{
+			return size_t(g.vertex) * 2654435761u ^ size_t(uint16_t(g.normal[0])) << 1 ^ size_t(uint16_t(g.normal[1])) << 17 ^ size_t(uint16_t(g.normal[2])) << 9;
+		}
+	};
+	auto group = [](const Corner& c) {
+		auto round = [](float v) { return int16_t(std::lround(v * 200.0f)); };
+		return Group{ c.vertex, { round(c.normal.x), round(c.normal.y), round(c.normal.z) } };
+	};
+	std::unordered_map<Group, Vec3, GroupHash> smooth;
+	smooth.reserve(points.size() * 2);
+	for (const Triangle& t : triangles)
+	{
+		const Vec3 face = cross(moved[t.c[1].vertex] - moved[t.c[0].vertex], moved[t.c[2].vertex] - moved[t.c[0].vertex]);
+		for (const Corner& c : t.c)
+			smooth[group(c)] += face;
+	}
+	result.positions.reserve(points.size() * 3);
+	for (const Vec3& p : moved)
+		result.positions.insert(result.positions.end(), { p.x, p.y, p.z });
+	result.indices.reserve(triangles.size() * 3);
+	result.normals.reserve(triangles.size() * 9);
+	result.uvs.reserve(triangles.size() * 6);
+	result.slots.reserve(triangles.size());
+	for (const Triangle& t : triangles)
+	{
+		const bool displaced = t.slot < slotCount && maps[t.slot];
+		for (const Corner& c : t.c)
+		{
+			result.indices.push_back(c.vertex);
+			const Vec3 n = displaced ? normalized(smooth[group(c)], c.normal) : c.normal;
+			result.normals.insert(result.normals.end(), { n.x, n.y, n.z });
+			result.uvs.insert(result.uvs.end(), { c.u, c.v });
+		}
+		result.slots.push_back(t.slot);
+	}
+	return result;
+}
+
+} // namespace spektra

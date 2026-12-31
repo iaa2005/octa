@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Octa</title>
+<style>body{font:16px/1.55 "Segoe UI",sans-serif;max-width:46rem;margin:2.5rem auto;padding:0 1.25rem;color:#1d2125;background:#fbfbfa}h1{font-size:1.7rem}h2{font-size:1.2rem;margin-top:2.2rem}table{border-collapse:collapse;width:100%}td,th{text-align:left;vertical-align:top;padding:.4rem .8rem .4rem 0;border-bottom:1px solid #dcdcd8}kbd{font:.9em Consolas,monospace;background:#ecebe6;padding:.05rem .35rem;border-radius:3px}@media(prefers-color-scheme:dark){body{background:#1b1d1f;color:#e3e3e0}td,th{border-color:#3a3d40}kbd{background:#303336}a{color:#8ec1ff}}</style></head><body>
+<h1>Octa: a short manual</h1>
+<p>Open <b>Octa → Octa Live Viewer</b> and press the green triangle to start rendering. For the final render choose Octa in the render settings of Cinema 4D.</p>
+<h2>Controls in the Live Viewer</h2>
+<table>
+<tr><td><kbd>Alt</kbd> + left, middle, right button</td><td>orbit, pan and dolly the camera</td></tr>
+<tr><td>Wheel, middle button</td><td>zoom and pan the picture</td></tr>
+<tr><td><kbd>Shift</kbd> + click</td><td>select an object</td></tr>
+<tr><td><kbd>Ctrl</kbd> + middle button</td><td>set the focus</td></tr>
+<tr><td><kbd>J</kbd> <kbd>C</kbd> <kbd>M</kbd> <kbd>L</kbd> <kbd>G</kbd></td><td>stop all updates, camera, materials, lights, geometry</td></tr>
+<tr><td><kbd>P</kbd></td><td>colour picker</td></tr>
+<tr><td>Right button</td><td>menu with actions for the object under the pointer</td></tr>
+</table>
+<h2>Kernels</h2>
+<table>
+<tr><th>Kernel</th><th>When to use it</th></tr>
+<tr><td>Path tracing</td><td>The usual choice, accurate light.</td></tr>
+<tr><td>Direct lighting</td><td>A quick draft. GI Mode sets the indirect light: none, ambient occlusion or a few diffuse bounces.</td></tr>
+<tr><td>Photon tracing</td><td>Caustics from smooth glass and metal. The gather radius shrinks with every sample, so blotches disappear over time.</td></tr>
+<tr><td>PMC</td><td>Light that is hard to reach. In simple scenes path tracing is just as good.</td></tr>
+<tr><td>Info channels</td><td>Normals, depth, wireframe, material numbers and other data instead of light.</td></tr>
+</table>
+<p>Adaptive Sampling stops pixels whose noise is below the threshold. The statistics line shows the share of finished pixels as Converged.</p>
+<h2>Materials</h2>
+<table>
+<tr><td>Layered</td><td>Base Material at the bottom, Layer 1–8 above it. Layers: Diffuse, Metallic, Specular, Sheen. Each has its own opacity.</td></tr>
+<tr><td>Composite</td><td>Up to eight materials on top of each other. The mask of each one is its Opacity.</td></tr>
+<tr><td>Hair</td><td>Light scattering in hair, by colour or by melanin.</td></tr>
+<tr><td>Toon</td><td>Lit only by Toon lights or by the camera. A Gradient node on the Ramp inputs sets the steps.</td></tr>
+<tr><td>Clipping</td><td>An object with this material cuts away everything with a lower Priority. The Intersection material closes the cut.</td></tr>
+<tr><td>Portal</td><td>A plane in a window that helps light from the environment into a room. It is not visible in the picture.</td></tr>
+<tr><td>Shadow Catcher</td><td>Only the shadow is visible, and it goes into the alpha channel. Switch on Alpha Channel in the kernel.</td></tr>
+</table>
+<h2>Vectron</h2>
+<p>Solids described by distances instead of polygons. The Vectron menu creates shapes and operators. Shapes are children of an operator: Subtract cuts all the others out of the first one, Radius smooths the seam. The viewport shows ordinary primitives, the real result appears in the render. Objects can only be scaled uniformly. OSL Script is a shape made of code with an output of type _sdf; Size is the box it has to fit in.</p>
+<h2>Light linking</h2>
+<p>The include and exclude lists in the Project tab of a light work as usual, for up to 22 lights. The Octa Object tag offers another way: give lights an ID and choose which IDs, sunlight and environment reach an object.</p>
+<h2>OSL</h2>
+<p>The OSL Texture node runs your own code. Edit Code opens it; after Apply its parameters are the ports of the node.</p>
+<h2>If something is wrong</h2>
+<p>Help → Show Octa Log opens the log of the engine, Show GPU Info shows the graphics card and its driver.</p>
+</body></html>

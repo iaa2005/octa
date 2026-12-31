@@ -1,0 +1,134 @@
+# Architecture
+
+```
+Cinema 4D ── C4DPlugin
+               SceneSync ─ MaterialSync ─ NodeSpace       what changed in the document
+               RenderVideopost   LiveViewer   Preview     who renders
+                 │  spektra.h, spektra_octane.h: plain C ABI
+             spektra_engine.dll
+                 Renderer             scene checks, light tables, sample distribution, merging the film
+                 ShaderGraphCompiler  material graph → Slang → SPIR-V in memory
+                 octane/              XML, ORBX container, OBJ, EXR, scene translation in both directions
+                 RenderBackend        interface of one GPU
+                 └─ VulkanBackend     now;  CUDA/OptiX is the next implementation of the same interface
+                      PostProcessor   SVGF, bloom, glare, imager
+```
+
+## Files
+
+```
+cmake/            SlangShaders, EmbedSpirv, EmbedText, Cinema4DSDK (Maxon frameworks from sdk.zip)
+CoreEngine/
+  include/spektra/                spektra.h, spektra_octane.h
+  shaders/
+    SharedTypes.h                 structures shared by C++ and Slang
+    Spectrum.slang                hero wavelength sampling, RGB ↔ spectrum, Cauchy, black body
+    Bsdf.slang                    universal BSDF: sheen, coating, thin film, metal, dielectric, diffuse
+    Material.slang, Nodes.slang   context and node library
+    Scene.slang, HitPrograms.slang  triangles, curves, volumes, any-hit opacity
+    PathTracer.slang              camera, NEE + MIS, SSS, delta/ratio tracking, AOV, cryptomatte; photons, Metropolis,
+                                  info channels, adaptive sampling
+    Hair.slang, Sdf.slang         scattering in hair; Vectron solids
+    PostProcess.slang
+  src/            render, material, scene (sky, IES), post (OIDN), octane, vulkan
+C4DPlugin/
+  source/
+    scene_sync                    walks the hierarchy: meshes, instances, curves, hair, volumes, lights, camera, motion
+    material_sync                 standard materials, textures, shader baking
+    node_space, node_materials, node_preview   node space, reading and writing graphs, thumbnails
+    live_viewer, render_videopost, tags, render_options, octane_import, octane_export
+  res/nodes/                      node descriptions, created by Tools/generate_nodes.py
+Tests/            engine tests; c4d/ holds tests that run inside Cinema 4D
+```
+
+## Main decisions
+
+- **C ABI.** The Cinema 4D SDK switches C++ exceptions off and the engine uses them; a C boundary keeps the two apart.
+- **Path tracer variants.** `PathTracer.slang` is compiled in 16 variants: with and without volumes, SSS, nodes and layers. The seventeenth contains everything plus special materials, Direct Lighting, Caustic Blur and depths that end before Max Depth. Photon and PMC are compiled separately. A scene gets the simplest variant that fits; the log says which. Without this even an empty scene pays for the state stored on every ray, up to 2.7 times. Specialization constants helped less.
+- **Material graphs.** Every graph structure is a callable of its own. Numbers and textures live in a parameter buffer, so compilation is needed only when the structure changes. Pipeline libraries avoid rebuilding the rest.
+- **Size of `MaterialRecord`.** The node graph copies the whole record. 64 extra bytes cost 12 % of speed, so Hair and Toon parameters use fields those materials do not need (`SharedTypes.h`).
+- **Photon Tracing.** Photons store caustics only: light that passed smooth glass or metal. The same paths are left out of camera tracing, so nothing counts twice. All paths of a sample share their wavelengths, otherwise photons would not match the camera rays. The radius shrinks after Knaus and Zwicker. Textured and moving lights stay with ordinary tracing.
+- **PMC.** Metropolis chains in the space of random numbers (Kelemen). Ordinary paths estimate the mean brightness and draw everything that is not unusually bright; the chains take the rest. Only mutations of chains that have found light count in the normalisation. Light passes are written.
+- **AI Light.** A grid of cells learns which groups of lights contribute there and picks them more often.
+- **Adaptive sampling.** A finished pixel is no longer traced, it adds its own mean to the sums. Everything that divides by the sample count keeps working.
+- **Layered and Composite** are chains of Mix: a ray chooses the layer or what lies below it. Specular and Sheen cover as much as they reflect at that angle; in the opposite direction the model is not symmetric.
+- **Vectron.** The object tree becomes a program for a stack machine, and the shader marches along the ray by distance. Scaling is uniform only. Without a Domain Transform the bounds are computed automatically.
+- **OSL.** `osl/OslCompiler` translates a subset of OSL to Slang, which joins the generated program of the material. Loops end after 4096 turns, because an endless one would hang the graphics card. Scripts of Vectron shapes are compiled into a second version of the hit programs (`SdfHits.slang`).
+- **Light linking.** Every light has an id from 0 to 31, every instance a mask of the ids that do not reach it. Ids 0 to 7 come from the tags, 30 and 31 are sun and environment; lights with include or exclude lists get the ones in between, so there can be 22 of them.
+- **Installation.** `Installer/Setup.cs` holds the plugin as a resource. A folder `user` next to the plugin makes it keep its files there instead of in the preferences.
+- **GPU load and temperature** come from the `GPU Engine` counters and `D3DKMTQueryAdapterInfo`, for cards of any vendor.
+- **Multi-GPU.** Devices take sample numbers from a common counter. Random numbers depend on that number only, so the picture does not depend on the set of GPUs.
+- **Out-of-core.** Shaders reach resources through address tables. A migration changes `revision()` and the tables are rewritten. Textures are evicted first, then normals and UVs, then geometry.
+- **Synchronisation.** `SceneSync` walks the whole hierarchy on every event, but reads geometry only where the dirty counters moved and sends only the differences. Moving the camera or objects does not touch meshes; repeated deformation uses a refit.
+- **Node Editor.** `EditorGraph` reads the material graph into a flat list and changes it in transactions, one undo step per action. The port table `node_table.cpp` comes from the same generator as the node descriptions. Node positions are stored in the material's container, because the SDK has no public attribute for them. They are written past the parameters, so the render does not restart.
+- **Windows and ids.** Cinema 4D restores a window through the command with the same id. Two windows sharing an id come back empty, so each window has its own command (`plugin_ids.h`).
+- **Undo.** Creating a graph and `SetActiveMaterial()` write their own steps. Keep them inside `StartUndo()`/`EndUndo()`. Library thumbnails are built in a hidden document.
+- **Disabled updates.** `SyncOptions::hold*` keep the previous camera, lights, materials or mesh shapes in the engine. The old marks are not refreshed meanwhile, so `Sync()` finds every change once updates are on again. Mix materials are not cached and always update.
+- **Navigation in the Live Viewer.** The window timer does not fire during a drag, so `Navigate()` calls `Timer()` itself. The camera orbits the point under the pointer, found by `spkPickPixel`.
+- **Live Viewer.** Only the main thread reads the document, and only when the render thread has released the engine. The interface never waits for a sample. Background threads of Cinema 4D are stopped before reading (`StopAllThreads`): the viewport evaluates the scene in parallel, and reading without stopping it corrupts memory.
+- **Denoiser.** SVGF runs on the GPU and uses the previous frame in real time. OIDN is loaded dynamically (in Cinema 4D from its own denoiser module); without the library SVGF is used. The status line shows which one ran.
+
+## Response to edits
+
+- **Draft by speed.** `RenderThread` in `live_viewer.cpp` starts with a picture small enough to appear in about 30 ms, and after 140 ms of silence raises the size in steps. Subsample 2x2 and 4x4 set the size by hand.
+- **Cancelling is a pause.** `spkCancel()` interrupts a sample between portions, the next `spkRender()` continues it.
+- **Few submissions.** In large scenes every submission to the GPU costs milliseconds. `Device::upload()` collects copies until the next submission, unchanged tables are not sent again, and with one card the film is developed without reading the frame back.
+- **Graphs in the background.** `spkSetInteractive()` compiles new structures next to the render, only the missing ones. Until they are ready, a material shows its previous graph or constant values.
+- **Priority.** The viewer's engine (`spkEngineDesc.background`) works in a low priority queue in portions of 12 ms, OIDN takes half of the threads.
+- **Materials** are translated again only if they changed. The Start button rereads a picture that changed on disk.
+- Measurements: `spektra_latency` (engine), `Tests/c4d/speed.py` (Cinema 4D).
+
+## Not in Maxon's documentation
+
+- Besides `PLUGINFLAG_VIDEOPOST_ISRENDERER` a renderer needs `VolumeData::SkipRenderProcess()`, otherwise the built-in tiles overwrite the buffer.
+- `Render::IccConvert(…, false)` converts from linear to output space, not the other way round.
+- The matrix of a `VolumeObject` already contains the grid matrix, and `GetWorldBoundingBox()` returns voxel indices.
+- `C4D_PATH_RESOURCE` points to `resource/modules/c4d_base`.
+- Colours in node ports are linear, in standard material parameters they are sRGB (with basic colour management).
+- Node thumbnails are delivered bottom up.
+- `BrowseFiles` does not show links to folders, and `GeFExist()` does not accept them as folders. Iterating with `maxon::Url` sees them.
+- `C4D_PATH_PREFS` points to the `prefs` subfolder.
+- In 2024.2, `SetActiveDocument()`, `KillDocument()`, the Close command and creating a Pyro tag from Python sometimes block the program forever, even without this plugin. So the tests do not cover Pyro simulation (its grids are checked through OpenVDB). `closing.py` checks closing scenes with an open Live Viewer: it opens scenes with `LoadFile()`, which does not block.
+
+## The Octane format
+
+Reconstructed from `benchmark.orbx` of OctaneBench 2025.2.1. Type numbers and input names missing there come from OTOY's public [OctaneBlender](https://github.com/OTOY-NZ/OctaneBlender) sources (`OctaneBase.h`, node descriptions); none of that code is used. `.orbx` is not a ZIP but a container of its own: a header, parts of up to 1 MiB, a directory at the end. The graph is in `project.ocs`: XML with numeric node types.
+
+- The directory is written twice at the end of the container, each time followed by its length (4 bytes) and the mark `04 11 5a 9f`. **Opening our files in Octane itself has not been tested.**
+- Reading was checked against OTOY's "Universal Material Starter Set" (78 materials, version 11.00.04): all of them open, and their look was compared with OTOY's pictures by eye.
+- The watt scale of Octane lights is not documented. We take W/(m²·sr) without conversion: the OctaneBench scenes look correctly exposed that way.
+- Export writes Diffuse, Glossy, Specular and Mix Material as long as they can hold everything, otherwise Universal Material.
+- The colour of metal is `albedo`; `specular` affects the dielectric only, and the engine does the same. In RGB IOR mode the colour is computed from n and k. IOR + color mode takes the colour only, Edge Tint is not supported.
+- Diffuse reflection and transmission add up in Octane, while the engine divides light between them: `setBody()` converts one into the other.
+- Import replaces these with a constant colour: Tile Patterns, Checks, Sine Wave, Baking Texture, Gaussian Spectrum, UVW Transform. Cinema 4D noises are drawn with ordinary fractal noise. Displacement understands pictures only.
+- Object layers carry visibility for camera and shadows. Scatter is read only with embedded matrices, not from a file.
+- Without a counterpart in the file, and therefore grey: Triplanar, Checks, UV, Polygon Side, Instance Color, Range and Weight, W Coordinate.
+- Point lights are exported as small glowing spheres, spots and IES lose their direction. Curves and volumes are skipped. The console reports every loss.
+
+## Octane data in .c4d files
+
+Cinema 4D keeps the parameters of plugins it does not have. `octane_document.cpp` reads them by number: material 1029501, its textures, and the tags of lights (1029526), sky (1029643), daylight (1029754) and camera (1029524). The numbers were found by comparing scenes, OTOY does not document them. Known gaps: only Diffuse, Glossy and Specular materials, Marble becomes a turbulence, box projection needs a guess of its size, imager settings other than exposure are ignored. A sky picture together with a daylight becomes a picture plus a distant sun, while Octane mixes both skies.
+
+## Mix Material and relief
+
+- A ray chooses one of the two materials at random, with the probability Amount. Up to eight levels can be nested.
+- Displacement subdivides the mesh before rendering and moves points along the normals, up to 8 million triangles per object. It needs UVs. Procedural nodes are first drawn into a 1024² map. Relief of materials inside a Mix is ignored, the relief of the Mix itself is used.
+- Falloff Map follows Octane's formula: the angle 0–90° becomes 0–1 and is raised to the power Skew.
+- Rough glass and metal lose some energy: scattering between microfacets is not modelled.
+
+## Moving to CUDA/OptiX
+
+The `PathTracer.slang` of stage 2 was translated by `slangc -target cuda`; this has not been repeated after stages 3–5. `ReportHit` is in the way in `HitPrograms.slang`: Slang 2026.1 does not support it for CUDA, so the curve and volume intersection programs need a wrapper around `optixReportIntersection`.
+
+## Not implemented yet
+
+| Area | What is left |
+|---|---|
+| Kernels | Nested Dielectrics; kernels from `.orbx` are imported as path tracing |
+| Materials | vertex displacement, metals by index of refraction; OSL without time, recursion and arrays as inputs |
+| Network | network rendering is postponed until it is discussed; Cloud is an OTOY service |
+| Nodes | of Octane's patterns Marble, Voronoi and Instance Highlight are missing; colour filter of images and UDIM |
+| Volumes | sparse grids (dense now) |
+| Cinema 4D | particles, Team Render, builds for 2025 and macOS |
+| Cryptomatte | EXR metadata: the layers are there, the manifest has to be given by hand |
+| GPU | pooling memory of several cards (NVLink); several cards were tested only as two logical devices on one |

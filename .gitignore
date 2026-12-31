@@ -1,0 +1,11 @@
+/build*/
+/.vs/
+*.user
+
+# Downloaded again by Tools/build_library.py
+/Library/
+# Pages and screenshots of OTOY's documentation, not ours to publish
+/Reference/
+__pycache__/
+*.pyc
+/.claude/

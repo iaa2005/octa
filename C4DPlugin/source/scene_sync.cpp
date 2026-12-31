@@ -1,0 +1,1696 @@
+#include "scene_sync.h"
+
+#include "plugin_ids.h"
+#include "vectron.h"
+
+#include "customgui_inexclude.h"
+#include "lib_hair.h"
+#include "lib_instanceobject.h"
+#include "lib_volumeobject.h"
+#include "maxon/volumeaccessors.h"
+#include "maxon/volumeiterators.h"
+
+#include "ddoc.h"
+#include "mhairmaterial.h"
+#include "mmaterial.h"
+#include "ocamera.h"
+#include "ohair.h"
+#include "oinstance.h"
+#include "olight.h"
+#include "osphere.h"
+#include "ttexture.h"
+#include "xbitmap.h"
+
+namespace spektra
+{
+
+static constexpr Int32 kMaxHierarchyDepth = 256;
+static constexpr Int32 kPhysicalSky = 1011146;
+static constexpr Int kMaxVolumeCells = 512 * 512 * 512;
+
+// Position of an object among its siblings.
+static UInt64 SiblingIndex(const BaseObject* op)
+{
+	UInt64 index = 0;
+	for (const BaseObject* p = op->GetPred(); p; p = p->GetPred())
+		++index;
+	return index;
+}
+
+static UInt64 MarkerHash(const BaseObject* op)
+{
+	void* data = nullptr;
+	Int32 size = 0;
+	op->GetMarker().GetMemory(data, size);
+	return HashBytes(data, size);
+}
+
+static UInt64 DirtyOf(const BaseObject* op)
+{
+	return UInt64(op->GetDirty(DIRTYFLAGS::DATA | DIRTYFLAGS::CACHE));
+}
+
+// Mirrors the bookkeeping of Walk() for objects that are reached through a reference.
+SceneSync::Pose SceneSync::GetPose(const BaseObject* op) const
+{
+	const BaseObject* root = op;
+	while (root->GetUp())
+		root = root->GetUp();
+	const BaseObject* generator = root->GetCacheParent();
+	if (!generator)
+		return { MarkerHash(op), DirtyOf(op) };
+	Pose pose = GetPose(generator);
+	pose.key = Combine(pose.key, 'c');
+	// Path from the cache root down to op.
+	const BaseObject* path[kMaxHierarchyDepth];
+	Int32 count = 0;
+	for (const BaseObject* p = op; p && count < kMaxHierarchyDepth; p = p->GetUp())
+		path[count++] = p;
+	while (count > 0)
+		pose.key = Combine(pose.key, SiblingIndex(path[--count]));
+	pose.stamp = Combine(pose.stamp, DirtyOf(op));
+	return pose;
+}
+
+maxon::Result<SceneSync::Geometry*> SceneSync::Touch(UInt64 key, UInt64 stamp, Bool& extract)
+{
+	iferr_scope;
+	auto* entry = _geometries.Find(key);
+	if (!entry)
+	{
+		auto created = NewObj(Geometry) iferr_return;
+		entry = &_geometries.Insert(key, std::move(created)) iferr_return;
+	}
+	Geometry* geometry = entry->GetValue().GetPointer();
+	extract = !geometry->used && (geometry->id == SPK_NONE || geometry->stamp != stamp);
+	if (_options.holdGeometry && geometry->id != SPK_NONE)
+	{
+		// The old stamp stays, so the change is found once updates are on again.
+		extract = false;
+		geometry->used = true;
+		return geometry;
+	}
+	// Motion blur compares later poses with the first one, so that one has to be at hand.
+	extract |= !geometry->used && _options.shutter > 0.0 && geometry->basePositions.IsEmpty();
+	geometry->stamp = stamp;
+	geometry->used = true;
+	return geometry;
+}
+
+maxon::Result<UInt32> SceneSync::GetObjectName(const BaseObject* op)
+{
+	iferr_scope;
+	if (const auto* known = _nameIds.Find(op))
+		return known->GetValue();
+	const UInt32 id = UInt32(_objectNames.GetCount());
+	_objectNames.Append(op->GetName()) iferr_return;
+	_namedObjects.Append(op) iferr_return;
+	_nameIds.Insert(op, id) iferr_return;
+	return id;
+}
+
+maxon::Result<SyncStats> SceneSync::Sync(BaseDocument* doc, BaseDraw* view, const SyncOptions& options, BaseThread* thread)
+{
+	iferr_scope;
+	const maxon::TimeValue start = maxon::TimeValue::GetTime();
+	_doc = doc;
+	_view = view;
+	_thread = thread;
+	_options = options;
+	_stats = SyncStats();
+	_colors.Init(doc);
+	_materials.SetHeld(options.holdMaterials);
+	_materials.Begin(doc, _colors) iferr_return;
+	_instances.Flush();
+	_materialTable.Flush();
+	_lights.Flush();
+	_objectNames.Flush();
+	_namedObjects.Flush();
+	_instanceNames.Flush();
+	_nameIds.Reset();
+	_hasSun = _hasDaylight = _hasSky = _hasOctaneDaylight = false;
+	for (auto& entry : _geometries)
+	{
+		entry.GetValue()->used = false;
+		entry.GetValue()->moving = false;
+		entry.GetValue()->motionPositions.Flush();
+	}
+
+	WalkDocument() iferr_return;
+	if (_stats.geometryRead > 0)
+		_stats.meshMilliseconds = (maxon::TimeValue::GetTime() - start).GetMilliseconds();
+	SendCamera() iferr_return;
+
+	const Bool materials = _materials.Commit() iferr_return;
+	const UInt64 scene = HashArray(_materialTable, HashArray(_instances));
+	if (scene != _sentScene || materials)
+	{
+		Check(spkSetInstances(_engine, _instances.GetFirst(), UInt32(_instances.GetCount()),
+			_materialTable.GetFirst(), UInt32(_materialTable.GetCount()))) iferr_return;
+		_sentMotion = 0;
+		_stats.changed = true;
+		_stats.materials = materials;
+		_stats.scene = scene != _sentScene;
+		_sentScene = scene;
+	}
+	// Octane adds its sun to a sky picture; here it becomes a light of its own.
+	if (_hasOctaneDaylight && _hasSky)
+	{
+		spkLight sun = {};
+		sun.type = SPK_LIGHT_DISTANT;
+		sun.iesTexture = SPK_NONE;
+		sun.id = SPK_LIGHT_ID_SUN;
+		sun.angularRadius = float(0.00465 * _octaneDaylight.sunSize);
+		Store(-_sunDirection, 1.0, sun.direction);
+		sun.tangent[0] = 1.0f;
+		const Float height = maxon::Clamp01(!_sunDirection.IsZero() ? _sunDirection.GetNormalized().y : 1.0);
+		// Low suns are red and weak.
+		const Vector tint(1.0, 0.45 + 0.5 * Sqrt(height), 0.15 + 0.75 * height);
+		StorePositive(tint, PI * _octaneDaylight.power * _options.sunPower * maxon::Min(4.0 * height + 0.1, 1.0), sun.intensity);
+		_lights.Append(sun) iferr_return;
+	}
+	const UInt64 lights = HashArray(_lights, 1);
+	if (lights != _sentLights && !(_options.holdLights && _sentLights != 0))
+	{
+		Check(spkSetLights(_engine, _lights.GetFirst(), UInt32(_lights.GetCount()))) iferr_return;
+		_sentLights = lights;
+		_stats.changed = _stats.lights = true;
+	}
+	if (!_options.holdLights || _sentEnvironment == 0)
+	{
+		SendEnvironment() iferr_return;
+	}
+	if (_options.shutter > 0.0)
+	{
+		ReadMotion(_stats.changed) iferr_return;
+	}
+
+	// Nothing refers to the old geometry any more.
+	maxon::BaseArray<UInt64> unused;
+	for (const auto& entry : _geometries)
+	{
+		if (!entry.GetValue()->used)
+		{
+			unused.Append(entry.GetKey()) iferr_return;
+		}
+	}
+	for (const UInt64& key : unused)
+	{
+		const UInt32 id = _geometries.Find(key)->GetValue()->id;
+		if (id != SPK_NONE)
+		{
+			Check(spkDestroyGeometry(_engine, id)) iferr_return;
+		}
+		_geometries.Erase(key) iferr_return;
+	}
+	_materials.ReleaseUnused() iferr_return;
+	_stats.instances = Int32(_instances.GetCount());
+	_stats.milliseconds = (maxon::TimeValue::GetTime() - start).GetMilliseconds();
+	return _stats;
+}
+
+maxon::Result<void> SceneSync::WalkDocument()
+{
+	iferr_scope;
+	_linkedLights.Flush();
+	_listings.Reset();
+	ReadLightLists(_doc->GetFirstObject(), 1) iferr_return;
+	const Binding none;
+	Context root;
+	root.binding = &none;
+	Walk(_doc->GetFirstObject(), root, true) iferr_return;
+	return maxon::OK;
+}
+
+// Engine ids 0..7 are the ids of the tags. Lights with lists get the ones from here on.
+constexpr UInt32 kFirstLinkedId = 8;
+
+maxon::Result<void> SceneSync::ReadLightLists(BaseObject* first, Int32 lightId)
+{
+	iferr_scope;
+	for (BaseObject* op = first; op; op = op->GetNext())
+	{
+		ObjectOptions options;
+		options.lightId = lightId;
+		ReadObjectTag(op, options);
+		ReadLightLists(op->GetDown(), options.lightId) iferr_return;
+		if (!op->IsInstanceOf(Olight))
+			continue;
+		GeData data;
+		GetData(op, LIGHT_EXCLUSION_LIST, data);
+		const InExcludeData* list = data.GetCustomDataType<InExcludeData>();
+		const Bool include = GetInt(op, LIGHT_EXCLUSION_MODE, LIGHT_EXCLUSION_MODE_EXCLUDE) == LIGHT_EXCLUSION_MODE_INCLUDE;
+		const Int32 count = list ? list->GetObjectCount() : 0;
+		if (count == 0 && !include)
+			continue;
+		if (kFirstLinkedId + UInt32(_linkedLights.GetCount()) >= SPK_LIGHT_ID_SUN)
+		{
+			if (!_tooManyLinks)
+				GePrint(FormatString("Octa: only @ lights can have include or exclude lists; the lists of the others are ignored", SPK_LIGHT_ID_SUN - kFirstLinkedId));
+			_tooManyLinks = true;
+			return maxon::OK;
+		}
+		const UInt32 bit = 1u << UInt32(_linkedLights.GetCount());
+		_linkedLights.Append(LinkedLight{ op, include, options.lightId }) iferr_return;
+		for (Int32 i = 0; i < count; ++i)
+		{
+			const BaseList2D* object = list->ObjectFromIndex(static_cast<const BaseDocument*>(_doc), i);
+			if (!object)
+				continue;
+			Listing& listing = _listings.InsertKey(object) iferr_return;
+			listing.own |= bit;
+			if (list->GetFlags(i) & 8)      // "hierarchy" of the list in the Attribute Manager
+				listing.below |= bit;
+		}
+	}
+	return maxon::OK;
+}
+
+UInt32 SceneSync::GetLightId(const BaseObject* light, const Context& context) const
+{
+	for (Int i = 0; i < _linkedLights.GetCount(); ++i)
+		if (_linkedLights[i].light == light)
+			return kFirstLinkedId + UInt32(i);
+	return UInt32(context.options.lightId - 1);
+}
+
+UInt32 SceneSync::GetExcludedLights(const Context& context) const
+{
+	UInt32 mask = context.options.lightMask;
+	for (Int i = 0; i < _linkedLights.GetCount(); ++i)
+	{
+		const LinkedLight& linked = _linkedLights[i];
+		const Bool listed = (context.listed >> UInt32(i)) & 1u;
+		if (listed != linked.include || ((context.options.lightMask >> UInt32(linked.userId - 1)) & 1u))
+			mask |= 1u << (kFirstLinkedId + UInt32(i));
+	}
+	return mask;
+}
+
+maxon::Result<void> SceneSync::Walk(BaseObject* first, const Context& parent, Bool siblings)
+{
+	iferr_scope;
+	if (parent.depth > kMaxHierarchyDepth)
+		return maxon::IllegalStateError(MAXON_SOURCE_LOCATION, "The object hierarchy is too deep or refers to itself."_s);
+
+	UInt64 sibling = siblings || !first ? 0 : SiblingIndex(first);
+	for (BaseObject* op = first; op; op = siblings ? op->GetNext() : nullptr, ++sibling)
+	{
+		Context context = parent;
+		++context.depth;
+		const Int32 mode = op->GetRenderMode();
+		if (mode == MODE_ON)
+			context.visible = true;
+		else if (mode == MODE_OFF && siblings)      // a referenced object may itself be hidden
+			context.visible = false;
+		if (context.cached)
+		{
+			context.key = Combine(parent.key, sibling);
+			context.stamp = Combine(parent.stamp, DirtyOf(op));
+		}
+		else
+		{
+			context.key = MarkerHash(op);
+			context.stamp = DirtyOf(op);
+			context.name = GetObjectName(op) iferr_return;
+			const auto* listing = _listings.Find(op);
+			context.listed = parent.listedBelow | (listing ? listing->GetValue().own : 0u);
+			context.listedBelow = parent.listedBelow | (listing ? listing->GetValue().below : 0u);
+		}
+		ReadObjectTag(op, context.options);
+		ObjectColorProperties color;
+		op->GetColorProperties(&color);
+		if (color.usecolor != ID_BASEOBJECT_USECOLOR_OFF)
+		{
+			context.color = color.color;
+			context.hasColor = true;
+		}
+
+		Binding binding;
+		binding.base = parent.binding->base;
+		binding.material = parent.binding->material;
+		binding.restricted.CopyFrom(parent.binding->restricted) iferr_return;
+		Bool replaced = false;
+		for (BaseTag* tag = op->GetFirstTag(); tag; tag = tag->GetNext())
+		{
+			if (!tag->IsInstanceOf(Ttexture))
+				continue;
+			// Own tags replace the inherited assignment as a whole.
+			if (!replaced)
+			{
+				binding.base = nullptr;
+				binding.restricted.Flush();
+				replaced = true;
+			}
+			const TextureTag* texture = static_cast<const TextureTag*>(tag);
+			GeData restriction;
+			GetData(tag, TEXTURETAG_RESTRICTION, restriction);
+			if (restriction.GetString().IsEmpty())
+				binding.base = texture;
+			else
+			{
+				binding.restricted.Append(texture) iferr_return;
+			}
+		}
+		context.binding = &binding;
+
+		// Children keep the identity of the document unless we are inside a cache.
+		Context inner = context;
+		inner.cached = true;
+		inner.key = Combine(context.key, 'c');
+		BaseObject* deformed = op->GetDeformCache();
+		BaseObject* cache = op->GetCache();
+		const Bool generatesVolume = op->IsInstanceOf(Ovolume) || op->IsInstanceOf(Opyro);
+		if (op->IsInstanceOf(Osky) || op->GetType() == kPhysicalSky)
+		{
+			if (context.visible)
+			{
+				ReadSky(op, context) iferr_return;
+			}
+			if (op->GetType() == kPhysicalSky && cache)
+			{
+				Walk(cache, inner, true) iferr_return;
+			}
+		}
+		else if (op->IsInstanceOf(Oinstance) && GetInt(op, INSTANCEOBJECT_RENDERINSTANCE_MODE, INSTANCEOBJECT_RENDERINSTANCE_MODE_NONE)
+			!= INSTANCEOBJECT_RENDERINSTANCE_MODE_NONE)
+		{
+			if (context.visible)
+			{
+				AddInstances(op, context) iferr_return;
+			}
+		}
+		else if (op->GetType() == ID_SPEKTRA_VECTRON)
+		{
+			// The whole tree becomes one solid.
+			if (context.visible)
+			{
+				AddVectron(op, context) iferr_return;
+			}
+			continue;
+		}
+		else if (op->IsInstanceOf(Ohair))
+		{
+			if (context.visible)
+			{
+				AddHair(op, context) iferr_return;
+			}
+		}
+		else if (context.visible && context.options.curves && op->GetRealSpline())
+		{
+			AddSpline(op->GetRealSpline(), context) iferr_return;
+		}
+		else if (deformed)
+		{
+			Walk(deformed, inner, true) iferr_return;
+		}
+		else if (op->IsInstanceOf(Osphere) && cache && cache->GetBit(BIT_CONTROLOBJECT))
+		{
+			// "Render Perfect": the polygons are only meant for the viewport.
+			if (context.visible)
+			{
+				UInt32 material = binding.material;
+				if (material == SPK_NONE)
+				{
+					material = _materials.Get(binding.base ? const_cast<TextureTag*>(binding.base)->GetMaterial() : nullptr, binding.base) iferr_return;
+				}
+				AddPrimitiveSphere(context.transform * op->GetMg() * MatrixScale(Vector(GetFloat(op, PRIM_SPHERE_RAD, 100.0))), context, material) iferr_return;
+			}
+		}
+		else if (generatesVolume && !cache)
+		{
+			// Sibling volumes of one cache belong together: density, temperature, ...
+			if (context.visible && (!context.cached || !op->GetPred() || !op->GetPred()->IsInstanceOf(Ovolume)))
+			{
+				AddVolumes(op, context) iferr_return;
+			}
+		}
+		else if (cache)
+		{
+			Walk(cache, inner, true) iferr_return;
+		}
+		else if (context.visible && !op->GetBit(BIT_CONTROLOBJECT))
+		{
+			if (op->IsInstanceOf(Opolygon))
+			{
+				AddPolygons(ToPoly(op), context) iferr_return;
+			}
+			else if (op->IsInstanceOf(Olight))
+			{
+				AddLight(op, context) iferr_return;
+			}
+		}
+		Walk(op->GetDown(), context, true) iferr_return;
+	}
+	return maxon::OK;
+}
+
+// Render and multi-instances reuse the geometry of the referenced hierarchy.
+maxon::Result<void> SceneSync::AddInstances(BaseObject* op, const Context& context)
+{
+	iferr_scope;
+	const InstanceObject* instance = static_cast<const InstanceObject*>(op);
+	BaseObject* reference = const_cast<BaseObject*>(instance->GetReferenceObject(_doc));
+	if (!reference)
+		return maxon::OK;
+	const Matrix toLocal = ~reference->GetMg();
+	Context inner = context;
+	// Identity comes from the reference, so that all instances share its geometry. Walk()
+	// derives it again for document objects; cached ones need the parent's half.
+	const BaseObject* root = reference;
+	while (root->GetUp())
+		root = root->GetUp();
+	inner.cached = root->GetCacheParent() != nullptr;
+	if (inner.cached)
+	{
+		const BaseObject* up = reference->GetUp();
+		const Pose pose = up ? GetPose(up) : GetPose(root->GetCacheParent());
+		inner.key = up ? pose.key : Combine(pose.key, 'c');
+		inner.stamp = pose.stamp;
+	}
+	const UInt32 name = context.name;
+	if (!instance->IsMultiInstance())
+	{
+		inner.transform = context.transform * op->GetMg() * toLocal;
+		inner.name = name;
+		Walk(reference, inner, false) iferr_return;
+		return maxon::OK;
+	}
+	const UInt count = instance->GetInstanceCount();
+	const maxon::BaseArray<maxon::Color64>* colors = instance->GetInstanceColors();
+	for (UInt i = 0; i < count; ++i)
+	{
+		inner.transform = context.transform * instance->GetInstanceMatrix(i) * toLocal;
+		inner.index = UInt32(i);
+		if (colors && Int(i) < colors->GetCount())
+		{
+			inner.color = (*colors)[Int(i)].GetVector();
+			inner.hasColor = true;
+		}
+		Walk(reference, inner, false) iferr_return;
+	}
+	return maxon::OK;
+}
+
+maxon::Result<UInt32> SceneSync::AddMaterialSlot(UInt32 material)
+{
+	iferr_scope;
+	// Runs of instances with the same material share one table entry.
+	if (_materialTable.GetCount() > 0 && *_materialTable.GetLast() == material)
+		return UInt32(_materialTable.GetCount() - 1);
+	_materialTable.Append(material) iferr_return;
+	return UInt32(_materialTable.GetCount() - 1);
+}
+
+static void StoreMatrix(const Matrix& m, float* t)
+{
+	const Vector columns[4] = { m.sqmat.v1, m.sqmat.v2, m.sqmat.v3, m.off };
+	for (Int32 column = 0; column < 4; ++column)
+	{
+		t[column] = float(columns[column].x);
+		t[4 + column] = float(columns[column].y);
+		t[8 + column] = float(columns[column].z);
+	}
+}
+
+maxon::Result<void> SceneSync::AddInstance(UInt32 geometry, const Matrix& m, UInt32 materialOffset, const Context& context, UInt32 visibility)
+{
+	iferr_scope;
+	if (IsMotionPass())
+	{
+		// Later shutter keys list the same instances in the same order.
+		if (_motionCursor < _instances.GetCount() && _instances[_motionCursor].geometry == geometry)
+		{
+			float t[12];
+			StoreMatrix(m, t);
+			_motionTransforms.Append(maxon::Block<const float>(t, 12)) iferr_return;
+		}
+		else
+			_motionValid = false;
+		++_motionCursor;
+		return maxon::OK;
+	}
+	spkInstance instance = {};
+	StoreMatrix(m, instance.transform);
+	instance.geometry = geometry;
+	instance.materialOffset = materialOffset;
+	instance.objectId = UInt32(_instances.GetCount());
+	instance.visibility = visibility;
+	if (_options.cameraLayer != 0 && context.options.layer != _options.cameraLayer)
+		instance.visibility &= ~SPK_VISIBLE_CAMERA;
+	Store(context.hasColor ? _colors.ToLinear(context.color) : Vector(1.0), 1.0, instance.color);
+	instance.index = context.index;
+	instance.weight = 1.0f;
+	instance.lightExclude = GetExcludedLights(context);
+	instance.lightId = context.lightId != SPK_NONE ? context.lightId : UInt32(context.options.lightId - 1);
+	_instances.Append(instance) iferr_return;
+	_instanceNames.Append(context.name) iferr_return;
+	return maxon::OK;
+}
+
+// Subdivision stops here; a mesh this size takes about a gigabyte with its acceleration structure.
+constexpr UInt32 kMaxDisplacedTriangles = 8000000;
+
+maxon::Result<void> SceneSync::ReadPolygons(PolygonObject* op, const maxon::BaseArray<const BaseSelect*>& selections,
+	const maxon::BaseArray<const spkDisplacement*>& displacements, PolygonData& data)
+{
+	iferr_scope;
+	const Int32 polygonCount = op->GetPolygonCount();
+	const Int32 pointCount = op->GetPointCount();
+	const Vector* points = op->GetPointR();
+	const CPolygon* polygons = op->GetPolygonR();
+	maxon::BaseArray<float>&positions = data.positions, &normals = data.normals, &uvs = data.uvs;
+	maxon::BaseArray<UInt32>&indices = data.indices, &slots = data.slots;
+	positions.Resize(Int(pointCount) * 3) iferr_return;
+	for (Int32 i = 0; i < pointCount; ++i)
+	{
+		positions[Int(i) * 3] = float(points[i].x);
+		positions[Int(i) * 3 + 1] = float(points[i].y);
+		positions[Int(i) * 3 + 2] = float(points[i].z);
+	}
+	Vector32* phong = op->CreatePhongNormals();
+	finally { DeleteMem(phong); };
+	const UVWTag* uvw = static_cast<const UVWTag*>(op->GetTag(Tuvw));
+	const ConstUVWHandle uvwData = uvw ? uvw->GetDataAddressR() : nullptr;
+	Int triangleCount = 0;
+	for (Int32 p = 0; p < polygonCount; ++p)
+		triangleCount += polygons[p].c == polygons[p].d ? 1 : 2;
+	indices.EnsureCapacity(triangleCount * 3) iferr_return;
+	if (phong)
+	{
+		normals.EnsureCapacity(triangleCount * 9) iferr_return;
+	}
+	if (uvwData)
+	{
+		uvs.EnsureCapacity(triangleCount * 6) iferr_return;
+	}
+	for (Int32 p = 0; p < polygonCount; ++p)
+	{
+		const CPolygon& polygon = polygons[p];
+		const Int32 corners[4] = { polygon.a, polygon.b, polygon.c, polygon.d };
+		UInt32 slot = 0;
+		for (Int s = 0; s < selections.GetCount(); ++s)
+			if (selections[s] && selections[s]->IsSelected(p))
+				slot = UInt32(s + 1);
+		UVWStruct uvwPolygon;
+		if (uvwData)
+			UVWTag::Get(uvwData, p, uvwPolygon);
+		const Vector uvCorners[4] = { uvwPolygon.a, uvwPolygon.b, uvwPolygon.c, uvwPolygon.d };
+		for (Int32 triangle = 0; triangle < (polygon.c == polygon.d ? 1 : 2); ++triangle)
+		{
+			const Int32 order[3] = { 0, triangle + 1, triangle + 2 };
+			for (Int32 corner : order)
+			{
+				indices.Append(UInt32(corners[corner])) iferr_return;
+				if (phong)
+				{
+					const Vector32& n = phong[Int(p) * 4 + corner];
+					normals.Append(maxon::Block<const float>(&n.x, 3)) iferr_return;
+				}
+				if (uvwData)
+				{
+					uvs.Append(float(uvCorners[corner].x)) iferr_return;
+					uvs.Append(float(uvCorners[corner].y)) iferr_return;
+				}
+			}
+			if (selections.GetCount() > 0)
+			{
+				slots.Append(slot) iferr_return;
+			}
+		}
+	}
+
+	Bool displaced = false;
+	for (const spkDisplacement* d : displacements)
+		displaced |= d != nullptr;
+	if (!displaced || !uvwData)
+		return maxon::OK;
+	spkMeshDesc source = {}, result = {};
+	source.positions = positions.GetFirst();
+	source.vertexCount = UInt32(pointCount);
+	source.indices = indices.GetFirst();
+	source.triangleCount = UInt32(indices.GetCount() / 3);
+	source.normals = normals.GetFirst();
+	source.uvs = uvs.GetFirst();
+	source.materialSlots = slots.GetFirst();
+	UInt32 limited = 0;
+	Check(spkDisplaceMesh(&source, displacements.GetFirst(), UInt32(displacements.GetCount()), kMaxDisplacedTriangles, &result, &limited)) iferr_return;
+	finally { spkFreeMesh(&result); };
+	if (limited)
+		GePrint(FormatString("Octa: the displacement of @ was simplified, it needs more than @ triangles", op->GetName(), kMaxDisplacedTriangles));
+	const Int corners = Int(result.triangleCount) * 3;
+	const Bool useSlots = !slots.IsEmpty();
+	positions.Flush();
+	normals.Flush();
+	uvs.Flush();
+	indices.Flush();
+	slots.Flush();
+	positions.Append(maxon::Block<const float>(result.positions, Int(result.vertexCount) * 3)) iferr_return;
+	normals.Append(maxon::Block<const float>(result.normals, corners * 3)) iferr_return;
+	uvs.Append(maxon::Block<const float>(result.uvs, corners * 2)) iferr_return;
+	indices.Append(maxon::Block<const UInt32>(result.indices, corners)) iferr_return;
+	if (useSlots)
+	{
+		slots.Append(maxon::Block<const UInt32>(result.materialSlots, Int(result.triangleCount))) iferr_return;
+	}
+	return maxon::OK;
+}
+
+maxon::Result<void> SceneSync::AddPolygons(PolygonObject* op, const Context& context)
+{
+	iferr_scope;
+	const Int32 polygonCount = op->GetPolygonCount();
+	const Int32 pointCount = op->GetPointCount();
+	if (polygonCount == 0 || pointCount == 0)
+		return maxon::OK;
+
+	// Selections that restrict a tag and exist on this object, in tag order.
+	maxon::BaseArray<const BaseSelect*> selections;
+	maxon::BaseArray<UInt32> slotMaterials;
+	const Binding& binding = *context.binding;
+	UInt64 key = context.key, stamp = context.stamp;
+	auto material = [&](const TextureTag* tag) -> maxon::Result<UInt32> {
+		return _materials.Get(tag ? const_cast<TextureTag*>(tag)->GetMaterial() : nullptr, tag);
+	};
+	if (binding.material != SPK_NONE)
+	{
+		slotMaterials.Append(binding.material) iferr_return;
+	}
+	else
+	{
+		const UInt32 base = material(binding.base) iferr_return;
+		slotMaterials.Append(base) iferr_return;
+		for (const TextureTag* texture : binding.restricted)
+		{
+			GeData restriction;
+			GetData(texture, TEXTURETAG_RESTRICTION, restriction);
+			for (BaseTag* tag = op->GetFirstTag(); tag; tag = tag->GetNext())
+			{
+				if (tag->IsInstanceOf(Tpolygonselection) && tag->GetName() == restriction.GetString())
+				{
+					selections.Append(static_cast<const SelectionTag*>(tag)->GetBaseSelect()) iferr_return;
+					const UInt32 slot = material(texture) iferr_return;
+					slotMaterials.Append(slot) iferr_return;
+					// Which polygons belong to a slot is part of the geometry.
+					key = Combine(key, UInt64(selections.GetCount()));
+					stamp = Combine(stamp, UInt64(tag->GetDirty(DIRTYFLAGS::ALL)));
+					break;
+				}
+			}
+		}
+	}
+	for (Int32 type : { Tphong, Tuvw, Tnormal })
+		if (const BaseTag* tag = op->GetTag(type))
+			stamp = Combine(stamp, UInt64(tag->GetDirty(DIRTYFLAGS::ALL)));
+
+	maxon::BaseArray<const spkDisplacement*> displacements;
+	for (UInt32 id : slotMaterials)
+	{
+		const Displacement& d = _materials.GetBuild(id).displacement;
+		if (d.IsUsed())
+			stamp = Combine(stamp, d.key);
+		// Exported displacement stays a parameter, unless it only moves the points that are there.
+		const Bool exported = _materials.IsKeepingFiles() && d.picture.IsPopulated() && d.values.levelOfDetail > 0;
+		displacements.Append(d.IsUsed() && !exported && op->GetTag(Tuvw) ? &d.values : nullptr) iferr_return;
+	}
+
+	UInt32 materialOffset = 0;
+	if (slotMaterials.GetCount() == 1)
+	{
+		materialOffset = AddMaterialSlot(slotMaterials[0]) iferr_return;
+	}
+	else
+	{
+		materialOffset = UInt32(_materialTable.GetCount());
+		_materialTable.Append(slotMaterials) iferr_return;
+	}
+	const Matrix world = context.transform * op->GetMg();
+
+	if (IsMotionPass())
+	{
+		auto* entry = _geometries.Find(key);
+		if (!entry || (!entry->GetValue()->displaced && entry->GetValue()->floats != Int(pointCount) * 3))
+		{
+			_motionValid = false;
+			return maxon::OK;
+		}
+		Geometry& geometry = *entry->GetValue();
+		const Int start = Int(_motionKey - 1) * geometry.floats;
+		if (geometry.motionPositions.GetCount() <= start && geometry.displaced)
+		{
+			PolygonData data;
+			ReadPolygons(op, selections, displacements, data) iferr_return;
+			if (data.positions.GetCount() != geometry.floats)
+			{
+				_motionValid = false;
+				return maxon::OK;
+			}
+			geometry.moving |= HashArray(data.positions) != HashArray(geometry.basePositions);
+			geometry.motionPositions.Append(data.positions) iferr_return;
+		}
+		else if (geometry.motionPositions.GetCount() <= start)
+		{
+			const Vector* points = op->GetPointR();
+			for (Int32 i = 0; i < pointCount; ++i)
+			{
+				const float p[3] = { float(points[i].x), float(points[i].y), float(points[i].z) };
+				geometry.motionPositions.Append(maxon::Block<const float>(p, 3)) iferr_return;
+				const float* base = &geometry.basePositions[Int(i) * 3];
+				geometry.moving |= p[0] != base[0] || p[1] != base[1] || p[2] != base[2];
+			}
+		}
+		return AddInstance(geometry.id, world, 0, context, 0);
+	}
+
+	Bool extract = false;
+	Geometry* geometry = Touch(key, stamp, extract) iferr_return;
+	if (extract)
+	{
+		++_stats.geometryRead;
+		PolygonData data;
+		ReadPolygons(op, selections, displacements, data) iferr_return;
+		maxon::BaseArray<float>&positions = data.positions, &normals = data.normals, &uvs = data.uvs;
+		maxon::BaseArray<UInt32>&indices = data.indices, &slots = data.slots;
+
+		const UInt64 topology = HashArray(slots, HashArray(uvs, HashArray(indices, UInt64(positions.GetCount()) * 2 + (normals.IsEmpty() ? 0 : 1))));
+		const UInt64 shape = HashArray(normals, HashArray(positions));
+		if (geometry->id == SPK_NONE || topology != geometry->topology || (shape != geometry->shape && !geometry->deformable))
+		{
+			// An object that changes its shape once will probably do so again.
+			const Bool deformable = geometry->id != SPK_NONE && topology == geometry->topology;
+			spkMeshDesc desc = {};
+			desc.positions = positions.GetFirst();
+			desc.vertexCount = UInt32(positions.GetCount() / 3);
+			desc.indices = indices.GetFirst();
+			desc.triangleCount = UInt32(indices.GetCount() / 3);
+			desc.normals = normals.GetFirst();
+			desc.uvs = uvs.GetFirst();
+			desc.materialSlots = slots.GetFirst();
+			desc.deformable = deformable;
+			const UInt32 old = geometry->id;
+			Check(spkCreateMesh(_engine, &desc, &geometry->id)) iferr_return;
+			geometry->deformable = deformable;
+			++_stats.geometrySent;
+			_stats.changed = true;
+			if (old != SPK_NONE)
+			{
+				// Still instanced until spkSetInstances: hand it to the clean-up at the end.
+				auto retired = NewObj(Geometry) iferr_return;
+				retired->id = old;
+				_geometries.Insert(Combine(HashBytes(&old, SIZEOF(old), key), 'r'), std::move(retired)) iferr_return;
+			}
+		}
+		else if (shape != geometry->shape)
+		{
+			Check(spkUpdatePositions(_engine, geometry->id, positions.GetFirst(), normals.GetFirst())) iferr_return;
+			++_stats.geometrySent;
+			++_stats.geometryRefitted;
+			_stats.changed = true;
+		}
+		geometry->topology = topology;
+		geometry->shape = shape;
+		geometry->floats = positions.GetCount();
+		geometry->displaced = false;
+		for (const spkDisplacement* d : displacements)
+			geometry->displaced |= d != nullptr;
+		if (_options.shutter > 0.0)
+			geometry->basePositions = std::move(positions);
+	}
+	return AddInstance(geometry->id, world, materialOffset, context, context.options.visibility);
+}
+
+maxon::Result<void> SceneSync::AddPrimitiveSphere(const Matrix& transform, const Context& context, UInt32 material)
+{
+	iferr_scope;
+	if (_unitSphere == SPK_NONE)
+	{
+		constexpr UInt32 segments = 256, rings = 128;
+		maxon::BaseArray<float> positions, normals, uvs;
+		maxon::BaseArray<UInt32> indices;
+		for (UInt32 y = 0; y <= rings; ++y)
+		{
+			for (UInt32 x = 0; x <= segments; ++x)
+			{
+				const Float phi = PI2 * Float(x % segments) / Float(segments);
+				const Float theta = PI * Float(y) / Float(rings);
+				const float p[3] = { float(Sin(theta) * Cos(phi)), float(Cos(theta)), float(Sin(theta) * Sin(phi)) };
+				positions.Append(maxon::Block<const float>(p, 3)) iferr_return;
+			}
+		}
+		constexpr UInt32 stride = segments + 1;
+		for (UInt32 y = 0; y < rings; ++y)
+		{
+			for (UInt32 x = 0; x < segments; ++x)
+			{
+				const UInt32 a = y * stride + x;
+				const UInt32 corners[6] = { a, a + 1, a + stride, a + 1, a + stride + 1, a + stride };
+				// The first and the last ring consist of single triangles at the poles.
+				for (Int32 i = (y == 0 ? 3 : 0); i < (y + 1 == rings ? 3 : 6); ++i)
+				{
+					indices.Append(corners[i]) iferr_return;
+				}
+			}
+		}
+		for (UInt32 index : indices)
+		{
+			normals.Append(maxon::Block<const float>(&positions[Int(index) * 3], 3)) iferr_return;
+			uvs.Append(float(index % stride) / float(segments)) iferr_return;
+			uvs.Append(float(index / stride) / float(rings)) iferr_return;
+		}
+		spkMeshDesc desc = {};
+		desc.positions = positions.GetFirst();
+		desc.vertexCount = UInt32(positions.GetCount() / 3);
+		desc.indices = indices.GetFirst();
+		desc.triangleCount = UInt32(indices.GetCount() / 3);
+		desc.normals = normals.GetFirst();
+		desc.uvs = uvs.GetFirst();
+		Check(spkCreateMesh(_engine, &desc, &_unitSphere)) iferr_return;
+	}
+	const UInt32 slot = AddMaterialSlot(material) iferr_return;
+	return AddInstance(_unitSphere, transform, slot, context, context.options.visibility);
+}
+
+maxon::Result<void> SceneSync::AddCurves(const maxon::BaseArray<float>& points, const maxon::BaseArray<UInt32>& segments, UInt32 degree,
+	UInt32 segmentsPerStrand, const Context& context, UInt32 material)
+{
+	iferr_scope;
+	if (segments.IsEmpty())
+		return maxon::OK;
+	Bool extract = false;
+	const UInt64 stamp = HashArray(segments, HashArray(points, UInt64(degree)));
+	Geometry* geometry = Touch(Combine(context.key, 'h'), stamp, extract) iferr_return;
+	if (extract && (geometry->id == SPK_NONE || geometry->shape != stamp))
+	{
+		++_stats.geometryRead;
+		++_stats.geometrySent;
+		_stats.changed = true;
+		spkCurvesDesc desc = {};
+		desc.points = points.GetFirst();
+		desc.pointCount = UInt32(points.GetCount() / 4);
+		desc.segments = segments.GetFirst();
+		desc.segmentCount = UInt32(segments.GetCount());
+		desc.degree = degree;
+		desc.segmentsPerStrand = segmentsPerStrand;
+		const UInt32 old = geometry->id;
+		Check(spkCreateCurves(_engine, &desc, &geometry->id)) iferr_return;
+		geometry->shape = stamp;
+		if (old != SPK_NONE)
+		{
+			auto retired = NewObj(Geometry) iferr_return;
+			retired->id = old;
+			_geometries.Insert(Combine(HashBytes(&old, SIZEOF(old), context.key), 'r'), std::move(retired)) iferr_return;
+		}
+	}
+	const UInt32 slot = AddMaterialSlot(material) iferr_return;
+	return AddInstance(geometry->id, context.transform, slot, context, context.options.visibility);
+}
+
+maxon::Result<void> SceneSync::AddVectron(BaseObject* op, const Context& context)
+{
+	iferr_scope;
+	VectronProgram program;
+	const Bool any = CompileVectron(op, program) iferr_return;
+	if (!any)
+		return maxon::OK;
+	for (Int i = 0; i < program.nodes.GetCount(); ++i)
+		if (program.pictures[i].IsPopulated())
+		{
+			spkSdfNode& node = program.nodes[i];
+			node.texture = _materials.GetPicture(program.pictures[i], true, SPK_WRAP_REPEAT) iferr_return;
+			if (node.texture == SPK_NONE)
+			{
+				// No picture, no relief.
+				node.op = SPK_SDF_OFFSET;
+				node.a[0] = 0.0f;
+			}
+		}
+	UInt64 stamp = HashArray(program.nodes);
+	for (Int i = 0; i < program.nodes.GetCount(); ++i)
+	{
+		stamp = HashArray(program.codes[i], stamp);
+		program.nodes[i].code = program.codes[i].IsEmpty() ? nullptr : program.codes[i].GetFirst();
+	}
+	stamp = HashBytes(&program.lo, SIZEOF(Vector), HashBytes(&program.hi, SIZEOF(Vector), stamp));
+	Bool extract = false;
+	Geometry* geometry = Touch(Combine(context.key, 'v'), stamp, extract) iferr_return;
+	if (extract && (geometry->id == SPK_NONE || geometry->shape != stamp))
+	{
+		++_stats.geometryRead;
+		++_stats.geometrySent;
+		_stats.changed = true;
+		spkSdfDesc desc = {};
+		desc.nodes = program.nodes.GetFirst();
+		desc.nodeCount = UInt32(program.nodes.GetCount());
+		Store(program.lo, 1.0, desc.boundsMin);
+		Store(program.hi, 1.0, desc.boundsMax);
+		const UInt32 old = geometry->id;
+		Check(spkCreateSdf(_engine, &desc, &geometry->id)) iferr_return;
+		geometry->shape = stamp;
+		if (old != SPK_NONE)
+		{
+			auto retired = NewObj(Geometry) iferr_return;
+			retired->id = old;
+			_geometries.Insert(Combine(HashBytes(&old, SIZEOF(old), context.key), 'r'), std::move(retired)) iferr_return;
+		}
+	}
+	// Every primitive has the material of the nearest tag above it.
+	const TextureTag* inherited = context.binding->base;
+	UInt32 offset = SPK_NONE;
+	for (BaseObject* source : program.sources)
+	{
+		const TextureTag* tag = nullptr;
+		for (BaseObject* o = source; o && !tag; o = o == op ? nullptr : o->GetUp())
+			tag = static_cast<const TextureTag*>(o->GetTag(Ttexture));
+		if (!tag)
+			tag = inherited;
+		UInt32 material = context.binding->material;
+		if (material == SPK_NONE)
+		{
+			material = _materials.Get(tag ? const_cast<TextureTag*>(tag)->GetMaterial() : nullptr, tag) iferr_return;
+		}
+		_materialTable.Append(material) iferr_return;
+		if (offset == SPK_NONE)
+			offset = UInt32(_materialTable.GetCount() - 1);
+	}
+	return AddInstance(geometry->id, context.transform * op->GetMg(), offset, context, context.options.visibility);
+}
+
+maxon::Result<void> SceneSync::AddSpline(SplineObject* op, const Context& context)
+{
+	iferr_scope;
+	if (IsMotionPass())
+		return maxon::OK;
+	LineObject* line = op->GetLineObject(_doc, 1.0, _thread);
+	if (!line)
+		return maxon::OK;
+	finally { LineObject::Free(line); };
+	const Vector* source = line->GetPointR();
+	const Segment* parts = line->GetSegmentR();
+	const Int32 partCount = line->GetSegmentCount();
+	const Matrix mg = op->GetMg();
+	maxon::BaseArray<float> points;
+	maxon::BaseArray<UInt32> segments;
+	Int32 first = 0;
+	for (Int32 part = 0; part < maxon::Max(partCount, Int32(1)); ++part)
+	{
+		const Int32 count = partCount > 0 ? parts[part].cnt : line->GetPointCount();
+		const Bool closed = partCount > 0 ? parts[part].closed : op->IsClosed();
+		const Int32 total = count + (closed ? 1 : 0);
+		const UInt32 base = UInt32(points.GetCount() / 4);
+		for (Int32 i = 0; i < total; ++i)
+		{
+			const Vector p = mg * source[first + i % count];
+			const Float t = total > 1 ? Float(i) / Float(total - 1) : 0.0;
+			const float point[4] = { float(p.x), float(p.y), float(p.z),
+				float(maxon::Blend(context.options.curveRoot, context.options.curveTip, t)) };
+			points.Append(maxon::Block<const float>(point, 4)) iferr_return;
+			if (i > 0)
+			{
+				segments.Append(base + UInt32(i - 1)) iferr_return;
+			}
+		}
+		first += count;
+	}
+	const TextureTag* tag = context.binding->base;
+	const UInt32 material = _materials.Get(tag ? const_cast<TextureTag*>(tag)->GetMaterial() : nullptr, tag) iferr_return;
+	return AddCurves(points, segments, 1, partCount <= 1 ? UInt32(segments.GetCount()) : 0, context, material);
+}
+
+maxon::Result<void> SceneSync::AddHair(BaseObject* op, const Context& context)
+{
+	iferr_scope;
+	if (IsMotionPass())
+		return maxon::OK;
+	HairObject* hair = static_cast<HairObject*>(op);
+	if (!hair->Lock(_doc, _thread, false, 0))
+		return maxon::OK;
+	finally { hair->Unlock(); };
+	const Int32 count = Int32(maxon::Max(1.0, GetInt(op, HAIRSTYLE_HAIR_COUNT, 5000) * Clamp01(_options.hairDetail)));
+	HairGuides* strands = hair->GenerateHair(HAIR_GENERATE_FLAGS_NO_MATERIAL, count, GetInt(op, HAIRSTYLE_HAIR_SEGMENTS, 12));
+	if (!strands)
+		return maxon::OK;
+	finally { HairGuides::Free(strands); };
+
+	const TextureTag* tag = context.binding->base;
+	BaseMaterial* source = tag ? const_cast<TextureTag*>(tag)->GetMaterial() : nullptr;
+	Float root = 0.5, tip = 0.1;
+	if (source && source->IsInstanceOf(Mhair))
+	{
+		root = 0.5 * GetFloat(source, HAIRMATERIAL_THICKNESS_ROOT, 1.0);
+		tip = 0.5 * GetFloat(source, HAIRMATERIAL_THICKNESS_TIP, 0.1);
+	}
+	const Vector* guides = strands->GetPoints();
+	const Int32 perStrand = strands->GetGuidePointCount();
+	const Int32 strandCount = strands->GetCount();
+	const Matrix mg = op->GetMg();
+	maxon::BaseArray<float> points;
+	maxon::BaseArray<UInt32> segments;
+	points.EnsureCapacity(Int(strandCount) * (perStrand + 2) * 4) iferr_return;
+	for (Int32 s = 0; s < strandCount && perStrand > 1; ++s)
+	{
+		const Vector* p = guides + Int(s) * perStrand;
+		const UInt32 base = UInt32(points.GetCount() / 4);
+		// Reflected end points make the cubic B-spline start and end on the strand.
+		for (Int32 i = -1; i <= perStrand; ++i)
+		{
+			const Vector q = mg * (i < 0 ? p[0] * 2.0 - p[1] : i == perStrand ? p[perStrand - 1] * 2.0 - p[perStrand - 2] : p[i]);
+			const Float t = Clamp01(Float(i) / Float(perStrand - 1));
+			const float point[4] = { float(q.x), float(q.y), float(q.z), float(maxon::Blend(root, tip, t)) };
+			points.Append(maxon::Block<const float>(point, 4)) iferr_return;
+		}
+		for (Int32 i = 0; i < perStrand - 1; ++i)
+		{
+			segments.Append(base + UInt32(i)) iferr_return;
+		}
+	}
+	const UInt32 material = _materials.GetHair(source) iferr_return;
+	return AddCurves(points, segments, 3, UInt32(perStrand - 1), context, material);
+}
+
+maxon::Result<void> SceneSync::AddVolumes(BaseObject* first, const Context& context)
+{
+	iferr_scope;
+	if (IsMotionPass())
+		return maxon::OK;
+	// Collect the scalar fog grids among the siblings.
+	const maxon::VolumeInterface* density = nullptr;
+	const maxon::VolumeInterface* temperature = nullptr;
+	const BaseObject* densityObject = nullptr;
+	for (BaseObject* op = first; op; op = context.cached ? op->GetNext() : nullptr)
+	{
+		if (!op->IsInstanceOf(Ovolume))
+			continue;
+		const maxon::VolumeInterface* volume = static_cast<const VolumeObject*>(op)->GetVolume();
+		if (!volume || volume->GetGridType() != maxon::GRIDTYPE::FLOAT || volume->GetGridClass() == maxon::GRIDCLASS::SDF)
+			continue;
+		const maxon::String name = volume->GetGridName().ToLower();
+		if (name.Find("temp"_s, nullptr))
+			temperature = volume;
+		else if (!density || name.Find("dens"_s, nullptr) || name.Find("smoke"_s, nullptr))
+		{
+			density = volume;
+			densityObject = op;
+		}
+	}
+	if (!density)
+		return maxon::OK;
+
+	Bool extract = false;
+	const UInt64 stamp = Combine(HashBytes(&density, SIZEOF(density), context.stamp), UInt64(density->GetActiveVoxelCount()));
+	Geometry* geometry = Touch(Combine(context.key, 'v'), stamp, extract) iferr_return;
+	// Despite its name this is the range of active voxel indices, and the matrix of a volume
+	// object already contains the transformation of its grid.
+	const maxon::Range<Vector> bounds = density->GetWorldBoundingBox();
+	using Iterator = maxon::GridIteratorRef<Float32, maxon::ITERATORTYPE::ON>;
+	const maxon::IntVector32 lo(Int32(Floor(bounds.GetMin().x + 0.5)), Int32(Floor(bounds.GetMin().y + 0.5)), Int32(Floor(bounds.GetMin().z + 0.5)));
+	const maxon::IntVector32 hi(Int32(Floor(bounds.GetMax().x + 0.5)), Int32(Floor(bounds.GetMax().y + 0.5)), Int32(Floor(bounds.GetMax().z + 0.5)));
+	if (density->GetActiveVoxelCount() == 0)
+		return maxon::OK;
+	const maxon::IntVector32 size(hi.x - lo.x + 1, hi.y - lo.y + 1, hi.z - lo.z + 1);
+	if (size.x < 1 || size.y < 1 || size.z < 1)
+		return maxon::OK;
+	const Int cells = Int(size.x) * size.y * size.z;
+	if (cells > kMaxVolumeCells || size.x > 4096 || size.y > 4096 || size.z > 4096)
+	{
+		GePrint("Octa: a volume grid is too large and was skipped"_s);
+		return maxon::OK;
+	}
+
+	if (extract)
+	{
+		++_stats.geometryRead;
+		auto read = [&](const maxon::VolumeInterface* source, maxon::BaseArray<float>& target) -> maxon::Result<void> {
+			iferr_scope;
+			target.Resize(cells, maxon::COLLECTION_RESIZE_FLAGS::ON_GROW_FIT_TO_SIZE) iferr_return;
+			ClearMemType(target.GetFirst(), target.GetCount());
+			Iterator voxels = Iterator::Create() iferr_return;
+			voxels.Init(maxon::Volume(source)) iferr_return;
+			for (; voxels.IsNotAtEnd(); voxels.StepNext())
+			{
+				const maxon::IntVector32 c = voxels.GetCoords();
+				// Uniform tiles stand for whole blocks of voxels.
+				const Int32 extent = voxels.GetVoxelLevel() == maxon::TREEVOXELLEVEL::LEAF ? 1 : 8;
+				const float value = voxels.GetValue();
+				for (Int32 z = maxon::Max(c.z, lo.z); z < maxon::Min(c.z + extent, hi.z + 1); ++z)
+					for (Int32 y = maxon::Max(c.y, lo.y); y < maxon::Min(c.y + extent, hi.y + 1); ++y)
+						for (Int32 x = maxon::Max(c.x, lo.x); x < maxon::Min(c.x + extent, hi.x + 1); ++x)
+							target[(Int(z - lo.z) * size.y + (y - lo.y)) * size.x + (x - lo.x)] = value;
+			}
+			return maxon::OK;
+		};
+		maxon::BaseArray<float> densities, temperatures;
+		read(density, densities) iferr_return;
+		// Both grids have to share their lattice; Pyro writes them that way.
+		if (temperature)
+		{
+			read(temperature, temperatures) iferr_return;
+			for (float& t : temperatures)
+				t *= float(context.options.volumeTemperature);
+		}
+		spkVolumeDesc desc = {};
+		desc.density = densities.GetFirst();
+		desc.temperature = temperatures.GetFirst();
+		desc.sizeX = UInt32(size.x);
+		desc.sizeY = UInt32(size.y);
+		desc.sizeZ = UInt32(size.z);
+		const UInt32 old = geometry->id;
+		Check(spkCreateVolume(_engine, &desc, &geometry->id)) iferr_return;
+		++_stats.geometrySent;
+		_stats.changed = true;
+		if (old != SPK_NONE)
+		{
+			auto retired = NewObj(Geometry) iferr_return;
+			retired->id = old;
+			_geometries.Insert(Combine(HashBytes(&old, SIZEOF(old), context.key), 'r'), std::move(retired)) iferr_return;
+		}
+	}
+	MaterialBuild build;
+	StorePositive(_colors.ToLinear(context.options.volumeAlbedo), 1.0, build.values.baseColor);
+	build.values.volumeDensity = float(context.options.volumeDensity);
+	build.values.volumeAnisotropy = float(context.options.volumeAnisotropy);
+	build.values.volumeEmission = temperature ? float(context.options.volumeEmission) : 0.0f;
+	const UInt32 material = _materials.AddBuild(std::move(build)) iferr_return;
+	const UInt32 slot = AddMaterialSlot(material) iferr_return;
+	// Unit cube -> voxel indices (cell i covers i - 0.5 .. i + 0.5) -> object -> world.
+	Matrix cube;
+	cube.off = Vector(lo.x - 0.5, lo.y - 0.5, lo.z - 0.5);
+	cube.sqmat.v1 = Vector(size.x, 0, 0);
+	cube.sqmat.v2 = Vector(0, size.y, 0);
+	cube.sqmat.v3 = Vector(0, 0, size.z);
+	return AddInstance(geometry->id, context.transform * densityObject->GetMg() * cube, slot, context, SPK_VISIBLE_ALL);
+}
+
+// Emission of area lights is radiance; point and spot lights shine like one square metre of
+// such a surface seen face on. Infinite lights give a white wall the radiance of their colour.
+maxon::Result<void> SceneSync::AddLight(BaseObject* op, const Context& context)
+{
+	iferr_scope;
+	const Matrix m = context.transform * op->GetMg();
+	const Vector axis = !m.sqmat.v3;
+	const Int32 type = GetInt(op, LIGHT_TYPE, LIGHT_TYPE_OMNI);
+	Vector color = _colors.ToLinear(GetVector(op, LIGHT_COLOR, Vector(1.0)));
+	Float brightness = GetFloat(op, LIGHT_BRIGHTNESS, 1.0);
+	if (ReadOctaneDaylight(op, _octaneDaylight))
+	{
+		// The sun belongs to the sky of the daylight, unless a picture takes its place.
+		_sunDirection = -axis;
+		_hasSun = _hasOctaneDaylight = true;
+		return maxon::OK;
+	}
+	OctaneLight octane;
+	const Vector lampSize(GetFloat(op, LIGHT_AREADETAILS_SIZEX, 200.0) * m.sqmat.v1.GetLength(), GetFloat(op, LIGHT_AREADETAILS_SIZEY, 200.0) * m.sqmat.v2.GetLength(), 0.0);
+	const Bool fromOctane = type == LIGHT_TYPE_AREA && ReadOctaneLight(op, lampSize.x * lampSize.y * 1e-4, octane);
+	if (fromOctane)
+	{
+		// The default of Light Power stands for no change.
+		color = octane.radiance;
+		brightness = 1.0 / SyncOptions().lightPower;
+	}
+	if ((type == LIGHT_TYPE_DISTANT || type == LIGHT_TYPE_PARALLEL) && !context.options.toonLight)
+	{
+		if (!_hasSun)
+			_sunDirection = -axis;
+		_hasSun = true;
+	}
+	if (brightness <= 0.0 || GetInt(op, LIGHT_NOLIGHTRADIATION, 0))
+		return maxon::OK;
+
+	if (type != LIGHT_TYPE_AREA && type != LIGHT_TYPE_TUBE)
+	{
+		if (IsMotionPass())
+			return maxon::OK;
+		spkLight light = {};
+		light.iesTexture = SPK_NONE;
+		light.id = GetLightId(op, context);
+		Store(m.off, 1.0, light.position);
+		Store(axis, 1.0, light.direction);
+		Store(!m.sqmat.v1, 1.0, light.tangent);
+		Float power = brightness * _options.lightPower * 1e4;
+		switch (type)
+		{
+			case LIGHT_TYPE_DISTANT:
+			case LIGHT_TYPE_PARALLEL:
+				light.type = context.options.toonLight ? SPK_LIGHT_TOON_DISTANT : SPK_LIGHT_DISTANT;
+				light.angularRadius = 0.00465f;
+				power = brightness * PI;
+				break;
+			case LIGHT_TYPE_SPOT:
+			case LIGHT_TYPE_SPOTRECT:
+			case LIGHT_TYPE_PARSPOT:
+			case LIGHT_TYPE_PARSPOTRECT:
+				light.type = SPK_LIGHT_SPOT;
+				light.coneOuter = float(0.5 * GetFloat(op, LIGHT_DETAILS_OUTERANGLE, 1.0));
+				light.coneInner = GetInt(op, LIGHT_DETAILS_INNERCONE, 1) ? float(0.5 * GetFloat(op, LIGHT_DETAILS_INNERANGLE, 0.5)) : 0.0f;
+				break;
+			case LIGHT_TYPE_PHOTOMETRIC:
+			{
+				light.type = SPK_LIGHT_POINT;
+				Float candela = 1.0;
+				if (GetInt(op, LIGHT_PHOTOMETRIC_DATA, 1))
+				{
+					light.iesTexture = _materials.GetIes(GetFilename(op, LIGHT_PHOTOMETRIC_FILE), candela) iferr_return;
+				}
+				break;
+			}
+			default:
+				light.type = SPK_LIGHT_POINT;
+				break;
+		}
+		// Toon lights do not fade: their brightness is what a surface facing them shows.
+		if (context.options.toonLight)
+		{
+			if (light.type != SPK_LIGHT_TOON_DISTANT)
+				light.type = SPK_LIGHT_TOON_POINT;
+			power = brightness;
+		}
+		StorePositive(color, power, light.intensity);
+		_lights.Append(light) iferr_return;
+		return maxon::OK;
+	}
+
+	MaterialBuild build;
+	build.values.baseColor[0] = build.values.baseColor[1] = build.values.baseColor[2] = 0.0f;
+	build.values.specular[0] = build.values.specular[1] = build.values.specular[2] = 0.0f;
+	StorePositive(color, brightness * _options.lightPower, build.values.emission);
+	const Int32 shape = type == LIGHT_TYPE_TUBE ? LIGHT_AREADETAILS_SHAPE_LINE
+		: GetInt(op, LIGHT_AREADETAILS_SHAPE, LIGHT_AREADETAILS_SHAPE_RECTANGLE);
+	const Bool flat = shape == LIGHT_AREADETAILS_SHAPE_RECTANGLE || shape == LIGHT_AREADETAILS_SHAPE_DISC;
+	build.values.flags = SPK_MATERIAL_EMIT_FRONT;
+	UInt32 material = 0;
+	if (!IsMotionPass())
+	{
+		material = _materials.AddBuild(std::move(build)) iferr_return;
+	}
+	Context emitter = context;
+	emitter.lightId = GetLightId(op, context);
+	emitter.options.visibility = SPK_VISIBLE_INDIRECT | ((fromOctane ? octane.visible : GetInt(op, LIGHT_AREADETAILS_SHOWINRENDER, 0) != 0) ? SPK_VISIBLE_CAMERA : 0);
+
+	if (shape == LIGHT_AREADETAILS_SHAPE_OBJECT)
+	{
+		GeData link;
+		GetData(op, LIGHT_AREADETAILS_OBJECT, link);
+		BaseObject* source = static_cast<BaseObject*>(link.GetLink(_doc, Obase));
+		if (!source)
+			return maxon::OK;
+		Binding override;
+		override.material = material;
+		emitter.binding = &override;
+		emitter.transform = context.transform;
+		return Walk(source, emitter, false);
+	}
+
+	const Vector half(0.5 * GetFloat(op, LIGHT_AREADETAILS_SIZEX, 200.0), 0.5 * GetFloat(op, LIGHT_AREADETAILS_SIZEY, 200.0),
+		0.5 * GetFloat(op, LIGHT_AREADETAILS_SIZEZ, 200.0));
+	if (shape == LIGHT_AREADETAILS_SHAPE_SPHERE)
+		return AddPrimitiveSphere(m * MatrixScale(half), emitter, material);
+
+	// The remaining shapes are small meshes in the light's own space, facing outwards.
+	maxon::BaseArray<float> positions;
+	maxon::BaseArray<UInt32> indices;
+	auto vertex = [&](Float x, Float y, Float z) -> maxon::Result<UInt32> {
+		iferr_scope;
+		const float p[3] = { float(x), float(y), float(z) };
+		positions.Append(maxon::Block<const float>(p, 3)) iferr_return;
+		return UInt32(positions.GetCount() / 3 - 1);
+	};
+	auto triangle = [&](UInt32 a, UInt32 b, UInt32 c) -> maxon::Result<void> {
+		iferr_scope;
+		const UInt32 t[3] = { a, b, c };
+		indices.Append(maxon::Block<const UInt32>(t, 3)) iferr_return;
+		return maxon::OK;
+	};
+	constexpr Int32 sides = 48;
+	if (flat && shape == LIGHT_AREADETAILS_SHAPE_RECTANGLE)
+	{
+		const UInt32 a = vertex(-half.x, -half.y, 0) iferr_return;
+		vertex(half.x, -half.y, 0) iferr_return;
+		vertex(half.x, half.y, 0) iferr_return;
+		vertex(-half.x, half.y, 0) iferr_return;
+		triangle(a, a + 1, a + 2) iferr_return;
+		triangle(a, a + 2, a + 3) iferr_return;
+	}
+	else if (flat)
+	{
+		const UInt32 center = vertex(0, 0, 0) iferr_return;
+		for (Int32 i = 0; i < sides; ++i)
+		{
+			const Float angle = PI2 * i / sides;
+			vertex(half.x * Cos(angle), half.y * Sin(angle), 0) iferr_return;
+		}
+		for (Int32 i = 0; i < sides; ++i)
+		{
+			triangle(center, center + 1 + UInt32(i), center + 1 + UInt32((i + 1) % sides)) iferr_return;
+		}
+	}
+	else if (shape == LIGHT_AREADETAILS_SHAPE_CUBE)
+	{
+		for (Int32 i = 0; i < 8; ++i)
+		{
+			vertex((i & 1) ? half.x : -half.x, (i & 2) ? half.y : -half.y, (i & 4) ? half.z : -half.z) iferr_return;
+		}
+		const UInt32 faces[6][4] = { { 0, 2, 3, 1 }, { 5, 7, 6, 4 }, { 4, 6, 2, 0 }, { 1, 3, 7, 5 }, { 0, 1, 5, 4 }, { 2, 6, 7, 3 } };
+		for (const auto& f : faces)
+		{
+			triangle(f[0], f[1], f[2]) iferr_return;
+			triangle(f[0], f[2], f[3]) iferr_return;
+		}
+	}
+	else if (shape == LIGHT_AREADETAILS_SHAPE_HEMISPHERE)
+	{
+		constexpr Int32 rings = 12;
+		for (Int32 y = 0; y <= rings; ++y)
+		{
+			for (Int32 x = 0; x < sides; ++x)
+			{
+				const Float theta = PI05 * y / rings, phi = PI2 * x / sides;
+				vertex(half.x * Sin(theta) * Cos(phi), half.y * Sin(theta) * Sin(phi), half.z * Cos(theta)) iferr_return;
+			}
+		}
+		for (Int32 y = 0; y < rings; ++y)
+		{
+			for (Int32 x = 0; x < sides; ++x)
+			{
+				const UInt32 a = UInt32(y * sides + x), b = UInt32(y * sides + (x + 1) % sides), c = a + sides, d = b + sides;
+				triangle(a, c, d) iferr_return;
+				if (y > 0)
+				{
+					triangle(a, d, b) iferr_return;
+				}
+			}
+		}
+	}
+	else
+	{
+		// Cylinders and tubes along Z.
+		const Bool line = shape == LIGHT_AREADETAILS_SHAPE_LINE;
+		const Float rx = line ? 1.0 : half.x, ry = line ? 1.0 : half.y, rz = line ? maxon::Max(half.x, half.z) : half.z;
+		for (Int32 end = 0; end < 2; ++end)
+		{
+			for (Int32 i = 0; i < sides; ++i)
+			{
+				const Float angle = PI2 * i / sides;
+				vertex(rx * Cos(angle), ry * Sin(angle), end ? rz : -rz) iferr_return;
+			}
+		}
+		for (Int32 i = 0; i < sides; ++i)
+		{
+			const UInt32 a = UInt32(i), b = UInt32((i + 1) % sides);
+			triangle(a, b, b + sides) iferr_return;
+			triangle(a, b + sides, a + sides) iferr_return;
+			if (i > 0 && i + 1 < sides)
+			{
+				triangle(0, b, a) iferr_return;
+				triangle(sides, a + sides, b + sides) iferr_return;
+			}
+		}
+	}
+
+	Bool extract = false;
+	const UInt64 stamp = HashArray(indices, HashArray(positions));
+	const UInt64 key = Combine(context.key, 'l');
+	if (IsMotionPass())
+	{
+		auto* entry = _geometries.Find(key);
+		return AddInstance(entry ? entry->GetValue()->id : SPK_NONE, m, 0, emitter, 0);
+	}
+	Geometry* geometry = Touch(key, stamp, extract) iferr_return;
+	if (geometry->id == SPK_NONE || geometry->shape != stamp)
+	{
+		spkMeshDesc desc = {};
+		desc.positions = positions.GetFirst();
+		desc.vertexCount = UInt32(positions.GetCount() / 3);
+		desc.indices = indices.GetFirst();
+		desc.triangleCount = UInt32(indices.GetCount() / 3);
+		const UInt32 old = geometry->id;
+		Check(spkCreateMesh(_engine, &desc, &geometry->id)) iferr_return;
+		geometry->shape = stamp;
+		_stats.changed = true;
+		if (old != SPK_NONE)
+		{
+			auto retired = NewObj(Geometry) iferr_return;
+			retired->id = old;
+			_geometries.Insert(Combine(HashBytes(&old, SIZEOF(old), key), 'r'), std::move(retired)) iferr_return;
+		}
+	}
+	const UInt32 slot = AddMaterialSlot(material) iferr_return;
+	return AddInstance(geometry->id, m, slot, emitter, emitter.options.visibility);
+}
+
+maxon::Result<void> SceneSync::ReadSky(BaseObject* op, const Context& context)
+{
+	iferr_scope;
+	if (op->GetType() == kPhysicalSky)
+	{
+		_hasDaylight = true;
+		return maxon::OK;
+	}
+	OctaneSky octane;
+	if (ReadOctaneSky(op, octane))
+	{
+		_hasSky = true;
+		_skyPicture = octane.picture;
+		_skyColor = Vector(octane.power);
+		_skyRotation = octane.rotation;
+		return maxon::OK;
+	}
+	const TextureTag* tag = context.binding->base;
+	BaseMaterial* material = tag ? const_cast<TextureTag*>(tag)->GetMaterial() : nullptr;
+	if (!material || !material->IsInstanceOf(Mmaterial))
+		return maxon::OK;
+	// The luminance channel wins over the colour channel, as in Cinema 4D's own renderer.
+	const Bool luminance = GetInt(material, MATERIAL_USE_LUMINANCE, 0) != 0;
+	if (!luminance && !GetInt(material, MATERIAL_USE_COLOR, 1))
+		return maxon::OK;
+	_hasSky = true;
+	_skyColor = _colors.ToLinear(GetVector(material, luminance ? MATERIAL_LUMINANCE_COLOR : MATERIAL_COLOR_COLOR, Vector(1.0)))
+		* GetFloat(material, luminance ? MATERIAL_LUMINANCE_BRIGHTNESS : MATERIAL_COLOR_BRIGHTNESS, 1.0);
+	_skyPicture = Filename();
+	GeData link;
+	GetData(material, luminance ? MATERIAL_LUMINANCE_SHADER : MATERIAL_COLOR_SHADER, link);
+	if (BaseShader* shader = static_cast<BaseShader*>(link.GetLink(_doc, Xbase)))
+	{
+		if (shader->IsInstanceOf(Xbitmap))
+		{
+			_skyPicture = GetFilename(shader, BITMAPSHADER_FILENAME);
+			_skyColor = Vector(GetFloat(material, luminance ? MATERIAL_LUMINANCE_BRIGHTNESS : MATERIAL_COLOR_BRIGHTNESS, 1.0));
+		}
+	}
+	_skyRotation = MatrixToHPB(context.transform * op->GetMg(), ROTATIONORDER::HPB).x;
+	return maxon::OK;
+}
+
+maxon::Result<void> SceneSync::SendEnvironment()
+{
+	iferr_scope;
+	const Bool daylight = _hasDaylight || (_hasOctaneDaylight && !_hasSky) || (_options.environment == EnvironmentMode::DAYLIGHT && !_hasSky);
+	if (daylight)
+	{
+		spkDaylight d;
+		spkInitDaylight(&d);
+		const Vector sun = _hasSun ? _sunDirection : _options.sunDirection;
+		if (sun.GetSquaredLength() > 1e-12)
+			Store(!sun, 1.0, d.sunDirection);
+		d.sunIntensity = float(_options.sunPower);
+		d.turbidity = float(_options.turbidity);
+		d.power = float(_options.environmentPower);
+		// An infinite light in the scene is already sent as a light of its own.
+		if (_hasSun)
+			d.sunIntensity = 0.0f;
+		if (_hasOctaneDaylight)
+		{
+			d.sunIntensity = float(_options.sunPower);
+			d.turbidity = float(_octaneDaylight.turbidity);
+			d.power = float(_octaneDaylight.power);
+			d.sunSize = float(_octaneDaylight.sunSize);
+		}
+		const UInt64 hash = HashBytes(&d, SIZEOF(d), 3);
+		if (hash == _sentEnvironment)
+			return maxon::OK;
+		Check(spkSetDaylight(_engine, &d)) iferr_return;
+		_environment = EnvironmentState();
+		_environment.isDaylight = true;
+		_environment.daylight = d;
+		_sentEnvironment = hash;
+		_stats.changed = true;
+		return maxon::OK;
+	}
+
+	const Vector color = _hasSky ? _skyColor : _colors.ToLinear(_options.environmentColor) * _options.environmentPower;
+	const maxon::String text = _hasSky ? _skyPicture.GetString() : maxon::String();
+	const maxon::BaseArray<Char> name = text.GetCString() iferr_return;
+	const Float values[4] = { color.x, color.y, color.z, _hasSky ? _skyRotation : 0.0 };
+	const UInt64 hash = HashArray(name, HashBytes(values, SIZEOF(values), 5));
+	if (hash == _sentEnvironment)
+		return maxon::OK;
+	spkEnvironment environment = {};
+	StorePositive(color, 1.0, environment.color);
+	environment.rotation = float(values[3]);
+	_environment = EnvironmentState();
+	for (Int32 k = 0; k < 3; ++k)
+		_environment.color[k] = environment.color[k];
+	_environment.rotation = environment.rotation;
+	maxon::BaseArray<float> pixels;
+	if (_hasSky && _skyPicture.IsPopulated())
+	{
+		Filename path;
+		if (!GenerateTexturePath(_doc->GetDocumentPath(), _skyPicture, Filename(), &path))
+			path = _skyPicture;
+		AutoAlloc<BaseBitmap> bitmap;
+		if (bitmap && bitmap->Init(path) == IMAGERESULT::OK)
+		{
+			const Int32 width = bitmap->GetBw(), height = bitmap->GetBh();
+			const Bool encoded = bitmap->GetBt() <= 64;
+			_environment.picture = path;
+			_environment.linear = !encoded;
+			pixels.Resize(Int(width) * height * 3) iferr_return;
+			for (Int32 y = 0; y < height; ++y)
+			{
+				Vector32* row = reinterpret_cast<Vector32*>(&pixels[Int(y) * width * 3]);
+				bitmap->GetPixelCnt(0, y, width, reinterpret_cast<UChar*>(row), SIZEOF(Vector32), COLORMODE::RGBf, PIXELCNT::NONE);
+				if (encoded)
+					BasicTransformColors(row, width, COLORSPACETRANSFORMATION::SRGB_TO_LINEAR);
+			}
+			environment.pixels = pixels.GetFirst();
+			environment.width = UInt32(width);
+			environment.height = UInt32(height);
+		}
+		else
+			GePrint(FormatString("Octa: cannot read the sky picture @", text));
+	}
+	Check(spkSetEnvironment(_engine, &environment)) iferr_return;
+	_sentEnvironment = hash;
+	_stats.changed = true;
+	return maxon::OK;
+}
+
+maxon::Result<spkCamera> SceneSync::ReadCamera(BaseObject* camera)
+{
+	iferr_scope;
+	const Matrix m = camera->GetMg();
+	spkCamera c = {};
+	Store(m.off, 1.0, c.position);
+	Store(!m.sqmat.v1, 1.0, c.right);
+	Store(!m.sqmat.v2, 1.0, c.up);
+	Store(!m.sqmat.v3, 1.0, c.forward);
+	c.apertureTexture = SPK_NONE;
+	c.focusDistance = float(maxon::Max(GetFloat(camera, CAMERAOBJECT_TARGETDISTANCE, 1000.0), 1e-3));
+	if (_cameraOptions.panorama)
+		c.projection = SPK_SPHERICAL;
+	else if (GetInt(camera, CAMERA_PROJECTION, Pperspective) == Pperspective)
+	{
+		c.projection = SPK_PERSPECTIVE;
+		c.horizontalFov = float(GetFloat(camera, CAMERAOBJECT_FOV, 0.93));
+	}
+	else
+	{
+		// Every parallel projection is defined by the axes of the camera. At zoom 1 the frame
+		// is 1024 units wide.
+		c.projection = SPK_ORTHOGRAPHIC;
+		c.horizontalFov = float(1024.0 / maxon::Max(GetFloat(camera, CAMERA_ZOOM, 1.0), 1e-6));
+	}
+	// Film offsets are fractions of the frame; positive Y moves the picture up.
+	c.shift[0] = float(2.0 * GetFloat(camera, CAMERAOBJECT_FILM_OFFSET_X, 0.0));
+	c.shift[1] = float(-2.0 * GetFloat(camera, CAMERAOBJECT_FILM_OFFSET_Y, 0.0));
+	if (_cameraOptions.depthOfField)
+	{
+		// Focal length in millimetres; a document unit is taken as a centimetre.
+		const Float focal = GetFloat(camera, CAMERA_FOCUS, 36.0);
+		c.lensRadius = float(0.05 * focal / maxon::Max(_cameraOptions.fStop, 0.01));
+		c.bladeCount = UInt32(maxon::Max(_cameraOptions.blades, Int32(0)));
+		c.bladeRotation = float(_cameraOptions.bladeRotation);
+		c.apertureAspect = float(_cameraOptions.apertureAspect);
+		c.apertureTexture = _materials.GetPicture(_cameraOptions.apertureImage, true, SPK_WRAP_BLACK) iferr_return;
+	}
+	c.distortion = float(_cameraOptions.distortion);
+	return c;
+}
+
+static BaseObject* FindCamera(BaseDocument* doc, BaseDraw* view)
+{
+	if (!view)
+		return nullptr;
+	BaseObject* camera = view->GetSceneCamera(doc);
+	return camera ? camera : view->GetEditorCamera();
+}
+
+maxon::Result<void> SceneSync::SendCamera()
+{
+	iferr_scope;
+	BaseObject* camera = FindCamera(_doc, _view);
+	if (!camera)
+		return maxon::IllegalStateError(MAXON_SOURCE_LOCATION, "The document has no render camera."_s);
+	_cameraOptions = CameraOptions();
+	ReadOctaneCamera(camera, _cameraOptions);
+	ReadCameraTag(camera, _colors, _cameraOptions);
+	if (_cameraOptions.lut != _lutName)
+	{
+		_lutName = _cameraOptions.lut;
+		iferr (ReadCubeLut(_lutName, _lut, _lutSize))
+		{
+			GePrint(FormatString("Octa: @", err));
+			_lut.Flush();
+			_lutSize = 0;
+		}
+	}
+	const spkCamera c = ReadCamera(camera) iferr_return;
+	_camera = c;
+	const UInt64 hash = HashBytes(&c, SIZEOF(c));
+	if (hash != _sentCamera && !(_options.holdCamera && _sentCamera != 0))
+	{
+		Check(spkSetCamera(_engine, &c)) iferr_return;
+		_sentCamera = hash;
+		_sentMotion = 0;
+		_stats.changed = _stats.camera = true;
+	}
+	return maxon::OK;
+}
+
+// Evaluates the document at the remaining shutter keys and restores its time afterwards.
+maxon::Result<void> SceneSync::ReadMotion(Bool& changed)
+{
+	iferr_scope;
+	const BaseTime now = _doc->GetTime();
+	const Int32 keys = maxon::ClampValue(_options.motionKeys, Int32(2), Int32(16));
+	_motionTransforms.Flush();
+	_motionCameras.Flush();
+	_motionValid = true;
+	finally
+	{
+		_motionKey = 0;
+		_doc->SetTime(now);
+		_doc->ExecutePasses(_thread, true, true, true, BUILDFLAGS::EXTERNALRENDERER);
+	};
+	for (_motionKey = 1; _motionKey < keys && _motionValid; ++_motionKey)
+	{
+		const Float offset = _options.shutter * _motionKey / Float(keys - 1) / Float(_doc->GetFps());
+		_doc->SetTime(BaseTime(now.Get() + offset));
+		_doc->ExecutePasses(_thread, true, true, true, BUILDFLAGS::EXTERNALRENDERER);
+		_motionCursor = 0;
+		WalkDocument() iferr_return;
+		_motionValid &= _motionCursor == _instances.GetCount();
+		if (BaseObject* camera = FindCamera(_doc, _view))
+		{
+			const spkCamera c = ReadCamera(camera) iferr_return;
+			_motionCameras.Append(c) iferr_return;
+		}
+	}
+	if (!_motionValid)
+	{
+		GePrint("Octa: objects appear or disappear within the shutter; this frame has no motion blur"_s);
+		return maxon::OK;
+	}
+	for (auto& entry : _geometries)
+	{
+		Geometry& geometry = *entry.GetValue();
+		if (geometry.used && geometry.moving)
+		{
+			Check(spkSetGeometryMotion(_engine, geometry.id, geometry.motionPositions.GetFirst(), nullptr, UInt32(keys))) iferr_return;
+		}
+	}
+	Check(spkSetInstanceMotion(_engine, _motionTransforms.GetFirst(), UInt32(keys))) iferr_return;
+	Check(spkSetCameraMotion(_engine, _motionCameras.GetFirst(), UInt32(_motionCameras.GetCount() + 1))) iferr_return;
+	changed = true;
+	return maxon::OK;
+}
+
+} // namespace spektra

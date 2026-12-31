@@ -1,0 +1,799 @@
+// Written by Tools/build_library.py
+Metal/Aluminium	Aluminium Polished	metallic	albedo=0.9607,0.9649,0.9658	roughness=0.02
+Metal/Aluminium	Aluminium Satin	metallic	albedo=0.9607,0.9649,0.9658	roughness=0.22
+Metal/Aluminium	Aluminium Brushed	metallic	albedo=0.9607,0.9649,0.9658	roughness=0.28	anisotropy=0.75
+Metal/Aluminium	Aluminium Blasted	metallic	n=noise:type=fbm;size=1.2;octaves=3	albedo=0.9607,0.9649,0.9658	roughness=0.48	bump=#n	bumpHeight=0.05
+Metal/Aluminium	Aluminium Hammered	metallic	n=noise:type=cellular;size=22;octaves=1	albedo=0.9607,0.9649,0.9658	roughness=0.14	bump=#n	bumpHeight=2.5
+Metal/Aluminium	Aluminium Fingerprints	metallic	n=noise:type=fbm;size=28;octaves=6	r=gradient:input=#n;start=0.3811,0.3811,0.3811;middle=0.5742,0.5742,0.5742;end=0.7674,0.7674,0.7674	albedo=0.9607,0.9649,0.9658	roughness=#r
+Metal/Aluminium	Aluminium Aged	metallic	n=noise:type=fbm;size=45;octaves=7	t=gradient:input=#n;start=0.3363,0.3377,0.338;middle=0.6485,0.6513,0.6519;end=0.9607,0.9649,0.9658	r=gradient:input=#n;start=0.8808,0.8808,0.8808;middle=0.7535,0.7535,0.7535;end=0.6262,0.6262,0.6262	albedo=#t	roughness=#r	bump=#n	bumpHeight=0.4
+Metal/Aluminium	Aluminium Cast	metallic	n=noise:type=fbm;size=7;octaves=5	albedo=0.8166,0.8202,0.8209	roughness=0.42	bump=#n	bumpHeight=0.9
+Metal/Gold	Gold Polished	metallic	albedo=1,0.8891,0.6147	roughness=0.02
+Metal/Gold	Gold Satin	metallic	albedo=1,0.8891,0.6147	roughness=0.22
+Metal/Gold	Gold Brushed	metallic	albedo=1,0.8891,0.6147	roughness=0.28	anisotropy=0.75
+Metal/Gold	Gold Blasted	metallic	n=noise:type=fbm;size=1.2;octaves=3	albedo=1,0.8891,0.6147	roughness=0.48	bump=#n	bumpHeight=0.05
+Metal/Gold	Gold Hammered	metallic	n=noise:type=cellular;size=22;octaves=1	albedo=1,0.8891,0.6147	roughness=0.14	bump=#n	bumpHeight=2.5
+Metal/Gold	Gold Fingerprints	metallic	n=noise:type=fbm;size=28;octaves=6	r=gradient:input=#n;start=0.3811,0.3811,0.3811;middle=0.5742,0.5742,0.5742;end=0.7674,0.7674,0.7674	albedo=1,0.8891,0.6147	roughness=#r
+Metal/Gold	Gold Aged	metallic	n=noise:type=fbm;size=45;octaves=7	t=gradient:input=#n;start=0.35,0.3112,0.2152;middle=0.675,0.6001,0.4149;end=1,0.8891,0.6147	r=gradient:input=#n;start=0.8808,0.8808,0.8808;middle=0.7535,0.7535,0.7535;end=0.6262,0.6262,0.6262	albedo=#t	roughness=#r	bump=#n	bumpHeight=0.4
+Metal/Gold	Gold Cast	metallic	n=noise:type=fbm;size=7;octaves=5	albedo=0.85,0.7557,0.5225	roughness=0.42	bump=#n	bumpHeight=0.9
+Metal/Rose Gold	Rose Gold Polished	metallic	albedo=0.9912,0.8095,0.722	roughness=0.02
+Metal/Rose Gold	Rose Gold Satin	metallic	albedo=0.9912,0.8095,0.722	roughness=0.22
+Metal/Rose Gold	Rose Gold Brushed	metallic	albedo=0.9912,0.8095,0.722	roughness=0.28	anisotropy=0.75
+Metal/Rose Gold	Rose Gold Blasted	metallic	n=noise:type=fbm;size=1.2;octaves=3	albedo=0.9912,0.8095,0.722	roughness=0.48	bump=#n	bumpHeight=0.05
+Metal/Rose Gold	Rose Gold Hammered	metallic	n=noise:type=cellular;size=22;octaves=1	albedo=0.9912,0.8095,0.722	roughness=0.14	bump=#n	bumpHeight=2.5
+Metal/Rose Gold	Rose Gold Fingerprints	metallic	n=noise:type=fbm;size=28;octaves=6	r=gradient:input=#n;start=0.3811,0.3811,0.3811;middle=0.5742,0.5742,0.5742;end=0.7674,0.7674,0.7674	albedo=0.9912,0.8095,0.722	roughness=#r
+Metal/Rose Gold	Rose Gold Aged	metallic	n=noise:type=fbm;size=45;octaves=7	t=gradient:input=#n;start=0.3469,0.2833,0.2527;middle=0.669,0.5464,0.4874;end=0.9912,0.8095,0.722	r=gradient:input=#n;start=0.8808,0.8808,0.8808;middle=0.7535,0.7535,0.7535;end=0.6262,0.6262,0.6262	albedo=#t	roughness=#r	bump=#n	bumpHeight=0.4
+Metal/Rose Gold	Rose Gold Cast	metallic	n=noise:type=fbm;size=7;octaves=5	albedo=0.8425,0.688,0.6137	roughness=0.42	bump=#n	bumpHeight=0.9
+Metal/White Gold	White Gold Polished	metallic	albedo=0.9212,0.9013,0.8489	roughness=0.02
+Metal/White Gold	White Gold Satin	metallic	albedo=0.9212,0.9013,0.8489	roughness=0.22
+Metal/White Gold	White Gold Brushed	metallic	albedo=0.9212,0.9013,0.8489	roughness=0.28	anisotropy=0.75
+Metal/White Gold	White Gold Blasted	metallic	n=noise:type=fbm;size=1.2;octaves=3	albedo=0.9212,0.9013,0.8489	roughness=0.48	bump=#n	bumpHeight=0.05
+Metal/White Gold	White Gold Hammered	metallic	n=noise:type=cellular;size=22;octaves=1	albedo=0.9212,0.9013,0.8489	roughness=0.14	bump=#n	bumpHeight=2.5
+Metal/White Gold	White Gold Fingerprints	metallic	n=noise:type=fbm;size=28;octaves=6	r=gradient:input=#n;start=0.3811,0.3811,0.3811;middle=0.5742,0.5742,0.5742;end=0.7674,0.7674,0.7674	albedo=0.9212,0.9013,0.8489	roughness=#r
+Metal/White Gold	White Gold Aged	metallic	n=noise:type=fbm;size=45;octaves=7	t=gradient:input=#n;start=0.3224,0.3155,0.2971;middle=0.6218,0.6084,0.573;end=0.9212,0.9013,0.8489	r=gradient:input=#n;start=0.8808,0.8808,0.8808;middle=0.7535,0.7535,0.7535;end=0.6262,0.6262,0.6262	albedo=#t	roughness=#r	bump=#n	bumpHeight=0.4
+Metal/White Gold	White Gold Cast	metallic	n=noise:type=fbm;size=7;octaves=5	albedo=0.783,0.7661,0.7215	roughness=0.42	bump=#n	bumpHeight=0.9
+Metal/Silver	Silver Polished	metallic	albedo=0.9876,0.9822,0.9617	roughness=0.02
+Metal/Silver	Silver Satin	metallic	albedo=0.9876,0.9822,0.9617	roughness=0.22
+Metal/Silver	Silver Brushed	metallic	albedo=0.9876,0.9822,0.9617	roughness=0.28	anisotropy=0.75
+Metal/Silver	Silver Blasted	metallic	n=noise:type=fbm;size=1.2;octaves=3	albedo=0.9876,0.9822,0.9617	roughness=0.48	bump=#n	bumpHeight=0.05
+Metal/Silver	Silver Hammered	metallic	n=noise:type=cellular;size=22;octaves=1	albedo=0.9876,0.9822,0.9617	roughness=0.14	bump=#n	bumpHeight=2.5
+Metal/Silver	Silver Fingerprints	metallic	n=noise:type=fbm;size=28;octaves=6	r=gradient:input=#n;start=0.3811,0.3811,0.3811;middle=0.5742,0.5742,0.5742;end=0.7674,0.7674,0.7674	albedo=0.9876,0.9822,0.9617	roughness=#r
+Metal/Silver	Silver Aged	metallic	n=noise:type=fbm;size=45;octaves=7	t=gradient:input=#n;start=0.3457,0.3438,0.3366;middle=0.6666,0.663,0.6491;end=0.9876,0.9822,0.9617	r=gradient:input=#n;start=0.8808,0.8808,0.8808;middle=0.7535,0.7535,0.7535;end=0.6262,0.6262,0.6262	albedo=#t	roughness=#r	bump=#n	bumpHeight=0.4
+Metal/Silver	Silver Cast	metallic	n=noise:type=fbm;size=7;octaves=5	albedo=0.8395,0.8349,0.8174	roughness=0.42	bump=#n	bumpHeight=0.9
+Metal/Copper	Copper Polished	metallic	albedo=0.98,0.8198,0.7599	roughness=0.02
+Metal/Copper	Copper Satin	metallic	albedo=0.98,0.8198,0.7599	roughness=0.22
+Metal/Copper	Copper Brushed	metallic	albedo=0.98,0.8198,0.7599	roughness=0.28	anisotropy=0.75
+Metal/Copper	Copper Blasted	metallic	n=noise:type=fbm;size=1.2;octaves=3	albedo=0.98,0.8198,0.7599	roughness=0.48	bump=#n	bumpHeight=0.05
+Metal/Copper	Copper Hammered	metallic	n=noise:type=cellular;size=22;octaves=1	albedo=0.98,0.8198,0.7599	roughness=0.14	bump=#n	bumpHeight=2.5
+Metal/Copper	Copper Fingerprints	metallic	n=noise:type=fbm;size=28;octaves=6	r=gradient:input=#n;start=0.3811,0.3811,0.3811;middle=0.5742,0.5742,0.5742;end=0.7674,0.7674,0.7674	albedo=0.98,0.8198,0.7599	roughness=#r
+Metal/Copper	Copper Aged	metallic	n=noise:type=fbm;size=45;octaves=7	t=gradient:input=#n;start=0.343,0.2869,0.2659;middle=0.6615,0.5534,0.5129;end=0.98,0.8198,0.7599	r=gradient:input=#n;start=0.8808,0.8808,0.8808;middle=0.7535,0.7535,0.7535;end=0.6262,0.6262,0.6262	albedo=#t	roughness=#r	bump=#n	bumpHeight=0.4
+Metal/Copper	Copper Cast	metallic	n=noise:type=fbm;size=7;octaves=5	albedo=0.833,0.6969,0.6459	roughness=0.42	bump=#n	bumpHeight=0.9
+Metal/Brass	Brass Polished	metallic	albedo=0.9486,0.9008,0.6901	roughness=0.02
+Metal/Brass	Brass Satin	metallic	albedo=0.9486,0.9008,0.6901	roughness=0.22
+Metal/Brass	Brass Brushed	metallic	albedo=0.9486,0.9008,0.6901	roughness=0.28	anisotropy=0.75
+Metal/Brass	Brass Blasted	metallic	n=noise:type=fbm;size=1.2;octaves=3	albedo=0.9486,0.9008,0.6901	roughness=0.48	bump=#n	bumpHeight=0.05
+Metal/Brass	Brass Hammered	metallic	n=noise:type=cellular;size=22;octaves=1	albedo=0.9486,0.9008,0.6901	roughness=0.14	bump=#n	bumpHeight=2.5
+Metal/Brass	Brass Fingerprints	metallic	n=noise:type=fbm;size=28;octaves=6	r=gradient:input=#n;start=0.3811,0.3811,0.3811;middle=0.5742,0.5742,0.5742;end=0.7674,0.7674,0.7674	albedo=0.9486,0.9008,0.6901	roughness=#r
+Metal/Brass	Brass Aged	metallic	n=noise:type=fbm;size=45;octaves=7	t=gradient:input=#n;start=0.332,0.3153,0.2415;middle=0.6403,0.608,0.4658;end=0.9486,0.9008,0.6901	r=gradient:input=#n;start=0.8808,0.8808,0.8808;middle=0.7535,0.7535,0.7535;end=0.6262,0.6262,0.6262	albedo=#t	roughness=#r	bump=#n	bumpHeight=0.4
+Metal/Brass	Brass Cast	metallic	n=noise:type=fbm;size=7;octaves=5	albedo=0.8063,0.7657,0.5866	roughness=0.42	bump=#n	bumpHeight=0.9
+Metal/Bronze	Bronze Polished	metallic	albedo=0.8618,0.6858,0.4625	roughness=0.02
+Metal/Bronze	Bronze Satin	metallic	albedo=0.8618,0.6858,0.4625	roughness=0.22
+Metal/Bronze	Bronze Brushed	metallic	albedo=0.8618,0.6858,0.4625	roughness=0.28	anisotropy=0.75
+Metal/Bronze	Bronze Blasted	metallic	n=noise:type=fbm;size=1.2;octaves=3	albedo=0.8618,0.6858,0.4625	roughness=0.48	bump=#n	bumpHeight=0.05
+Metal/Bronze	Bronze Hammered	metallic	n=noise:type=cellular;size=22;octaves=1	albedo=0.8618,0.6858,0.4625	roughness=0.14	bump=#n	bumpHeight=2.5
+Metal/Bronze	Bronze Fingerprints	metallic	n=noise:type=fbm;size=28;octaves=6	r=gradient:input=#n;start=0.3811,0.3811,0.3811;middle=0.5742,0.5742,0.5742;end=0.7674,0.7674,0.7674	albedo=0.8618,0.6858,0.4625	roughness=#r
+Metal/Bronze	Bronze Aged	metallic	n=noise:type=fbm;size=45;octaves=7	t=gradient:input=#n;start=0.3016,0.24,0.1619;middle=0.5817,0.4629,0.3122;end=0.8618,0.6858,0.4625	r=gradient:input=#n;start=0.8808,0.8808,0.8808;middle=0.7535,0.7535,0.7535;end=0.6262,0.6262,0.6262	albedo=#t	roughness=#r	bump=#n	bumpHeight=0.4
+Metal/Bronze	Bronze Cast	metallic	n=noise:type=fbm;size=7;octaves=5	albedo=0.7326,0.5829,0.3932	roughness=0.42	bump=#n	bumpHeight=0.9
+Metal/Iron	Iron Polished	metallic	albedo=0.7748,0.7766,0.7846	roughness=0.02
+Metal/Iron	Iron Satin	metallic	albedo=0.7748,0.7766,0.7846	roughness=0.22
+Metal/Iron	Iron Brushed	metallic	albedo=0.7748,0.7766,0.7846	roughness=0.28	anisotropy=0.75
+Metal/Iron	Iron Blasted	metallic	n=noise:type=fbm;size=1.2;octaves=3	albedo=0.7748,0.7766,0.7846	roughness=0.48	bump=#n	bumpHeight=0.05
+Metal/Iron	Iron Hammered	metallic	n=noise:type=cellular;size=22;octaves=1	albedo=0.7748,0.7766,0.7846	roughness=0.14	bump=#n	bumpHeight=2.5
+Metal/Iron	Iron Fingerprints	metallic	n=noise:type=fbm;size=28;octaves=6	r=gradient:input=#n;start=0.3811,0.3811,0.3811;middle=0.5742,0.5742,0.5742;end=0.7674,0.7674,0.7674	albedo=0.7748,0.7766,0.7846	roughness=#r
+Metal/Iron	Iron Aged	metallic	n=noise:type=fbm;size=45;octaves=7	t=gradient:input=#n;start=0.2712,0.2718,0.2746;middle=0.523,0.5242,0.5296;end=0.7748,0.7766,0.7846	r=gradient:input=#n;start=0.8808,0.8808,0.8808;middle=0.7535,0.7535,0.7535;end=0.6262,0.6262,0.6262	albedo=#t	roughness=#r	bump=#n	bumpHeight=0.4
+Metal/Iron	Iron Cast	metallic	n=noise:type=fbm;size=7;octaves=5	albedo=0.6586,0.6602,0.6669	roughness=0.42	bump=#n	bumpHeight=0.9
+Metal/Steel	Steel Polished	metallic	albedo=0.8153,0.8095,0.7977	roughness=0.02
+Metal/Steel	Steel Satin	metallic	albedo=0.8153,0.8095,0.7977	roughness=0.22
+Metal/Steel	Steel Brushed	metallic	albedo=0.8153,0.8095,0.7977	roughness=0.28	anisotropy=0.75
+Metal/Steel	Steel Blasted	metallic	n=noise:type=fbm;size=1.2;octaves=3	albedo=0.8153,0.8095,0.7977	roughness=0.48	bump=#n	bumpHeight=0.05
+Metal/Steel	Steel Hammered	metallic	n=noise:type=cellular;size=22;octaves=1	albedo=0.8153,0.8095,0.7977	roughness=0.14	bump=#n	bumpHeight=2.5
+Metal/Steel	Steel Fingerprints	metallic	n=noise:type=fbm;size=28;octaves=6	r=gradient:input=#n;start=0.3811,0.3811,0.3811;middle=0.5742,0.5742,0.5742;end=0.7674,0.7674,0.7674	albedo=0.8153,0.8095,0.7977	roughness=#r
+Metal/Steel	Steel Aged	metallic	n=noise:type=fbm;size=45;octaves=7	t=gradient:input=#n;start=0.2853,0.2833,0.2792;middle=0.5503,0.5464,0.5385;end=0.8153,0.8095,0.7977	r=gradient:input=#n;start=0.8808,0.8808,0.8808;middle=0.7535,0.7535,0.7535;end=0.6262,0.6262,0.6262	albedo=#t	roughness=#r	bump=#n	bumpHeight=0.4
+Metal/Steel	Steel Cast	metallic	n=noise:type=fbm;size=7;octaves=5	albedo=0.693,0.688,0.6781	roughness=0.42	bump=#n	bumpHeight=0.9
+Metal/Titanium	Titanium Polished	metallic	albedo=0.7624,0.7334,0.7007	roughness=0.02
+Metal/Titanium	Titanium Satin	metallic	albedo=0.7624,0.7334,0.7007	roughness=0.22
+Metal/Titanium	Titanium Brushed	metallic	albedo=0.7624,0.7334,0.7007	roughness=0.28	anisotropy=0.75
+Metal/Titanium	Titanium Blasted	metallic	n=noise:type=fbm;size=1.2;octaves=3	albedo=0.7624,0.7334,0.7007	roughness=0.48	bump=#n	bumpHeight=0.05
+Metal/Titanium	Titanium Hammered	metallic	n=noise:type=cellular;size=22;octaves=1	albedo=0.7624,0.7334,0.7007	roughness=0.14	bump=#n	bumpHeight=2.5
+Metal/Titanium	Titanium Fingerprints	metallic	n=noise:type=fbm;size=28;octaves=6	r=gradient:input=#n;start=0.3811,0.3811,0.3811;middle=0.5742,0.5742,0.5742;end=0.7674,0.7674,0.7674	albedo=0.7624,0.7334,0.7007	roughness=#r
+Metal/Titanium	Titanium Aged	metallic	n=noise:type=fbm;size=45;octaves=7	t=gradient:input=#n;start=0.2668,0.2567,0.2452;middle=0.5146,0.495,0.473;end=0.7624,0.7334,0.7007	r=gradient:input=#n;start=0.8808,0.8808,0.8808;middle=0.7535,0.7535,0.7535;end=0.6262,0.6262,0.6262	albedo=#t	roughness=#r	bump=#n	bumpHeight=0.4
+Metal/Titanium	Titanium Cast	metallic	n=noise:type=fbm;size=7;octaves=5	albedo=0.648,0.6234,0.5956	roughness=0.42	bump=#n	bumpHeight=0.9
+Metal/Chrome	Chrome Polished	metallic	albedo=0.7668,0.7711,0.7699	roughness=0.02
+Metal/Chrome	Chrome Satin	metallic	albedo=0.7668,0.7711,0.7699	roughness=0.22
+Metal/Chrome	Chrome Brushed	metallic	albedo=0.7668,0.7711,0.7699	roughness=0.28	anisotropy=0.75
+Metal/Chrome	Chrome Blasted	metallic	n=noise:type=fbm;size=1.2;octaves=3	albedo=0.7668,0.7711,0.7699	roughness=0.48	bump=#n	bumpHeight=0.05
+Metal/Chrome	Chrome Hammered	metallic	n=noise:type=cellular;size=22;octaves=1	albedo=0.7668,0.7711,0.7699	roughness=0.14	bump=#n	bumpHeight=2.5
+Metal/Chrome	Chrome Fingerprints	metallic	n=noise:type=fbm;size=28;octaves=6	r=gradient:input=#n;start=0.3811,0.3811,0.3811;middle=0.5742,0.5742,0.5742;end=0.7674,0.7674,0.7674	albedo=0.7668,0.7711,0.7699	roughness=#r
+Metal/Chrome	Chrome Aged	metallic	n=noise:type=fbm;size=45;octaves=7	t=gradient:input=#n;start=0.2684,0.2699,0.2695;middle=0.5176,0.5205,0.5197;end=0.7668,0.7711,0.7699	r=gradient:input=#n;start=0.8808,0.8808,0.8808;middle=0.7535,0.7535,0.7535;end=0.6262,0.6262,0.6262	albedo=#t	roughness=#r	bump=#n	bumpHeight=0.4
+Metal/Chrome	Chrome Cast	metallic	n=noise:type=fbm;size=7;octaves=5	albedo=0.6517,0.6554,0.6544	roughness=0.42	bump=#n	bumpHeight=0.9
+Metal/Nickel	Nickel Polished	metallic	albedo=0.8323,0.803,0.7522	roughness=0.02
+Metal/Nickel	Nickel Satin	metallic	albedo=0.8323,0.803,0.7522	roughness=0.22
+Metal/Nickel	Nickel Brushed	metallic	albedo=0.8323,0.803,0.7522	roughness=0.28	anisotropy=0.75
+Metal/Nickel	Nickel Blasted	metallic	n=noise:type=fbm;size=1.2;octaves=3	albedo=0.8323,0.803,0.7522	roughness=0.48	bump=#n	bumpHeight=0.05
+Metal/Nickel	Nickel Hammered	metallic	n=noise:type=cellular;size=22;octaves=1	albedo=0.8323,0.803,0.7522	roughness=0.14	bump=#n	bumpHeight=2.5
+Metal/Nickel	Nickel Fingerprints	metallic	n=noise:type=fbm;size=28;octaves=6	r=gradient:input=#n;start=0.3811,0.3811,0.3811;middle=0.5742,0.5742,0.5742;end=0.7674,0.7674,0.7674	albedo=0.8323,0.803,0.7522	roughness=#r
+Metal/Nickel	Nickel Aged	metallic	n=noise:type=fbm;size=45;octaves=7	t=gradient:input=#n;start=0.2913,0.2811,0.2633;middle=0.5618,0.5421,0.5078;end=0.8323,0.803,0.7522	r=gradient:input=#n;start=0.8808,0.8808,0.8808;middle=0.7535,0.7535,0.7535;end=0.6262,0.6262,0.6262	albedo=#t	roughness=#r	bump=#n	bumpHeight=0.4
+Metal/Nickel	Nickel Cast	metallic	n=noise:type=fbm;size=7;octaves=5	albedo=0.7074,0.6826,0.6394	roughness=0.42	bump=#n	bumpHeight=0.9
+Metal/Platinum	Platinum Polished	metallic	albedo=0.8395,0.8193,0.7888	roughness=0.02
+Metal/Platinum	Platinum Satin	metallic	albedo=0.8395,0.8193,0.7888	roughness=0.22
+Metal/Platinum	Platinum Brushed	metallic	albedo=0.8395,0.8193,0.7888	roughness=0.28	anisotropy=0.75
+Metal/Platinum	Platinum Blasted	metallic	n=noise:type=fbm;size=1.2;octaves=3	albedo=0.8395,0.8193,0.7888	roughness=0.48	bump=#n	bumpHeight=0.05
+Metal/Platinum	Platinum Hammered	metallic	n=noise:type=cellular;size=22;octaves=1	albedo=0.8395,0.8193,0.7888	roughness=0.14	bump=#n	bumpHeight=2.5
+Metal/Platinum	Platinum Fingerprints	metallic	n=noise:type=fbm;size=28;octaves=6	r=gradient:input=#n;start=0.3811,0.3811,0.3811;middle=0.5742,0.5742,0.5742;end=0.7674,0.7674,0.7674	albedo=0.8395,0.8193,0.7888	roughness=#r
+Metal/Platinum	Platinum Aged	metallic	n=noise:type=fbm;size=45;octaves=7	t=gradient:input=#n;start=0.2938,0.2867,0.2761;middle=0.5667,0.553,0.5324;end=0.8395,0.8193,0.7888	r=gradient:input=#n;start=0.8808,0.8808,0.8808;middle=0.7535,0.7535,0.7535;end=0.6262,0.6262,0.6262	albedo=#t	roughness=#r	bump=#n	bumpHeight=0.4
+Metal/Platinum	Platinum Cast	metallic	n=noise:type=fbm;size=7;octaves=5	albedo=0.7136,0.6964,0.6705	roughness=0.42	bump=#n	bumpHeight=0.9
+Metal/Cobalt	Cobalt Polished	metallic	albedo=0.8334,0.8295,0.8175	roughness=0.02
+Metal/Cobalt	Cobalt Satin	metallic	albedo=0.8334,0.8295,0.8175	roughness=0.22
+Metal/Cobalt	Cobalt Brushed	metallic	albedo=0.8334,0.8295,0.8175	roughness=0.28	anisotropy=0.75
+Metal/Cobalt	Cobalt Blasted	metallic	n=noise:type=fbm;size=1.2;octaves=3	albedo=0.8334,0.8295,0.8175	roughness=0.48	bump=#n	bumpHeight=0.05
+Metal/Cobalt	Cobalt Hammered	metallic	n=noise:type=cellular;size=22;octaves=1	albedo=0.8334,0.8295,0.8175	roughness=0.14	bump=#n	bumpHeight=2.5
+Metal/Cobalt	Cobalt Fingerprints	metallic	n=noise:type=fbm;size=28;octaves=6	r=gradient:input=#n;start=0.3811,0.3811,0.3811;middle=0.5742,0.5742,0.5742;end=0.7674,0.7674,0.7674	albedo=0.8334,0.8295,0.8175	roughness=#r
+Metal/Cobalt	Cobalt Aged	metallic	n=noise:type=fbm;size=45;octaves=7	t=gradient:input=#n;start=0.2917,0.2903,0.2861;middle=0.5625,0.5599,0.5518;end=0.8334,0.8295,0.8175	r=gradient:input=#n;start=0.8808,0.8808,0.8808;middle=0.7535,0.7535,0.7535;end=0.6262,0.6262,0.6262	albedo=#t	roughness=#r	bump=#n	bumpHeight=0.4
+Metal/Cobalt	Cobalt Cast	metallic	n=noise:type=fbm;size=7;octaves=5	albedo=0.7084,0.7051,0.6949	roughness=0.42	bump=#n	bumpHeight=0.9
+Metal/Tungsten	Tungsten Polished	metallic	albedo=0.738,0.734,0.7207	roughness=0.02
+Metal/Tungsten	Tungsten Satin	metallic	albedo=0.738,0.734,0.7207	roughness=0.22
+Metal/Tungsten	Tungsten Brushed	metallic	albedo=0.738,0.734,0.7207	roughness=0.28	anisotropy=0.75
+Metal/Tungsten	Tungsten Blasted	metallic	n=noise:type=fbm;size=1.2;octaves=3	albedo=0.738,0.734,0.7207	roughness=0.48	bump=#n	bumpHeight=0.05
+Metal/Tungsten	Tungsten Hammered	metallic	n=noise:type=cellular;size=22;octaves=1	albedo=0.738,0.734,0.7207	roughness=0.14	bump=#n	bumpHeight=2.5
+Metal/Tungsten	Tungsten Fingerprints	metallic	n=noise:type=fbm;size=28;octaves=6	r=gradient:input=#n;start=0.3811,0.3811,0.3811;middle=0.5742,0.5742,0.5742;end=0.7674,0.7674,0.7674	albedo=0.738,0.734,0.7207	roughness=#r
+Metal/Tungsten	Tungsten Aged	metallic	n=noise:type=fbm;size=45;octaves=7	t=gradient:input=#n;start=0.2583,0.2569,0.2522;middle=0.4981,0.4955,0.4865;end=0.738,0.734,0.7207	r=gradient:input=#n;start=0.8808,0.8808,0.8808;middle=0.7535,0.7535,0.7535;end=0.6262,0.6262,0.6262	albedo=#t	roughness=#r	bump=#n	bumpHeight=0.4
+Metal/Tungsten	Tungsten Cast	metallic	n=noise:type=fbm;size=7;octaves=5	albedo=0.6273,0.6239,0.6126	roughness=0.42	bump=#n	bumpHeight=0.9
+Metal/Gunmetal	Gunmetal Polished	metallic	albedo=0.4366,0.4492,0.4731	roughness=0.02
+Metal/Gunmetal	Gunmetal Satin	metallic	albedo=0.4366,0.4492,0.4731	roughness=0.22
+Metal/Gunmetal	Gunmetal Brushed	metallic	albedo=0.4366,0.4492,0.4731	roughness=0.28	anisotropy=0.75
+Metal/Gunmetal	Gunmetal Blasted	metallic	n=noise:type=fbm;size=1.2;octaves=3	albedo=0.4366,0.4492,0.4731	roughness=0.48	bump=#n	bumpHeight=0.05
+Metal/Gunmetal	Gunmetal Hammered	metallic	n=noise:type=cellular;size=22;octaves=1	albedo=0.4366,0.4492,0.4731	roughness=0.14	bump=#n	bumpHeight=2.5
+Metal/Gunmetal	Gunmetal Fingerprints	metallic	n=noise:type=fbm;size=28;octaves=6	r=gradient:input=#n;start=0.3811,0.3811,0.3811;middle=0.5742,0.5742,0.5742;end=0.7674,0.7674,0.7674	albedo=0.4366,0.4492,0.4731	roughness=#r
+Metal/Gunmetal	Gunmetal Aged	metallic	n=noise:type=fbm;size=45;octaves=7	t=gradient:input=#n;start=0.1528,0.1572,0.1656;middle=0.2947,0.3032,0.3194;end=0.4366,0.4492,0.4731	r=gradient:input=#n;start=0.8808,0.8808,0.8808;middle=0.7535,0.7535,0.7535;end=0.6262,0.6262,0.6262	albedo=#t	roughness=#r	bump=#n	bumpHeight=0.4
+Metal/Gunmetal	Gunmetal Cast	metallic	n=noise:type=fbm;size=7;octaves=5	albedo=0.3711,0.3818,0.4022	roughness=0.42	bump=#n	bumpHeight=0.9
+Metal/Black Oxide	Black Oxide Polished	metallic	albedo=0.2348,0.2401,0.2528	roughness=0.02
+Metal/Black Oxide	Black Oxide Satin	metallic	albedo=0.2348,0.2401,0.2528	roughness=0.22
+Metal/Black Oxide	Black Oxide Brushed	metallic	albedo=0.2348,0.2401,0.2528	roughness=0.28	anisotropy=0.75
+Metal/Black Oxide	Black Oxide Blasted	metallic	n=noise:type=fbm;size=1.2;octaves=3	albedo=0.2348,0.2401,0.2528	roughness=0.48	bump=#n	bumpHeight=0.05
+Metal/Black Oxide	Black Oxide Hammered	metallic	n=noise:type=cellular;size=22;octaves=1	albedo=0.2348,0.2401,0.2528	roughness=0.14	bump=#n	bumpHeight=2.5
+Metal/Black Oxide	Black Oxide Fingerprints	metallic	n=noise:type=fbm;size=28;octaves=6	r=gradient:input=#n;start=0.3811,0.3811,0.3811;middle=0.5742,0.5742,0.5742;end=0.7674,0.7674,0.7674	albedo=0.2348,0.2401,0.2528	roughness=#r
+Metal/Black Oxide	Black Oxide Aged	metallic	n=noise:type=fbm;size=45;octaves=7	t=gradient:input=#n;start=0.08218,0.08403,0.08848;middle=0.1585,0.1621,0.1706;end=0.2348,0.2401,0.2528	r=gradient:input=#n;start=0.8808,0.8808,0.8808;middle=0.7535,0.7535,0.7535;end=0.6262,0.6262,0.6262	albedo=#t	roughness=#r	bump=#n	bumpHeight=0.4
+Metal/Black Oxide	Black Oxide Cast	metallic	n=noise:type=fbm;size=7;octaves=5	albedo=0.1996,0.2041,0.2149	roughness=0.42	bump=#n	bumpHeight=0.9
+Metal/Anodized	Anodized Red Gloss	metallic	albedo=0.7686,0.08627,0.1098	roughness=0.1
+Metal/Anodized	Anodized Red Matte	metallic	albedo=0.7686,0.08627,0.1098	roughness=0.36	anisotropy=0.3
+Metal/Anodized	Anodized Orange Gloss	metallic	albedo=0.9098,0.3922,0.1059	roughness=0.1
+Metal/Anodized	Anodized Orange Matte	metallic	albedo=0.9098,0.3922,0.1059	roughness=0.36	anisotropy=0.3
+Metal/Anodized	Anodized Blue Gloss	metallic	albedo=0.1059,0.3098,0.8196	roughness=0.1
+Metal/Anodized	Anodized Blue Matte	metallic	albedo=0.1059,0.3098,0.8196	roughness=0.36	anisotropy=0.3
+Metal/Anodized	Anodized Green Gloss	metallic	albedo=0.1098,0.6039,0.2941	roughness=0.1
+Metal/Anodized	Anodized Green Matte	metallic	albedo=0.1098,0.6039,0.2941	roughness=0.36	anisotropy=0.3
+Metal/Anodized	Anodized Purple Gloss	metallic	albedo=0.4157,0.1686,0.7686	roughness=0.1
+Metal/Anodized	Anodized Purple Matte	metallic	albedo=0.4157,0.1686,0.7686	roughness=0.36	anisotropy=0.3
+Metal/Anodized	Anodized Pink Gloss	metallic	albedo=0.8784,0.3137,0.6039	roughness=0.1
+Metal/Anodized	Anodized Pink Matte	metallic	albedo=0.8784,0.3137,0.6039	roughness=0.36	anisotropy=0.3
+Metal/Anodized	Anodized Teal Gloss	metallic	albedo=0.07843,0.6039,0.6039	roughness=0.1
+Metal/Anodized	Anodized Teal Matte	metallic	albedo=0.07843,0.6039,0.6039	roughness=0.36	anisotropy=0.3
+Metal/Anodized	Anodized Black Gloss	metallic	albedo=0.0902,0.09412,0.1059	roughness=0.1
+Metal/Anodized	Anodized Black Matte	metallic	albedo=0.0902,0.09412,0.1059	roughness=0.36	anisotropy=0.3
+Metal/Rust	Rust Light	universal	n=noise:type=fbm;size=40;octaves=8	t=gradient:input=#n;start=0.2902,0.1216,0.04706;middle=0.6431,0.3216,0.1216;end=0.5412,0.5529,0.5647;position=0.63	m=gradient:input=#n;start=0,0,0;middle=0.2478,0.2478,0.2478;end=1,1,1;position=0.7200000000000001	albedo=#t	metallic=#m	roughness=0.62	bump=#n	bumpHeight=0.8
+Metal/Rust	Rust Medium	universal	n=noise:type=fbm;size=40;octaves=8	t=gradient:input=#n;start=0.2902,0.1216,0.04706;middle=0.6431,0.3216,0.1216;end=0.5412,0.5529,0.5647;position=0.45499999999999996	m=gradient:input=#n;start=0,0,0;middle=0.2478,0.2478,0.2478;end=1,1,1;position=0.52	albedo=#t	metallic=#m	roughness=0.62	bump=#n	bumpHeight=0.8
+Metal/Rust	Rust Heavy	universal	n=noise:type=fbm;size=40;octaves=8	t=gradient:input=#n;start=0.2902,0.1216,0.04706;middle=0.6431,0.3216,0.1216;end=0.5412,0.5529,0.5647;position=0.27999999999999997	m=gradient:input=#n;start=0,0,0;middle=0.2478,0.2478,0.2478;end=1,1,1;position=0.32000000000000006	albedo=#t	metallic=#m	roughness=0.62	bump=#n	bumpHeight=0.8
+Plastic/Glossy	Plastic White Glossy	glossy	albedo=0.949,0.949,0.9373	roughness=0.03	index=1.5
+Plastic/Satin	Plastic White Satin	glossy	albedo=0.949,0.949,0.9373	roughness=0.25	index=1.5
+Plastic/Matte	Plastic White Matte	glossy	albedo=0.949,0.949,0.9373	roughness=0.55	index=1.5
+Plastic/Grained	Plastic White Grained	glossy	n=noise:type=fbm;size=3.5;octaves=2	albedo=0.949,0.949,0.9373	roughness=0.35	index=1.5	bump=#n	bumpHeight=0.25
+Plastic/Rubber	Rubber White	glossy	n=noise:type=fbm;size=2;octaves=2	albedo=0.7592,0.7592,0.7498	roughness=0.7	index=1.4	bump=#n	bumpHeight=0.08
+Plastic/Translucent	Plastic White Translucent	universal	albedo=0.949,0.949,0.9373	roughness=0.2	medium=1	mediumColor=0.949,0.949,0.9373	mediumRadius=1,0.9,0.8	mediumScale=6
+Paint/Car Paint	Car Paint White	universal	albedo=0.949,0.949,0.9373	metallic=0.0	roughness=0.35	coating=1	coatingRoughness=0.01
+Paint/Car Paint Metallic	Car Paint White Metallic	universal	f=noise:type=cellular;size=0.7;octaves=1	t=gradient:input=#f;start=0.522,0.522,0.5155;middle=0.7355,0.7355,0.7264;end=0.949,0.949,0.9373	albedo=#t	metallic=0.7	roughness=0.32	coating=1	coatingRoughness=0.01
+Paint/Wall	Wall Paint White	diffuse	n=noise:type=fbm;size=9;octaves=4	albedo=0.949,0.949,0.9373	bump=#n	bumpHeight=0.25
+Paint/Lacquer	Lacquer White	universal	n=noise:type=fbm;size=60;octaves=2	albedo=0.949,0.949,0.9373	roughness=0.5	coating=1	coatingRoughness=0.03	coatingNormal=0.5,0.5,1
+Ceramic/Glazed	Ceramic White	universal	albedo=0.949,0.949,0.9373	roughness=0.4	coating=1	coatingRoughness=0.0	coatingIndex=1.55
+Ceramic/Clay	Clay White	diffuse	n=noise:type=fbm;size=25;octaves=6	t=gradient:input=#n;start=0.7782,0.7782,0.7685;middle=0.8636,0.8636,0.8529;end=0.949,0.949,0.9373	albedo=#t	bump=#n	bumpHeight=0.5
+Plastic/Glossy	Plastic Ivory Glossy	glossy	albedo=0.9373,0.902,0.8118	roughness=0.03	index=1.5
+Plastic/Satin	Plastic Ivory Satin	glossy	albedo=0.9373,0.902,0.8118	roughness=0.25	index=1.5
+Plastic/Matte	Plastic Ivory Matte	glossy	albedo=0.9373,0.902,0.8118	roughness=0.55	index=1.5
+Plastic/Grained	Plastic Ivory Grained	glossy	n=noise:type=fbm;size=3.5;octaves=2	albedo=0.9373,0.902,0.8118	roughness=0.35	index=1.5	bump=#n	bumpHeight=0.25
+Plastic/Rubber	Rubber Ivory	glossy	n=noise:type=fbm;size=2;octaves=2	albedo=0.7498,0.7216,0.6494	roughness=0.7	index=1.4	bump=#n	bumpHeight=0.08
+Plastic/Translucent	Plastic Ivory Translucent	universal	albedo=0.9373,0.902,0.8118	roughness=0.2	medium=1	mediumColor=0.9373,0.902,0.8118	mediumRadius=1,0.9,0.8	mediumScale=6
+Paint/Car Paint	Car Paint Ivory	universal	albedo=0.9373,0.902,0.8118	metallic=0.0	roughness=0.35	coating=1	coatingRoughness=0.01
+Paint/Car Paint Metallic	Car Paint Ivory Metallic	universal	f=noise:type=cellular;size=0.7;octaves=1	t=gradient:input=#f;start=0.5155,0.4961,0.4465;middle=0.7264,0.699,0.6291;end=0.9373,0.902,0.8118	albedo=#t	metallic=0.7	roughness=0.32	coating=1	coatingRoughness=0.01
+Paint/Wall	Wall Paint Ivory	diffuse	n=noise:type=fbm;size=9;octaves=4	albedo=0.9373,0.902,0.8118	bump=#n	bumpHeight=0.25
+Paint/Lacquer	Lacquer Ivory	universal	n=noise:type=fbm;size=60;octaves=2	albedo=0.9373,0.902,0.8118	roughness=0.5	coating=1	coatingRoughness=0.03	coatingNormal=0.5,0.5,1
+Ceramic/Glazed	Ceramic Ivory	universal	albedo=0.9373,0.902,0.8118	roughness=0.4	coating=1	coatingRoughness=0.0	coatingIndex=1.55
+Ceramic/Clay	Clay Ivory	diffuse	n=noise:type=fbm;size=25;octaves=6	t=gradient:input=#n;start=0.7685,0.7396,0.6656;middle=0.8529,0.8208,0.7387;end=0.9373,0.902,0.8118	albedo=#t	bump=#n	bumpHeight=0.5
+Plastic/Glossy	Plastic Light Grey Glossy	glossy	albedo=0.7255,0.7333,0.7412	roughness=0.03	index=1.5
+Plastic/Satin	Plastic Light Grey Satin	glossy	albedo=0.7255,0.7333,0.7412	roughness=0.25	index=1.5
+Plastic/Matte	Plastic Light Grey Matte	glossy	albedo=0.7255,0.7333,0.7412	roughness=0.55	index=1.5
+Plastic/Grained	Plastic Light Grey Grained	glossy	n=noise:type=fbm;size=3.5;octaves=2	albedo=0.7255,0.7333,0.7412	roughness=0.35	index=1.5	bump=#n	bumpHeight=0.25
+Plastic/Rubber	Rubber Light Grey	glossy	n=noise:type=fbm;size=2;octaves=2	albedo=0.5804,0.5867,0.5929	roughness=0.7	index=1.4	bump=#n	bumpHeight=0.08
+Plastic/Translucent	Plastic Light Grey Translucent	universal	albedo=0.7255,0.7333,0.7412	roughness=0.2	medium=1	mediumColor=0.7255,0.7333,0.7412	mediumRadius=1,0.9,0.8	mediumScale=6
+Paint/Car Paint	Car Paint Light Grey	universal	albedo=0.7255,0.7333,0.7412	metallic=0.0	roughness=0.35	coating=1	coatingRoughness=0.01
+Paint/Car Paint Metallic	Car Paint Light Grey Metallic	universal	f=noise:type=cellular;size=0.7;octaves=1	t=gradient:input=#f;start=0.399,0.4033,0.4076;middle=0.5623,0.5683,0.5744;end=0.7255,0.7333,0.7412	albedo=#t	metallic=0.7	roughness=0.32	coating=1	coatingRoughness=0.01
+Paint/Wall	Wall Paint Light Grey	diffuse	n=noise:type=fbm;size=9;octaves=4	albedo=0.7255,0.7333,0.7412	bump=#n	bumpHeight=0.25
+Paint/Lacquer	Lacquer Light Grey	universal	n=noise:type=fbm;size=60;octaves=2	albedo=0.7255,0.7333,0.7412	roughness=0.5	coating=1	coatingRoughness=0.03	coatingNormal=0.5,0.5,1
+Ceramic/Glazed	Ceramic Light Grey	universal	albedo=0.7255,0.7333,0.7412	roughness=0.4	coating=1	coatingRoughness=0.0	coatingIndex=1.55
+Ceramic/Clay	Clay Light Grey	diffuse	n=noise:type=fbm;size=25;octaves=6	t=gradient:input=#n;start=0.5949,0.6013,0.6078;middle=0.6602,0.6673,0.6745;end=0.7255,0.7333,0.7412	albedo=#t	bump=#n	bumpHeight=0.5
+Plastic/Glossy	Plastic Grey Glossy	glossy	albedo=0.4863,0.498,0.5137	roughness=0.03	index=1.5
+Plastic/Satin	Plastic Grey Satin	glossy	albedo=0.4863,0.498,0.5137	roughness=0.25	index=1.5
+Plastic/Matte	Plastic Grey Matte	glossy	albedo=0.4863,0.498,0.5137	roughness=0.55	index=1.5
+Plastic/Grained	Plastic Grey Grained	glossy	n=noise:type=fbm;size=3.5;octaves=2	albedo=0.4863,0.498,0.5137	roughness=0.35	index=1.5	bump=#n	bumpHeight=0.25
+Plastic/Rubber	Rubber Grey	glossy	n=noise:type=fbm;size=2;octaves=2	albedo=0.389,0.3984,0.411	roughness=0.7	index=1.4	bump=#n	bumpHeight=0.08
+Plastic/Translucent	Plastic Grey Translucent	universal	albedo=0.4863,0.498,0.5137	roughness=0.2	medium=1	mediumColor=0.4863,0.498,0.5137	mediumRadius=1,0.9,0.8	mediumScale=6
+Paint/Car Paint	Car Paint Grey	universal	albedo=0.4863,0.498,0.5137	metallic=0.0	roughness=0.35	coating=1	coatingRoughness=0.01
+Paint/Car Paint Metallic	Car Paint Grey Metallic	universal	f=noise:type=cellular;size=0.7;octaves=1	t=gradient:input=#f;start=0.2675,0.2739,0.2825;middle=0.3769,0.386,0.3981;end=0.4863,0.498,0.5137	albedo=#t	metallic=0.7	roughness=0.32	coating=1	coatingRoughness=0.01
+Paint/Wall	Wall Paint Grey	diffuse	n=noise:type=fbm;size=9;octaves=4	albedo=0.4863,0.498,0.5137	bump=#n	bumpHeight=0.25
+Paint/Lacquer	Lacquer Grey	universal	n=noise:type=fbm;size=60;octaves=2	albedo=0.4863,0.498,0.5137	roughness=0.5	coating=1	coatingRoughness=0.03	coatingNormal=0.5,0.5,1
+Ceramic/Glazed	Ceramic Grey	universal	albedo=0.4863,0.498,0.5137	roughness=0.4	coating=1	coatingRoughness=0.0	coatingIndex=1.55
+Ceramic/Clay	Clay Grey	diffuse	n=noise:type=fbm;size=25;octaves=6	t=gradient:input=#n;start=0.3987,0.4084,0.4213;middle=0.4425,0.4532,0.4675;end=0.4863,0.498,0.5137	albedo=#t	bump=#n	bumpHeight=0.5
+Plastic/Glossy	Plastic Anthracite Glossy	glossy	albedo=0.2039,0.2157,0.2314	roughness=0.03	index=1.5
+Plastic/Satin	Plastic Anthracite Satin	glossy	albedo=0.2039,0.2157,0.2314	roughness=0.25	index=1.5
+Plastic/Matte	Plastic Anthracite Matte	glossy	albedo=0.2039,0.2157,0.2314	roughness=0.55	index=1.5
+Plastic/Grained	Plastic Anthracite Grained	glossy	n=noise:type=fbm;size=3.5;octaves=2	albedo=0.2039,0.2157,0.2314	roughness=0.35	index=1.5	bump=#n	bumpHeight=0.25
+Plastic/Rubber	Rubber Anthracite	glossy	n=noise:type=fbm;size=2;octaves=2	albedo=0.1631,0.1725,0.1851	roughness=0.7	index=1.4	bump=#n	bumpHeight=0.08
+Plastic/Translucent	Plastic Anthracite Translucent	universal	albedo=0.2039,0.2157,0.2314	roughness=0.2	medium=1	mediumColor=0.2039,0.2157,0.2314	mediumRadius=1,0.9,0.8	mediumScale=6
+Paint/Car Paint	Car Paint Anthracite	universal	albedo=0.2039,0.2157,0.2314	metallic=0.0	roughness=0.35	coating=1	coatingRoughness=0.01
+Paint/Car Paint Metallic	Car Paint Anthracite Metallic	universal	f=noise:type=cellular;size=0.7;octaves=1	t=gradient:input=#f;start=0.1122,0.1186,0.1273;middle=0.158,0.1672,0.1793;end=0.2039,0.2157,0.2314	albedo=#t	metallic=0.7	roughness=0.32	coating=1	coatingRoughness=0.01
+Paint/Wall	Wall Paint Anthracite	diffuse	n=noise:type=fbm;size=9;octaves=4	albedo=0.2039,0.2157,0.2314	bump=#n	bumpHeight=0.25
+Paint/Lacquer	Lacquer Anthracite	universal	n=noise:type=fbm;size=60;octaves=2	albedo=0.2039,0.2157,0.2314	roughness=0.5	coating=1	coatingRoughness=0.03	coatingNormal=0.5,0.5,1
+Ceramic/Glazed	Ceramic Anthracite	universal	albedo=0.2039,0.2157,0.2314	roughness=0.4	coating=1	coatingRoughness=0.0	coatingIndex=1.55
+Ceramic/Clay	Clay Anthracite	diffuse	n=noise:type=fbm;size=25;octaves=6	t=gradient:input=#n;start=0.1672,0.1769,0.1897;middle=0.1856,0.1963,0.2105;end=0.2039,0.2157,0.2314	albedo=#t	bump=#n	bumpHeight=0.5
+Plastic/Glossy	Plastic Black Glossy	glossy	albedo=0.06275,0.06667,0.07451	roughness=0.03	index=1.5
+Plastic/Satin	Plastic Black Satin	glossy	albedo=0.06275,0.06667,0.07451	roughness=0.25	index=1.5
+Plastic/Matte	Plastic Black Matte	glossy	albedo=0.06275,0.06667,0.07451	roughness=0.55	index=1.5
+Plastic/Grained	Plastic Black Grained	glossy	n=noise:type=fbm;size=3.5;octaves=2	albedo=0.06275,0.06667,0.07451	roughness=0.35	index=1.5	bump=#n	bumpHeight=0.25
+Plastic/Rubber	Rubber Black	glossy	n=noise:type=fbm;size=2;octaves=2	albedo=0.0502,0.05333,0.05961	roughness=0.7	index=1.4	bump=#n	bumpHeight=0.08
+Plastic/Translucent	Plastic Black Translucent	universal	albedo=0.06275,0.06667,0.07451	roughness=0.2	medium=1	mediumColor=0.06275,0.06667,0.07451	mediumRadius=1,0.9,0.8	mediumScale=6
+Paint/Car Paint	Car Paint Black	universal	albedo=0.06275,0.06667,0.07451	metallic=0.0	roughness=0.35	coating=1	coatingRoughness=0.01
+Paint/Car Paint Metallic	Car Paint Black Metallic	universal	f=noise:type=cellular;size=0.7;octaves=1	t=gradient:input=#f;start=0.03451,0.03667,0.04098;middle=0.04863,0.05167,0.05775;end=0.06275,0.06667,0.07451	albedo=#t	metallic=0.7	roughness=0.32	coating=1	coatingRoughness=0.01
+Paint/Wall	Wall Paint Black	diffuse	n=noise:type=fbm;size=9;octaves=4	albedo=0.06275,0.06667,0.07451	bump=#n	bumpHeight=0.25
+Paint/Lacquer	Lacquer Black	universal	n=noise:type=fbm;size=60;octaves=2	albedo=0.06275,0.06667,0.07451	roughness=0.5	coating=1	coatingRoughness=0.03	coatingNormal=0.5,0.5,1
+Ceramic/Glazed	Ceramic Black	universal	albedo=0.06275,0.06667,0.07451	roughness=0.4	coating=1	coatingRoughness=0.0	coatingIndex=1.55
+Ceramic/Clay	Clay Black	diffuse	n=noise:type=fbm;size=25;octaves=6	t=gradient:input=#n;start=0.05145,0.05467,0.0611;middle=0.0571,0.06067,0.0678;end=0.06275,0.06667,0.07451	albedo=#t	bump=#n	bumpHeight=0.5
+Plastic/Glossy	Plastic Red Glossy	glossy	albedo=0.7529,0.1059,0.1216	roughness=0.03	index=1.5
+Plastic/Satin	Plastic Red Satin	glossy	albedo=0.7529,0.1059,0.1216	roughness=0.25	index=1.5
+Plastic/Matte	Plastic Red Matte	glossy	albedo=0.7529,0.1059,0.1216	roughness=0.55	index=1.5
+Plastic/Grained	Plastic Red Grained	glossy	n=noise:type=fbm;size=3.5;octaves=2	albedo=0.7529,0.1059,0.1216	roughness=0.35	index=1.5	bump=#n	bumpHeight=0.25
+Plastic/Rubber	Rubber Red	glossy	n=noise:type=fbm;size=2;octaves=2	albedo=0.6024,0.08471,0.09725	roughness=0.7	index=1.4	bump=#n	bumpHeight=0.08
+Plastic/Translucent	Plastic Red Translucent	universal	albedo=0.7529,0.1059,0.1216	roughness=0.2	medium=1	mediumColor=0.7529,0.1059,0.1216	mediumRadius=1,0.9,0.8	mediumScale=6
+Paint/Car Paint	Car Paint Red	universal	albedo=0.7529,0.1059,0.1216	metallic=0.0	roughness=0.35	coating=1	coatingRoughness=0.01
+Paint/Car Paint Metallic	Car Paint Red Metallic	universal	f=noise:type=cellular;size=0.7;octaves=1	t=gradient:input=#f;start=0.4141,0.05824,0.06686;middle=0.5835,0.08206,0.09422;end=0.7529,0.1059,0.1216	albedo=#t	metallic=0.7	roughness=0.32	coating=1	coatingRoughness=0.01
+Paint/Wall	Wall Paint Red	diffuse	n=noise:type=fbm;size=9;octaves=4	albedo=0.7529,0.1059,0.1216	bump=#n	bumpHeight=0.25
+Paint/Lacquer	Lacquer Red	universal	n=noise:type=fbm;size=60;octaves=2	albedo=0.7529,0.1059,0.1216	roughness=0.5	coating=1	coatingRoughness=0.03	coatingNormal=0.5,0.5,1
+Ceramic/Glazed	Ceramic Red	universal	albedo=0.7529,0.1059,0.1216	roughness=0.4	coating=1	coatingRoughness=0.0	coatingIndex=1.55
+Ceramic/Clay	Clay Red	diffuse	n=noise:type=fbm;size=25;octaves=6	t=gradient:input=#n;start=0.6174,0.08682,0.09969;middle=0.6852,0.09635,0.1106;end=0.7529,0.1059,0.1216	albedo=#t	bump=#n	bumpHeight=0.5
+Plastic/Glossy	Plastic Crimson Glossy	glossy	albedo=0.549,0.07059,0.149	roughness=0.03	index=1.5
+Plastic/Satin	Plastic Crimson Satin	glossy	albedo=0.549,0.07059,0.149	roughness=0.25	index=1.5
+Plastic/Matte	Plastic Crimson Matte	glossy	albedo=0.549,0.07059,0.149	roughness=0.55	index=1.5
+Plastic/Grained	Plastic Crimson Grained	glossy	n=noise:type=fbm;size=3.5;octaves=2	albedo=0.549,0.07059,0.149	roughness=0.35	index=1.5	bump=#n	bumpHeight=0.25
+Plastic/Rubber	Rubber Crimson	glossy	n=noise:type=fbm;size=2;octaves=2	albedo=0.4392,0.05647,0.1192	roughness=0.7	index=1.4	bump=#n	bumpHeight=0.08
+Plastic/Translucent	Plastic Crimson Translucent	universal	albedo=0.549,0.07059,0.149	roughness=0.2	medium=1	mediumColor=0.549,0.07059,0.149	mediumRadius=1,0.9,0.8	mediumScale=6
+Paint/Car Paint	Car Paint Crimson	universal	albedo=0.549,0.07059,0.149	metallic=0.0	roughness=0.35	coating=1	coatingRoughness=0.01
+Paint/Car Paint Metallic	Car Paint Crimson Metallic	universal	f=noise:type=cellular;size=0.7;octaves=1	t=gradient:input=#f;start=0.302,0.03882,0.08196;middle=0.4255,0.05471,0.1155;end=0.549,0.07059,0.149	albedo=#t	metallic=0.7	roughness=0.32	coating=1	coatingRoughness=0.01
+Paint/Wall	Wall Paint Crimson	diffuse	n=noise:type=fbm;size=9;octaves=4	albedo=0.549,0.07059,0.149	bump=#n	bumpHeight=0.25
+Paint/Lacquer	Lacquer Crimson	universal	n=noise:type=fbm;size=60;octaves=2	albedo=0.549,0.07059,0.149	roughness=0.5	coating=1	coatingRoughness=0.03	coatingNormal=0.5,0.5,1
+Ceramic/Glazed	Ceramic Crimson	universal	albedo=0.549,0.07059,0.149	roughness=0.4	coating=1	coatingRoughness=0.0	coatingIndex=1.55
+Ceramic/Clay	Clay Crimson	diffuse	n=noise:type=fbm;size=25;octaves=6	t=gradient:input=#n;start=0.4502,0.05788,0.1222;middle=0.4996,0.06424,0.1356;end=0.549,0.07059,0.149	albedo=#t	bump=#n	bumpHeight=0.5
+Plastic/Glossy	Plastic Orange Glossy	glossy	albedo=0.9098,0.3922,0.1059	roughness=0.03	index=1.5
+Plastic/Satin	Plastic Orange Satin	glossy	albedo=0.9098,0.3922,0.1059	roughness=0.25	index=1.5
+Plastic/Matte	Plastic Orange Matte	glossy	albedo=0.9098,0.3922,0.1059	roughness=0.55	index=1.5
+Plastic/Grained	Plastic Orange Grained	glossy	n=noise:type=fbm;size=3.5;octaves=2	albedo=0.9098,0.3922,0.1059	roughness=0.35	index=1.5	bump=#n	bumpHeight=0.25
+Plastic/Rubber	Rubber Orange	glossy	n=noise:type=fbm;size=2;octaves=2	albedo=0.7278,0.3137,0.08471	roughness=0.7	index=1.4	bump=#n	bumpHeight=0.08
+Plastic/Translucent	Plastic Orange Translucent	universal	albedo=0.9098,0.3922,0.1059	roughness=0.2	medium=1	mediumColor=0.9098,0.3922,0.1059	mediumRadius=1,0.9,0.8	mediumScale=6
+Paint/Car Paint	Car Paint Orange	universal	albedo=0.9098,0.3922,0.1059	metallic=0.0	roughness=0.35	coating=1	coatingRoughness=0.01
+Paint/Car Paint Metallic	Car Paint Orange Metallic	universal	f=noise:type=cellular;size=0.7;octaves=1	t=gradient:input=#f;start=0.5004,0.2157,0.05824;middle=0.7051,0.3039,0.08206;end=0.9098,0.3922,0.1059	albedo=#t	metallic=0.7	roughness=0.32	coating=1	coatingRoughness=0.01
+Paint/Wall	Wall Paint Orange	diffuse	n=noise:type=fbm;size=9;octaves=4	albedo=0.9098,0.3922,0.1059	bump=#n	bumpHeight=0.25
+Paint/Lacquer	Lacquer Orange	universal	n=noise:type=fbm;size=60;octaves=2	albedo=0.9098,0.3922,0.1059	roughness=0.5	coating=1	coatingRoughness=0.03	coatingNormal=0.5,0.5,1
+Ceramic/Glazed	Ceramic Orange	universal	albedo=0.9098,0.3922,0.1059	roughness=0.4	coating=1	coatingRoughness=0.0	coatingIndex=1.55
+Ceramic/Clay	Clay Orange	diffuse	n=noise:type=fbm;size=25;octaves=6	t=gradient:input=#n;start=0.746,0.3216,0.08682;middle=0.8279,0.3569,0.09635;end=0.9098,0.3922,0.1059	albedo=#t	bump=#n	bumpHeight=0.5
+Plastic/Glossy	Plastic Amber Glossy	glossy	albedo=0.949,0.6314,0.1098	roughness=0.03	index=1.5
+Plastic/Satin	Plastic Amber Satin	glossy	albedo=0.949,0.6314,0.1098	roughness=0.25	index=1.5
+Plastic/Matte	Plastic Amber Matte	glossy	albedo=0.949,0.6314,0.1098	roughness=0.55	index=1.5
+Plastic/Grained	Plastic Amber Grained	glossy	n=noise:type=fbm;size=3.5;octaves=2	albedo=0.949,0.6314,0.1098	roughness=0.35	index=1.5	bump=#n	bumpHeight=0.25
+Plastic/Rubber	Rubber Amber	glossy	n=noise:type=fbm;size=2;octaves=2	albedo=0.7592,0.5051,0.08784	roughness=0.7	index=1.4	bump=#n	bumpHeight=0.08
+Plastic/Translucent	Plastic Amber Translucent	universal	albedo=0.949,0.6314,0.1098	roughness=0.2	medium=1	mediumColor=0.949,0.6314,0.1098	mediumRadius=1,0.9,0.8	mediumScale=6
+Paint/Car Paint	Car Paint Amber	universal	albedo=0.949,0.6314,0.1098	metallic=0.0	roughness=0.35	coating=1	coatingRoughness=0.01
+Paint/Car Paint Metallic	Car Paint Amber Metallic	universal	f=noise:type=cellular;size=0.7;octaves=1	t=gradient:input=#f;start=0.522,0.3473,0.06039;middle=0.7355,0.4893,0.0851;end=0.949,0.6314,0.1098	albedo=#t	metallic=0.7	roughness=0.32	coating=1	coatingRoughness=0.01
+Paint/Wall	Wall Paint Amber	diffuse	n=noise:type=fbm;size=9;octaves=4	albedo=0.949,0.6314,0.1098	bump=#n	bumpHeight=0.25
+Paint/Lacquer	Lacquer Amber	universal	n=noise:type=fbm;size=60;octaves=2	albedo=0.949,0.6314,0.1098	roughness=0.5	coating=1	coatingRoughness=0.03	coatingNormal=0.5,0.5,1
+Ceramic/Glazed	Ceramic Amber	universal	albedo=0.949,0.6314,0.1098	roughness=0.4	coating=1	coatingRoughness=0.0	coatingIndex=1.55
+Ceramic/Clay	Clay Amber	diffuse	n=noise:type=fbm;size=25;octaves=6	t=gradient:input=#n;start=0.7782,0.5177,0.09004;middle=0.8636,0.5745,0.09992;end=0.949,0.6314,0.1098	albedo=#t	bump=#n	bumpHeight=0.5
+Plastic/Glossy	Plastic Yellow Glossy	glossy	albedo=0.9569,0.8118,0.1216	roughness=0.03	index=1.5
+Plastic/Satin	Plastic Yellow Satin	glossy	albedo=0.9569,0.8118,0.1216	roughness=0.25	index=1.5
+Plastic/Matte	Plastic Yellow Matte	glossy	albedo=0.9569,0.8118,0.1216	roughness=0.55	index=1.5
+Plastic/Grained	Plastic Yellow Grained	glossy	n=noise:type=fbm;size=3.5;octaves=2	albedo=0.9569,0.8118,0.1216	roughness=0.35	index=1.5	bump=#n	bumpHeight=0.25
+Plastic/Rubber	Rubber Yellow	glossy	n=noise:type=fbm;size=2;octaves=2	albedo=0.7655,0.6494,0.09725	roughness=0.7	index=1.4	bump=#n	bumpHeight=0.08
+Plastic/Translucent	Plastic Yellow Translucent	universal	albedo=0.9569,0.8118,0.1216	roughness=0.2	medium=1	mediumColor=0.9569,0.8118,0.1216	mediumRadius=1,0.9,0.8	mediumScale=6
+Paint/Car Paint	Car Paint Yellow	universal	albedo=0.9569,0.8118,0.1216	metallic=0.0	roughness=0.35	coating=1	coatingRoughness=0.01
+Paint/Car Paint Metallic	Car Paint Yellow Metallic	universal	f=noise:type=cellular;size=0.7;octaves=1	t=gradient:input=#f;start=0.5263,0.4465,0.06686;middle=0.7416,0.6291,0.09422;end=0.9569,0.8118,0.1216	albedo=#t	metallic=0.7	roughness=0.32	coating=1	coatingRoughness=0.01
+Paint/Wall	Wall Paint Yellow	diffuse	n=noise:type=fbm;size=9;octaves=4	albedo=0.9569,0.8118,0.1216	bump=#n	bumpHeight=0.25
+Paint/Lacquer	Lacquer Yellow	universal	n=noise:type=fbm;size=60;octaves=2	albedo=0.9569,0.8118,0.1216	roughness=0.5	coating=1	coatingRoughness=0.03	coatingNormal=0.5,0.5,1
+Ceramic/Glazed	Ceramic Yellow	universal	albedo=0.9569,0.8118,0.1216	roughness=0.4	coating=1	coatingRoughness=0.0	coatingIndex=1.55
+Ceramic/Clay	Clay Yellow	diffuse	n=noise:type=fbm;size=25;octaves=6	t=gradient:input=#n;start=0.7846,0.6656,0.09969;middle=0.8707,0.7387,0.1106;end=0.9569,0.8118,0.1216	albedo=#t	bump=#n	bumpHeight=0.5
+Plastic/Glossy	Plastic Lime Glossy	glossy	albedo=0.6157,0.7961,0.1686	roughness=0.03	index=1.5
+Plastic/Satin	Plastic Lime Satin	glossy	albedo=0.6157,0.7961,0.1686	roughness=0.25	index=1.5
+Plastic/Matte	Plastic Lime Matte	glossy	albedo=0.6157,0.7961,0.1686	roughness=0.55	index=1.5
+Plastic/Grained	Plastic Lime Grained	glossy	n=noise:type=fbm;size=3.5;octaves=2	albedo=0.6157,0.7961,0.1686	roughness=0.35	index=1.5	bump=#n	bumpHeight=0.25
+Plastic/Rubber	Rubber Lime	glossy	n=noise:type=fbm;size=2;octaves=2	albedo=0.4925,0.6369,0.1349	roughness=0.7	index=1.4	bump=#n	bumpHeight=0.08
+Plastic/Translucent	Plastic Lime Translucent	universal	albedo=0.6157,0.7961,0.1686	roughness=0.2	medium=1	mediumColor=0.6157,0.7961,0.1686	mediumRadius=1,0.9,0.8	mediumScale=6
+Paint/Car Paint	Car Paint Lime	universal	albedo=0.6157,0.7961,0.1686	metallic=0.0	roughness=0.35	coating=1	coatingRoughness=0.01
+Paint/Car Paint Metallic	Car Paint Lime Metallic	universal	f=noise:type=cellular;size=0.7;octaves=1	t=gradient:input=#f;start=0.3386,0.4378,0.09275;middle=0.4772,0.617,0.1307;end=0.6157,0.7961,0.1686	albedo=#t	metallic=0.7	roughness=0.32	coating=1	coatingRoughness=0.01
+Paint/Wall	Wall Paint Lime	diffuse	n=noise:type=fbm;size=9;octaves=4	albedo=0.6157,0.7961,0.1686	bump=#n	bumpHeight=0.25
+Paint/Lacquer	Lacquer Lime	universal	n=noise:type=fbm;size=60;octaves=2	albedo=0.6157,0.7961,0.1686	roughness=0.5	coating=1	coatingRoughness=0.03	coatingNormal=0.5,0.5,1
+Ceramic/Glazed	Ceramic Lime	universal	albedo=0.6157,0.7961,0.1686	roughness=0.4	coating=1	coatingRoughness=0.0	coatingIndex=1.55
+Ceramic/Clay	Clay Lime	diffuse	n=noise:type=fbm;size=25;octaves=6	t=gradient:input=#n;start=0.5049,0.6528,0.1383;middle=0.5603,0.7244,0.1535;end=0.6157,0.7961,0.1686	albedo=#t	bump=#n	bumpHeight=0.5
+Plastic/Glossy	Plastic Green Glossy	glossy	albedo=0.1843,0.6039,0.2706	roughness=0.03	index=1.5
+Plastic/Satin	Plastic Green Satin	glossy	albedo=0.1843,0.6039,0.2706	roughness=0.25	index=1.5
+Plastic/Matte	Plastic Green Matte	glossy	albedo=0.1843,0.6039,0.2706	roughness=0.55	index=1.5
+Plastic/Grained	Plastic Green Grained	glossy	n=noise:type=fbm;size=3.5;octaves=2	albedo=0.1843,0.6039,0.2706	roughness=0.35	index=1.5	bump=#n	bumpHeight=0.25
+Plastic/Rubber	Rubber Green	glossy	n=noise:type=fbm;size=2;octaves=2	albedo=0.1475,0.4831,0.2165	roughness=0.7	index=1.4	bump=#n	bumpHeight=0.08
+Plastic/Translucent	Plastic Green Translucent	universal	albedo=0.1843,0.6039,0.2706	roughness=0.2	medium=1	mediumColor=0.1843,0.6039,0.2706	mediumRadius=1,0.9,0.8	mediumScale=6
+Paint/Car Paint	Car Paint Green	universal	albedo=0.1843,0.6039,0.2706	metallic=0.0	roughness=0.35	coating=1	coatingRoughness=0.01
+Paint/Car Paint Metallic	Car Paint Green Metallic	universal	f=noise:type=cellular;size=0.7;octaves=1	t=gradient:input=#f;start=0.1014,0.3322,0.1488;middle=0.1428,0.468,0.2097;end=0.1843,0.6039,0.2706	albedo=#t	metallic=0.7	roughness=0.32	coating=1	coatingRoughness=0.01
+Paint/Wall	Wall Paint Green	diffuse	n=noise:type=fbm;size=9;octaves=4	albedo=0.1843,0.6039,0.2706	bump=#n	bumpHeight=0.25
+Paint/Lacquer	Lacquer Green	universal	n=noise:type=fbm;size=60;octaves=2	albedo=0.1843,0.6039,0.2706	roughness=0.5	coating=1	coatingRoughness=0.03	coatingNormal=0.5,0.5,1
+Ceramic/Glazed	Ceramic Green	universal	albedo=0.1843,0.6039,0.2706	roughness=0.4	coating=1	coatingRoughness=0.0	coatingIndex=1.55
+Ceramic/Clay	Clay Green	diffuse	n=noise:type=fbm;size=25;octaves=6	t=gradient:input=#n;start=0.1511,0.4952,0.2219;middle=0.1677,0.5496,0.2462;end=0.1843,0.6039,0.2706	albedo=#t	bump=#n	bumpHeight=0.5
+Plastic/Glossy	Plastic Forest Glossy	glossy	albedo=0.1137,0.302,0.1686	roughness=0.03	index=1.5
+Plastic/Satin	Plastic Forest Satin	glossy	albedo=0.1137,0.302,0.1686	roughness=0.25	index=1.5
+Plastic/Matte	Plastic Forest Matte	glossy	albedo=0.1137,0.302,0.1686	roughness=0.55	index=1.5
+Plastic/Grained	Plastic Forest Grained	glossy	n=noise:type=fbm;size=3.5;octaves=2	albedo=0.1137,0.302,0.1686	roughness=0.35	index=1.5	bump=#n	bumpHeight=0.25
+Plastic/Rubber	Rubber Forest	glossy	n=noise:type=fbm;size=2;octaves=2	albedo=0.09098,0.2416,0.1349	roughness=0.7	index=1.4	bump=#n	bumpHeight=0.08
+Plastic/Translucent	Plastic Forest Translucent	universal	albedo=0.1137,0.302,0.1686	roughness=0.2	medium=1	mediumColor=0.1137,0.302,0.1686	mediumRadius=1,0.9,0.8	mediumScale=6
+Paint/Car Paint	Car Paint Forest	universal	albedo=0.1137,0.302,0.1686	metallic=0.0	roughness=0.35	coating=1	coatingRoughness=0.01
+Paint/Car Paint Metallic	Car Paint Forest Metallic	universal	f=noise:type=cellular;size=0.7;octaves=1	t=gradient:input=#f;start=0.06255,0.1661,0.09275;middle=0.08814,0.234,0.1307;end=0.1137,0.302,0.1686	albedo=#t	metallic=0.7	roughness=0.32	coating=1	coatingRoughness=0.01
+Paint/Wall	Wall Paint Forest	diffuse	n=noise:type=fbm;size=9;octaves=4	albedo=0.1137,0.302,0.1686	bump=#n	bumpHeight=0.25
+Paint/Lacquer	Lacquer Forest	universal	n=noise:type=fbm;size=60;octaves=2	albedo=0.1137,0.302,0.1686	roughness=0.5	coating=1	coatingRoughness=0.03	coatingNormal=0.5,0.5,1
+Ceramic/Glazed	Ceramic Forest	universal	albedo=0.1137,0.302,0.1686	roughness=0.4	coating=1	coatingRoughness=0.0	coatingIndex=1.55
+Ceramic/Clay	Clay Forest	diffuse	n=noise:type=fbm;size=25;octaves=6	t=gradient:input=#n;start=0.09325,0.2476,0.1383;middle=0.1035,0.2748,0.1535;end=0.1137,0.302,0.1686	albedo=#t	bump=#n	bumpHeight=0.5
+Plastic/Glossy	Plastic Mint Glossy	glossy	albedo=0.5608,0.851,0.7412	roughness=0.03	index=1.5
+Plastic/Satin	Plastic Mint Satin	glossy	albedo=0.5608,0.851,0.7412	roughness=0.25	index=1.5
+Plastic/Matte	Plastic Mint Matte	glossy	albedo=0.5608,0.851,0.7412	roughness=0.55	index=1.5
+Plastic/Grained	Plastic Mint Grained	glossy	n=noise:type=fbm;size=3.5;octaves=2	albedo=0.5608,0.851,0.7412	roughness=0.35	index=1.5	bump=#n	bumpHeight=0.25
+Plastic/Rubber	Rubber Mint	glossy	n=noise:type=fbm;size=2;octaves=2	albedo=0.4486,0.6808,0.5929	roughness=0.7	index=1.4	bump=#n	bumpHeight=0.08
+Plastic/Translucent	Plastic Mint Translucent	universal	albedo=0.5608,0.851,0.7412	roughness=0.2	medium=1	mediumColor=0.5608,0.851,0.7412	mediumRadius=1,0.9,0.8	mediumScale=6
+Paint/Car Paint	Car Paint Mint	universal	albedo=0.5608,0.851,0.7412	metallic=0.0	roughness=0.35	coating=1	coatingRoughness=0.01
+Paint/Car Paint Metallic	Car Paint Mint Metallic	universal	f=noise:type=cellular;size=0.7;octaves=1	t=gradient:input=#f;start=0.3084,0.468,0.4076;middle=0.4346,0.6595,0.5744;end=0.5608,0.851,0.7412	albedo=#t	metallic=0.7	roughness=0.32	coating=1	coatingRoughness=0.01
+Paint/Wall	Wall Paint Mint	diffuse	n=noise:type=fbm;size=9;octaves=4	albedo=0.5608,0.851,0.7412	bump=#n	bumpHeight=0.25
+Paint/Lacquer	Lacquer Mint	universal	n=noise:type=fbm;size=60;octaves=2	albedo=0.5608,0.851,0.7412	roughness=0.5	coating=1	coatingRoughness=0.03	coatingNormal=0.5,0.5,1
+Ceramic/Glazed	Ceramic Mint	universal	albedo=0.5608,0.851,0.7412	roughness=0.4	coating=1	coatingRoughness=0.0	coatingIndex=1.55
+Ceramic/Clay	Clay Mint	diffuse	n=noise:type=fbm;size=25;octaves=6	t=gradient:input=#n;start=0.4598,0.6978,0.6078;middle=0.5103,0.7744,0.6745;end=0.5608,0.851,0.7412	albedo=#t	bump=#n	bumpHeight=0.5
+Plastic/Glossy	Plastic Teal Glossy	glossy	albedo=0.07451,0.5216,0.5412	roughness=0.03	index=1.5
+Plastic/Satin	Plastic Teal Satin	glossy	albedo=0.07451,0.5216,0.5412	roughness=0.25	index=1.5
+Plastic/Matte	Plastic Teal Matte	glossy	albedo=0.07451,0.5216,0.5412	roughness=0.55	index=1.5
+Plastic/Grained	Plastic Teal Grained	glossy	n=noise:type=fbm;size=3.5;octaves=2	albedo=0.07451,0.5216,0.5412	roughness=0.35	index=1.5	bump=#n	bumpHeight=0.25
+Plastic/Rubber	Rubber Teal	glossy	n=noise:type=fbm;size=2;octaves=2	albedo=0.05961,0.4173,0.4329	roughness=0.7	index=1.4	bump=#n	bumpHeight=0.08
+Plastic/Translucent	Plastic Teal Translucent	universal	albedo=0.07451,0.5216,0.5412	roughness=0.2	medium=1	mediumColor=0.07451,0.5216,0.5412	mediumRadius=1,0.9,0.8	mediumScale=6
+Paint/Car Paint	Car Paint Teal	universal	albedo=0.07451,0.5216,0.5412	metallic=0.0	roughness=0.35	coating=1	coatingRoughness=0.01
+Paint/Car Paint Metallic	Car Paint Teal Metallic	universal	f=noise:type=cellular;size=0.7;octaves=1	t=gradient:input=#f;start=0.04098,0.2869,0.2976;middle=0.05775,0.4042,0.4194;end=0.07451,0.5216,0.5412	albedo=#t	metallic=0.7	roughness=0.32	coating=1	coatingRoughness=0.01
+Paint/Wall	Wall Paint Teal	diffuse	n=noise:type=fbm;size=9;octaves=4	albedo=0.07451,0.5216,0.5412	bump=#n	bumpHeight=0.25
+Paint/Lacquer	Lacquer Teal	universal	n=noise:type=fbm;size=60;octaves=2	albedo=0.07451,0.5216,0.5412	roughness=0.5	coating=1	coatingRoughness=0.03	coatingNormal=0.5,0.5,1
+Ceramic/Glazed	Ceramic Teal	universal	albedo=0.07451,0.5216,0.5412	roughness=0.4	coating=1	coatingRoughness=0.0	coatingIndex=1.55
+Ceramic/Clay	Clay Teal	diffuse	n=noise:type=fbm;size=25;octaves=6	t=gradient:input=#n;start=0.0611,0.4277,0.4438;middle=0.0678,0.4746,0.4925;end=0.07451,0.5216,0.5412	albedo=#t	bump=#n	bumpHeight=0.5
+Plastic/Glossy	Plastic Sky Glossy	glossy	albedo=0.3843,0.702,0.9098	roughness=0.03	index=1.5
+Plastic/Satin	Plastic Sky Satin	glossy	albedo=0.3843,0.702,0.9098	roughness=0.25	index=1.5
+Plastic/Matte	Plastic Sky Matte	glossy	albedo=0.3843,0.702,0.9098	roughness=0.55	index=1.5
+Plastic/Grained	Plastic Sky Grained	glossy	n=noise:type=fbm;size=3.5;octaves=2	albedo=0.3843,0.702,0.9098	roughness=0.35	index=1.5	bump=#n	bumpHeight=0.25
+Plastic/Rubber	Rubber Sky	glossy	n=noise:type=fbm;size=2;octaves=2	albedo=0.3075,0.5616,0.7278	roughness=0.7	index=1.4	bump=#n	bumpHeight=0.08
+Plastic/Translucent	Plastic Sky Translucent	universal	albedo=0.3843,0.702,0.9098	roughness=0.2	medium=1	mediumColor=0.3843,0.702,0.9098	mediumRadius=1,0.9,0.8	mediumScale=6
+Paint/Car Paint	Car Paint Sky	universal	albedo=0.3843,0.702,0.9098	metallic=0.0	roughness=0.35	coating=1	coatingRoughness=0.01
+Paint/Car Paint Metallic	Car Paint Sky Metallic	universal	f=noise:type=cellular;size=0.7;octaves=1	t=gradient:input=#f;start=0.2114,0.3861,0.5004;middle=0.2978,0.544,0.7051;end=0.3843,0.702,0.9098	albedo=#t	metallic=0.7	roughness=0.32	coating=1	coatingRoughness=0.01
+Paint/Wall	Wall Paint Sky	diffuse	n=noise:type=fbm;size=9;octaves=4	albedo=0.3843,0.702,0.9098	bump=#n	bumpHeight=0.25
+Paint/Lacquer	Lacquer Sky	universal	n=noise:type=fbm;size=60;octaves=2	albedo=0.3843,0.702,0.9098	roughness=0.5	coating=1	coatingRoughness=0.03	coatingNormal=0.5,0.5,1
+Ceramic/Glazed	Ceramic Sky	universal	albedo=0.3843,0.702,0.9098	roughness=0.4	coating=1	coatingRoughness=0.0	coatingIndex=1.55
+Ceramic/Clay	Clay Sky	diffuse	n=noise:type=fbm;size=25;octaves=6	t=gradient:input=#n;start=0.3151,0.5756,0.746;middle=0.3497,0.6388,0.8279;end=0.3843,0.702,0.9098	albedo=#t	bump=#n	bumpHeight=0.5
+Plastic/Glossy	Plastic Blue Glossy	glossy	albedo=0.1098,0.3333,0.7843	roughness=0.03	index=1.5
+Plastic/Satin	Plastic Blue Satin	glossy	albedo=0.1098,0.3333,0.7843	roughness=0.25	index=1.5
+Plastic/Matte	Plastic Blue Matte	glossy	albedo=0.1098,0.3333,0.7843	roughness=0.55	index=1.5
+Plastic/Grained	Plastic Blue Grained	glossy	n=noise:type=fbm;size=3.5;octaves=2	albedo=0.1098,0.3333,0.7843	roughness=0.35	index=1.5	bump=#n	bumpHeight=0.25
+Plastic/Rubber	Rubber Blue	glossy	n=noise:type=fbm;size=2;octaves=2	albedo=0.08784,0.2667,0.6275	roughness=0.7	index=1.4	bump=#n	bumpHeight=0.08
+Plastic/Translucent	Plastic Blue Translucent	universal	albedo=0.1098,0.3333,0.7843	roughness=0.2	medium=1	mediumColor=0.1098,0.3333,0.7843	mediumRadius=1,0.9,0.8	mediumScale=6
+Paint/Car Paint	Car Paint Blue	universal	albedo=0.1098,0.3333,0.7843	metallic=0.0	roughness=0.35	coating=1	coatingRoughness=0.01
+Paint/Car Paint Metallic	Car Paint Blue Metallic	universal	f=noise:type=cellular;size=0.7;octaves=1	t=gradient:input=#f;start=0.06039,0.1833,0.4314;middle=0.0851,0.2583,0.6078;end=0.1098,0.3333,0.7843	albedo=#t	metallic=0.7	roughness=0.32	coating=1	coatingRoughness=0.01
+Paint/Wall	Wall Paint Blue	diffuse	n=noise:type=fbm;size=9;octaves=4	albedo=0.1098,0.3333,0.7843	bump=#n	bumpHeight=0.25
+Paint/Lacquer	Lacquer Blue	universal	n=noise:type=fbm;size=60;octaves=2	albedo=0.1098,0.3333,0.7843	roughness=0.5	coating=1	coatingRoughness=0.03	coatingNormal=0.5,0.5,1
+Ceramic/Glazed	Ceramic Blue	universal	albedo=0.1098,0.3333,0.7843	roughness=0.4	coating=1	coatingRoughness=0.0	coatingIndex=1.55
+Ceramic/Clay	Clay Blue	diffuse	n=noise:type=fbm;size=25;octaves=6	t=gradient:input=#n;start=0.09004,0.2733,0.6431;middle=0.09992,0.3033,0.7137;end=0.1098,0.3333,0.7843	albedo=#t	bump=#n	bumpHeight=0.5
+Plastic/Glossy	Plastic Navy Glossy	glossy	albedo=0.07843,0.149,0.3137	roughness=0.03	index=1.5
+Plastic/Satin	Plastic Navy Satin	glossy	albedo=0.07843,0.149,0.3137	roughness=0.25	index=1.5
+Plastic/Matte	Plastic Navy Matte	glossy	albedo=0.07843,0.149,0.3137	roughness=0.55	index=1.5
+Plastic/Grained	Plastic Navy Grained	glossy	n=noise:type=fbm;size=3.5;octaves=2	albedo=0.07843,0.149,0.3137	roughness=0.35	index=1.5	bump=#n	bumpHeight=0.25
+Plastic/Rubber	Rubber Navy	glossy	n=noise:type=fbm;size=2;octaves=2	albedo=0.06275,0.1192,0.251	roughness=0.7	index=1.4	bump=#n	bumpHeight=0.08
+Plastic/Translucent	Plastic Navy Translucent	universal	albedo=0.07843,0.149,0.3137	roughness=0.2	medium=1	mediumColor=0.07843,0.149,0.3137	mediumRadius=1,0.9,0.8	mediumScale=6
+Paint/Car Paint	Car Paint Navy	universal	albedo=0.07843,0.149,0.3137	metallic=0.0	roughness=0.35	coating=1	coatingRoughness=0.01
+Paint/Car Paint Metallic	Car Paint Navy Metallic	universal	f=noise:type=cellular;size=0.7;octaves=1	t=gradient:input=#f;start=0.04314,0.08196,0.1725;middle=0.06078,0.1155,0.2431;end=0.07843,0.149,0.3137	albedo=#t	metallic=0.7	roughness=0.32	coating=1	coatingRoughness=0.01
+Paint/Wall	Wall Paint Navy	diffuse	n=noise:type=fbm;size=9;octaves=4	albedo=0.07843,0.149,0.3137	bump=#n	bumpHeight=0.25
+Paint/Lacquer	Lacquer Navy	universal	n=noise:type=fbm;size=60;octaves=2	albedo=0.07843,0.149,0.3137	roughness=0.5	coating=1	coatingRoughness=0.03	coatingNormal=0.5,0.5,1
+Ceramic/Glazed	Ceramic Navy	universal	albedo=0.07843,0.149,0.3137	roughness=0.4	coating=1	coatingRoughness=0.0	coatingIndex=1.55
+Ceramic/Clay	Clay Navy	diffuse	n=noise:type=fbm;size=25;octaves=6	t=gradient:input=#n;start=0.06431,0.1222,0.2573;middle=0.07137,0.1356,0.2855;end=0.07843,0.149,0.3137	albedo=#t	bump=#n	bumpHeight=0.5
+Plastic/Glossy	Plastic Violet Glossy	glossy	albedo=0.3882,0.2039,0.7216	roughness=0.03	index=1.5
+Plastic/Satin	Plastic Violet Satin	glossy	albedo=0.3882,0.2039,0.7216	roughness=0.25	index=1.5
+Plastic/Matte	Plastic Violet Matte	glossy	albedo=0.3882,0.2039,0.7216	roughness=0.55	index=1.5
+Plastic/Grained	Plastic Violet Grained	glossy	n=noise:type=fbm;size=3.5;octaves=2	albedo=0.3882,0.2039,0.7216	roughness=0.35	index=1.5	bump=#n	bumpHeight=0.25
+Plastic/Rubber	Rubber Violet	glossy	n=noise:type=fbm;size=2;octaves=2	albedo=0.3106,0.1631,0.5773	roughness=0.7	index=1.4	bump=#n	bumpHeight=0.08
+Plastic/Translucent	Plastic Violet Translucent	universal	albedo=0.3882,0.2039,0.7216	roughness=0.2	medium=1	mediumColor=0.3882,0.2039,0.7216	mediumRadius=1,0.9,0.8	mediumScale=6
+Paint/Car Paint	Car Paint Violet	universal	albedo=0.3882,0.2039,0.7216	metallic=0.0	roughness=0.35	coating=1	coatingRoughness=0.01
+Paint/Car Paint Metallic	Car Paint Violet Metallic	universal	f=noise:type=cellular;size=0.7;octaves=1	t=gradient:input=#f;start=0.2135,0.1122,0.3969;middle=0.3009,0.158,0.5592;end=0.3882,0.2039,0.7216	albedo=#t	metallic=0.7	roughness=0.32	coating=1	coatingRoughness=0.01
+Paint/Wall	Wall Paint Violet	diffuse	n=noise:type=fbm;size=9;octaves=4	albedo=0.3882,0.2039,0.7216	bump=#n	bumpHeight=0.25
+Paint/Lacquer	Lacquer Violet	universal	n=noise:type=fbm;size=60;octaves=2	albedo=0.3882,0.2039,0.7216	roughness=0.5	coating=1	coatingRoughness=0.03	coatingNormal=0.5,0.5,1
+Ceramic/Glazed	Ceramic Violet	universal	albedo=0.3882,0.2039,0.7216	roughness=0.4	coating=1	coatingRoughness=0.0	coatingIndex=1.55
+Ceramic/Clay	Clay Violet	diffuse	n=noise:type=fbm;size=25;octaves=6	t=gradient:input=#n;start=0.3184,0.1672,0.5917;middle=0.3533,0.1856,0.6566;end=0.3882,0.2039,0.7216	albedo=#t	bump=#n	bumpHeight=0.5
+Plastic/Glossy	Plastic Magenta Glossy	glossy	albedo=0.7608,0.1569,0.5608	roughness=0.03	index=1.5
+Plastic/Satin	Plastic Magenta Satin	glossy	albedo=0.7608,0.1569,0.5608	roughness=0.25	index=1.5
+Plastic/Matte	Plastic Magenta Matte	glossy	albedo=0.7608,0.1569,0.5608	roughness=0.55	index=1.5
+Plastic/Grained	Plastic Magenta Grained	glossy	n=noise:type=fbm;size=3.5;octaves=2	albedo=0.7608,0.1569,0.5608	roughness=0.35	index=1.5	bump=#n	bumpHeight=0.25
+Plastic/Rubber	Rubber Magenta	glossy	n=noise:type=fbm;size=2;octaves=2	albedo=0.6086,0.1255,0.4486	roughness=0.7	index=1.4	bump=#n	bumpHeight=0.08
+Plastic/Translucent	Plastic Magenta Translucent	universal	albedo=0.7608,0.1569,0.5608	roughness=0.2	medium=1	mediumColor=0.7608,0.1569,0.5608	mediumRadius=1,0.9,0.8	mediumScale=6
+Paint/Car Paint	Car Paint Magenta	universal	albedo=0.7608,0.1569,0.5608	metallic=0.0	roughness=0.35	coating=1	coatingRoughness=0.01
+Paint/Car Paint Metallic	Car Paint Magenta Metallic	universal	f=noise:type=cellular;size=0.7;octaves=1	t=gradient:input=#f;start=0.4184,0.08627,0.3084;middle=0.5896,0.1216,0.4346;end=0.7608,0.1569,0.5608	albedo=#t	metallic=0.7	roughness=0.32	coating=1	coatingRoughness=0.01
+Paint/Wall	Wall Paint Magenta	diffuse	n=noise:type=fbm;size=9;octaves=4	albedo=0.7608,0.1569,0.5608	bump=#n	bumpHeight=0.25
+Paint/Lacquer	Lacquer Magenta	universal	n=noise:type=fbm;size=60;octaves=2	albedo=0.7608,0.1569,0.5608	roughness=0.5	coating=1	coatingRoughness=0.03	coatingNormal=0.5,0.5,1
+Ceramic/Glazed	Ceramic Magenta	universal	albedo=0.7608,0.1569,0.5608	roughness=0.4	coating=1	coatingRoughness=0.0	coatingIndex=1.55
+Ceramic/Clay	Clay Magenta	diffuse	n=noise:type=fbm;size=25;octaves=6	t=gradient:input=#n;start=0.6238,0.1286,0.4598;middle=0.6923,0.1427,0.5103;end=0.7608,0.1569,0.5608	albedo=#t	bump=#n	bumpHeight=0.5
+Plastic/Glossy	Plastic Pink Glossy	glossy	albedo=0.9451,0.6078,0.7412	roughness=0.03	index=1.5
+Plastic/Satin	Plastic Pink Satin	glossy	albedo=0.9451,0.6078,0.7412	roughness=0.25	index=1.5
+Plastic/Matte	Plastic Pink Matte	glossy	albedo=0.9451,0.6078,0.7412	roughness=0.55	index=1.5
+Plastic/Grained	Plastic Pink Grained	glossy	n=noise:type=fbm;size=3.5;octaves=2	albedo=0.9451,0.6078,0.7412	roughness=0.35	index=1.5	bump=#n	bumpHeight=0.25
+Plastic/Rubber	Rubber Pink	glossy	n=noise:type=fbm;size=2;octaves=2	albedo=0.7561,0.4863,0.5929	roughness=0.7	index=1.4	bump=#n	bumpHeight=0.08
+Plastic/Translucent	Plastic Pink Translucent	universal	albedo=0.9451,0.6078,0.7412	roughness=0.2	medium=1	mediumColor=0.9451,0.6078,0.7412	mediumRadius=1,0.9,0.8	mediumScale=6
+Paint/Car Paint	Car Paint Pink	universal	albedo=0.9451,0.6078,0.7412	metallic=0.0	roughness=0.35	coating=1	coatingRoughness=0.01
+Paint/Car Paint Metallic	Car Paint Pink Metallic	universal	f=noise:type=cellular;size=0.7;octaves=1	t=gradient:input=#f;start=0.5198,0.3343,0.4076;middle=0.7325,0.4711,0.5744;end=0.9451,0.6078,0.7412	albedo=#t	metallic=0.7	roughness=0.32	coating=1	coatingRoughness=0.01
+Paint/Wall	Wall Paint Pink	diffuse	n=noise:type=fbm;size=9;octaves=4	albedo=0.9451,0.6078,0.7412	bump=#n	bumpHeight=0.25
+Paint/Lacquer	Lacquer Pink	universal	n=noise:type=fbm;size=60;octaves=2	albedo=0.9451,0.6078,0.7412	roughness=0.5	coating=1	coatingRoughness=0.03	coatingNormal=0.5,0.5,1
+Ceramic/Glazed	Ceramic Pink	universal	albedo=0.9451,0.6078,0.7412	roughness=0.4	coating=1	coatingRoughness=0.0	coatingIndex=1.55
+Ceramic/Clay	Clay Pink	diffuse	n=noise:type=fbm;size=25;octaves=6	t=gradient:input=#n;start=0.775,0.4984,0.6078;middle=0.86,0.5531,0.6745;end=0.9451,0.6078,0.7412	albedo=#t	bump=#n	bumpHeight=0.5
+Plastic/Glossy	Plastic Brown Glossy	glossy	albedo=0.4157,0.2549,0.149	roughness=0.03	index=1.5
+Plastic/Satin	Plastic Brown Satin	glossy	albedo=0.4157,0.2549,0.149	roughness=0.25	index=1.5
+Plastic/Matte	Plastic Brown Matte	glossy	albedo=0.4157,0.2549,0.149	roughness=0.55	index=1.5
+Plastic/Grained	Plastic Brown Grained	glossy	n=noise:type=fbm;size=3.5;octaves=2	albedo=0.4157,0.2549,0.149	roughness=0.35	index=1.5	bump=#n	bumpHeight=0.25
+Plastic/Rubber	Rubber Brown	glossy	n=noise:type=fbm;size=2;octaves=2	albedo=0.3325,0.2039,0.1192	roughness=0.7	index=1.4	bump=#n	bumpHeight=0.08
+Plastic/Translucent	Plastic Brown Translucent	universal	albedo=0.4157,0.2549,0.149	roughness=0.2	medium=1	mediumColor=0.4157,0.2549,0.149	mediumRadius=1,0.9,0.8	mediumScale=6
+Paint/Car Paint	Car Paint Brown	universal	albedo=0.4157,0.2549,0.149	metallic=0.0	roughness=0.35	coating=1	coatingRoughness=0.01
+Paint/Car Paint Metallic	Car Paint Brown Metallic	universal	f=noise:type=cellular;size=0.7;octaves=1	t=gradient:input=#f;start=0.2286,0.1402,0.08196;middle=0.3222,0.1975,0.1155;end=0.4157,0.2549,0.149	albedo=#t	metallic=0.7	roughness=0.32	coating=1	coatingRoughness=0.01
+Paint/Wall	Wall Paint Brown	diffuse	n=noise:type=fbm;size=9;octaves=4	albedo=0.4157,0.2549,0.149	bump=#n	bumpHeight=0.25
+Paint/Lacquer	Lacquer Brown	universal	n=noise:type=fbm;size=60;octaves=2	albedo=0.4157,0.2549,0.149	roughness=0.5	coating=1	coatingRoughness=0.03	coatingNormal=0.5,0.5,1
+Ceramic/Glazed	Ceramic Brown	universal	albedo=0.4157,0.2549,0.149	roughness=0.4	coating=1	coatingRoughness=0.0	coatingIndex=1.55
+Ceramic/Clay	Clay Brown	diffuse	n=noise:type=fbm;size=25;octaves=6	t=gradient:input=#n;start=0.3409,0.209,0.1222;middle=0.3783,0.232,0.1356;end=0.4157,0.2549,0.149	albedo=#t	bump=#n	bumpHeight=0.5
+Plastic/Glossy	Plastic Beige Glossy	glossy	albedo=0.8235,0.7059,0.549	roughness=0.03	index=1.5
+Plastic/Satin	Plastic Beige Satin	glossy	albedo=0.8235,0.7059,0.549	roughness=0.25	index=1.5
+Plastic/Matte	Plastic Beige Matte	glossy	albedo=0.8235,0.7059,0.549	roughness=0.55	index=1.5
+Plastic/Grained	Plastic Beige Grained	glossy	n=noise:type=fbm;size=3.5;octaves=2	albedo=0.8235,0.7059,0.549	roughness=0.35	index=1.5	bump=#n	bumpHeight=0.25
+Plastic/Rubber	Rubber Beige	glossy	n=noise:type=fbm;size=2;octaves=2	albedo=0.6588,0.5647,0.4392	roughness=0.7	index=1.4	bump=#n	bumpHeight=0.08
+Plastic/Translucent	Plastic Beige Translucent	universal	albedo=0.8235,0.7059,0.549	roughness=0.2	medium=1	mediumColor=0.8235,0.7059,0.549	mediumRadius=1,0.9,0.8	mediumScale=6
+Paint/Car Paint	Car Paint Beige	universal	albedo=0.8235,0.7059,0.549	metallic=0.0	roughness=0.35	coating=1	coatingRoughness=0.01
+Paint/Car Paint Metallic	Car Paint Beige Metallic	universal	f=noise:type=cellular;size=0.7;octaves=1	t=gradient:input=#f;start=0.4529,0.3882,0.302;middle=0.6382,0.5471,0.4255;end=0.8235,0.7059,0.549	albedo=#t	metallic=0.7	roughness=0.32	coating=1	coatingRoughness=0.01
+Paint/Wall	Wall Paint Beige	diffuse	n=noise:type=fbm;size=9;octaves=4	albedo=0.8235,0.7059,0.549	bump=#n	bumpHeight=0.25
+Paint/Lacquer	Lacquer Beige	universal	n=noise:type=fbm;size=60;octaves=2	albedo=0.8235,0.7059,0.549	roughness=0.5	coating=1	coatingRoughness=0.03	coatingNormal=0.5,0.5,1
+Ceramic/Glazed	Ceramic Beige	universal	albedo=0.8235,0.7059,0.549	roughness=0.4	coating=1	coatingRoughness=0.0	coatingIndex=1.55
+Ceramic/Clay	Clay Beige	diffuse	n=noise:type=fbm;size=25;octaves=6	t=gradient:input=#n;start=0.6753,0.5788,0.4502;middle=0.7494,0.6424,0.4996;end=0.8235,0.7059,0.549	albedo=#t	bump=#n	bumpHeight=0.5
+Glass/Clear	Glass Clear	specular	albedo=1,1,1	roughness=0.0	index=1.52
+Glass/Frosted	Glass Clear Frosted	specular	albedo=1,1,1	roughness=0.3	index=1.52
+Glass/Thin	Glass Clear Pane	specular	albedo=1,1,1	roughness=0.0	index=1.52	thinWall=1
+Glass/Structured	Glass Clear Rippled	specular	n=noise:type=fbm;size=25;octaves=2	albedo=1,1,1	roughness=0.0	index=1.52	bump=#n	bumpHeight=2.0
+Glass/Tinted	Glass Clear Solid Tint	specular	albedo=1,1,1	roughness=0.0	index=1.52	transmissionColor=0.98,0.98,0.98	transmissionDepth=30
+Glass/Clear	Glass Green	specular	albedo=0.749,0.9098,0.8	roughness=0.0	index=1.52
+Glass/Frosted	Glass Green Frosted	specular	albedo=0.749,0.9098,0.8	roughness=0.3	index=1.52
+Glass/Thin	Glass Green Pane	specular	albedo=0.749,0.9098,0.8	roughness=0.0	index=1.52	thinWall=1
+Glass/Structured	Glass Green Rippled	specular	n=noise:type=fbm;size=25;octaves=2	albedo=0.749,0.9098,0.8	roughness=0.0	index=1.52	bump=#n	bumpHeight=2.0
+Glass/Tinted	Glass Green Solid Tint	specular	albedo=1,1,1	roughness=0.0	index=1.52	transmissionColor=0.734,0.8916,0.784	transmissionDepth=30
+Glass/Clear	Glass Bottle Green	specular	albedo=0.1843,0.5412,0.3059	roughness=0.0	index=1.52
+Glass/Frosted	Glass Bottle Green Frosted	specular	albedo=0.1843,0.5412,0.3059	roughness=0.3	index=1.52
+Glass/Thin	Glass Bottle Green Pane	specular	albedo=0.1843,0.5412,0.3059	roughness=0.0	index=1.52	thinWall=1
+Glass/Structured	Glass Bottle Green Rippled	specular	n=noise:type=fbm;size=25;octaves=2	albedo=0.1843,0.5412,0.3059	roughness=0.0	index=1.52	bump=#n	bumpHeight=2.0
+Glass/Tinted	Glass Bottle Green Solid Tint	specular	albedo=1,1,1	roughness=0.0	index=1.52	transmissionColor=0.1806,0.5304,0.2998	transmissionDepth=30
+Glass/Clear	Glass Amber	specular	albedo=0.851,0.5412,0.1686	roughness=0.0	index=1.52
+Glass/Frosted	Glass Amber Frosted	specular	albedo=0.851,0.5412,0.1686	roughness=0.3	index=1.52
+Glass/Thin	Glass Amber Pane	specular	albedo=0.851,0.5412,0.1686	roughness=0.0	index=1.52	thinWall=1
+Glass/Structured	Glass Amber Rippled	specular	n=noise:type=fbm;size=25;octaves=2	albedo=0.851,0.5412,0.1686	roughness=0.0	index=1.52	bump=#n	bumpHeight=2.0
+Glass/Tinted	Glass Amber Solid Tint	specular	albedo=1,1,1	roughness=0.0	index=1.52	transmissionColor=0.834,0.5304,0.1653	transmissionDepth=30
+Glass/Clear	Glass Blue	specular	albedo=0.3569,0.6078,0.9176	roughness=0.0	index=1.52
+Glass/Frosted	Glass Blue Frosted	specular	albedo=0.3569,0.6078,0.9176	roughness=0.3	index=1.52
+Glass/Thin	Glass Blue Pane	specular	albedo=0.3569,0.6078,0.9176	roughness=0.0	index=1.52	thinWall=1
+Glass/Structured	Glass Blue Rippled	specular	n=noise:type=fbm;size=25;octaves=2	albedo=0.3569,0.6078,0.9176	roughness=0.0	index=1.52	bump=#n	bumpHeight=2.0
+Glass/Tinted	Glass Blue Solid Tint	specular	albedo=1,1,1	roughness=0.0	index=1.52	transmissionColor=0.3497,0.5957,0.8993	transmissionDepth=30
+Glass/Clear	Glass Cobalt	specular	albedo=0.1098,0.2471,0.7216	roughness=0.0	index=1.52
+Glass/Frosted	Glass Cobalt Frosted	specular	albedo=0.1098,0.2471,0.7216	roughness=0.3	index=1.52
+Glass/Thin	Glass Cobalt Pane	specular	albedo=0.1098,0.2471,0.7216	roughness=0.0	index=1.52	thinWall=1
+Glass/Structured	Glass Cobalt Rippled	specular	n=noise:type=fbm;size=25;octaves=2	albedo=0.1098,0.2471,0.7216	roughness=0.0	index=1.52	bump=#n	bumpHeight=2.0
+Glass/Tinted	Glass Cobalt Solid Tint	specular	albedo=1,1,1	roughness=0.0	index=1.52	transmissionColor=0.1076,0.2421,0.7071	transmissionDepth=30
+Glass/Clear	Glass Red	specular	albedo=0.8157,0.1412,0.1686	roughness=0.0	index=1.52
+Glass/Frosted	Glass Red Frosted	specular	albedo=0.8157,0.1412,0.1686	roughness=0.3	index=1.52
+Glass/Thin	Glass Red Pane	specular	albedo=0.8157,0.1412,0.1686	roughness=0.0	index=1.52	thinWall=1
+Glass/Structured	Glass Red Rippled	specular	n=noise:type=fbm;size=25;octaves=2	albedo=0.8157,0.1412,0.1686	roughness=0.0	index=1.52	bump=#n	bumpHeight=2.0
+Glass/Tinted	Glass Red Solid Tint	specular	albedo=1,1,1	roughness=0.0	index=1.52	transmissionColor=0.7994,0.1384,0.1653	transmissionDepth=30
+Glass/Clear	Glass Smoke	specular	albedo=0.4275,0.4471,0.4706	roughness=0.0	index=1.52
+Glass/Frosted	Glass Smoke Frosted	specular	albedo=0.4275,0.4471,0.4706	roughness=0.3	index=1.52
+Glass/Thin	Glass Smoke Pane	specular	albedo=0.4275,0.4471,0.4706	roughness=0.0	index=1.52	thinWall=1
+Glass/Structured	Glass Smoke Rippled	specular	n=noise:type=fbm;size=25;octaves=2	albedo=0.4275,0.4471,0.4706	roughness=0.0	index=1.52	bump=#n	bumpHeight=2.0
+Glass/Tinted	Glass Smoke Solid Tint	specular	albedo=1,1,1	roughness=0.0	index=1.52	transmissionColor=0.4189,0.4381,0.4612	transmissionDepth=30
+Glass/Clear	Glass Pink	specular	albedo=0.9529,0.7059,0.7843	roughness=0.0	index=1.52
+Glass/Frosted	Glass Pink Frosted	specular	albedo=0.9529,0.7059,0.7843	roughness=0.3	index=1.52
+Glass/Thin	Glass Pink Pane	specular	albedo=0.9529,0.7059,0.7843	roughness=0.0	index=1.52	thinWall=1
+Glass/Structured	Glass Pink Rippled	specular	n=noise:type=fbm;size=25;octaves=2	albedo=0.9529,0.7059,0.7843	roughness=0.0	index=1.52	bump=#n	bumpHeight=2.0
+Glass/Tinted	Glass Pink Solid Tint	specular	albedo=1,1,1	roughness=0.0	index=1.52	transmissionColor=0.9339,0.6918,0.7686	transmissionDepth=30
+Glass/Clear	Glass Violet	specular	albedo=0.6039,0.4353,0.8784	roughness=0.0	index=1.52
+Glass/Frosted	Glass Violet Frosted	specular	albedo=0.6039,0.4353,0.8784	roughness=0.3	index=1.52
+Glass/Thin	Glass Violet Pane	specular	albedo=0.6039,0.4353,0.8784	roughness=0.0	index=1.52	thinWall=1
+Glass/Structured	Glass Violet Rippled	specular	n=noise:type=fbm;size=25;octaves=2	albedo=0.6039,0.4353,0.8784	roughness=0.0	index=1.52	bump=#n	bumpHeight=2.0
+Glass/Tinted	Glass Violet Solid Tint	specular	albedo=1,1,1	roughness=0.0	index=1.52	transmissionColor=0.5918,0.4266,0.8609	transmissionDepth=30
+Glass/Clear	Glass Aqua	specular	albedo=0.5412,0.8745,0.902	roughness=0.0	index=1.52
+Glass/Frosted	Glass Aqua Frosted	specular	albedo=0.5412,0.8745,0.902	roughness=0.3	index=1.52
+Glass/Thin	Glass Aqua Pane	specular	albedo=0.5412,0.8745,0.902	roughness=0.0	index=1.52	thinWall=1
+Glass/Structured	Glass Aqua Rippled	specular	n=noise:type=fbm;size=25;octaves=2	albedo=0.5412,0.8745,0.902	roughness=0.0	index=1.52	bump=#n	bumpHeight=2.0
+Glass/Tinted	Glass Aqua Solid Tint	specular	albedo=1,1,1	roughness=0.0	index=1.52	transmissionColor=0.5304,0.857,0.8839	transmissionDepth=30
+Glass/Clear	Glass Yellow	specular	albedo=0.949,0.8627,0.4157	roughness=0.0	index=1.52
+Glass/Frosted	Glass Yellow Frosted	specular	albedo=0.949,0.8627,0.4157	roughness=0.3	index=1.52
+Glass/Thin	Glass Yellow Pane	specular	albedo=0.949,0.8627,0.4157	roughness=0.0	index=1.52	thinWall=1
+Glass/Structured	Glass Yellow Rippled	specular	n=noise:type=fbm;size=25;octaves=2	albedo=0.949,0.8627,0.4157	roughness=0.0	index=1.52	bump=#n	bumpHeight=2.0
+Glass/Tinted	Glass Yellow Solid Tint	specular	albedo=1,1,1	roughness=0.0	index=1.52	transmissionColor=0.93,0.8455,0.4074	transmissionDepth=30
+Glass/Gems	Diamond	specular	albedo=1,1,1	roughness=0.0	index=2.417	abbe=55
+Glass/Gems	Sapphire	specular	albedo=0.1647,0.3098,0.7686	roughness=0.0	index=1.77	abbe=72
+Glass/Gems	Ruby	specular	albedo=0.7686,0.07059,0.1843	roughness=0.0	index=1.77	abbe=72
+Glass/Gems	Emerald	specular	albedo=0.1216,0.6118,0.3529	roughness=0.0	index=1.58	abbe=45
+Glass/Gems	Amethyst	specular	albedo=0.6039,0.3725,0.8157	roughness=0.0	index=1.55	abbe=70
+Glass/Gems	Topaz	specular	albedo=0.9412,0.6902,0.2902	roughness=0.0	index=1.62	abbe=60
+Glass/Gems	Aquamarine	specular	albedo=0.6039,0.8745,0.9098	roughness=0.0	index=1.57	abbe=60
+Glass/Gems	Citrine	specular	albedo=0.9529,0.8118,0.3333	roughness=0.0	index=1.55	abbe=70
+Glass/Gems	Zircon	specular	albedo=0.8118,0.9098,0.9529	roughness=0.0	index=1.92	abbe=48
+Glass/Gems	Quartz	specular	albedo=0.9843,0.9843,0.9843	roughness=0.0	index=1.544	abbe=70
+Glass/Gems	Peridot	specular	albedo=0.6627,0.7882,0.2314	roughness=0.0	index=1.67	abbe=50
+Glass/Gems	Garnet	specular	albedo=0.5412,0.08627,0.149	roughness=0.0	index=1.79	abbe=50
+Glass/Gems	Crystal Glass	specular	albedo=1,1,1	roughness=0.0	index=1.62	abbe=36
+Glass/Gems	Flint Glass	specular	albedo=1,1,1	roughness=0.0	index=1.75	abbe=27
+Cloth/Velvet	Velvet White	universal	albedo=0.5694,0.5694,0.5624	specular=0.1,0.1,0.1	roughness=0.8	sheen=0.9694,0.9694,0.9624	sheenRoughness=0.35
+Cloth/Cotton	Cotton White	universal	n=noise:type=fbm;size=1.5;octaves=2	albedo=0.949,0.949,0.9373	specular=0.2,0.2,0.2	roughness=0.85	sheen=0.3796,0.3796,0.3749	sheenRoughness=0.6	bump=#n	bumpHeight=0.12
+Cloth/Silk	Silk White	universal	albedo=0.949,0.949,0.9373	roughness=0.32	anisotropy=0.6	sheen=0.9796,0.9796,0.9749	sheenRoughness=0.2
+Cloth/Felt	Felt White	universal	n=noise:type=fbm;size=4;octaves=6	t=gradient:input=#n;start=0.6643,0.6643,0.6561;middle=0.8067,0.8067,0.7967;end=0.949,0.949,0.9373	albedo=#t	specular=0,0,0	roughness=1.0	sheen=0.6643,0.6643,0.6561	sheenRoughness=0.8	bump=#n	bumpHeight=0.5
+Cloth/Leather	Leather White	glossy	n=noise:type=cellular;size=5;octaves=3	albedo=0.7118,0.7118,0.7029	roughness=0.38	index=1.45	bump=#n	bumpHeight=0.35
+Cloth/Velvet	Velvet Ivory	universal	albedo=0.5624,0.5412,0.4871	specular=0.1,0.1,0.1	roughness=0.8	sheen=0.9624,0.9412,0.8871	sheenRoughness=0.35
+Cloth/Cotton	Cotton Ivory	universal	n=noise:type=fbm;size=1.5;octaves=2	albedo=0.9373,0.902,0.8118	specular=0.2,0.2,0.2	roughness=0.85	sheen=0.3749,0.3608,0.3247	sheenRoughness=0.6	bump=#n	bumpHeight=0.12
+Cloth/Silk	Silk Ivory	universal	albedo=0.9373,0.902,0.8118	roughness=0.32	anisotropy=0.6	sheen=0.9749,0.9608,0.9247	sheenRoughness=0.2
+Cloth/Felt	Felt Ivory	universal	n=noise:type=fbm;size=4;octaves=6	t=gradient:input=#n;start=0.6561,0.6314,0.5682;middle=0.7967,0.7667,0.69;end=0.9373,0.902,0.8118	albedo=#t	specular=0,0,0	roughness=1.0	sheen=0.6561,0.6314,0.5682	sheenRoughness=0.8	bump=#n	bumpHeight=0.5
+Cloth/Leather	Leather Ivory	glossy	n=noise:type=cellular;size=5;octaves=3	albedo=0.7029,0.6765,0.6088	roughness=0.38	index=1.45	bump=#n	bumpHeight=0.35
+Cloth/Velvet	Velvet Grey	universal	albedo=0.2918,0.2988,0.3082	specular=0.1,0.1,0.1	roughness=0.8	sheen=0.6918,0.6988,0.7082	sheenRoughness=0.35
+Cloth/Cotton	Cotton Grey	universal	n=noise:type=fbm;size=1.5;octaves=2	albedo=0.4863,0.498,0.5137	specular=0.2,0.2,0.2	roughness=0.85	sheen=0.1945,0.1992,0.2055	sheenRoughness=0.6	bump=#n	bumpHeight=0.12
+Cloth/Silk	Silk Grey	universal	albedo=0.4863,0.498,0.5137	roughness=0.32	anisotropy=0.6	sheen=0.7945,0.7992,0.8055	sheenRoughness=0.2
+Cloth/Felt	Felt Grey	universal	n=noise:type=fbm;size=4;octaves=6	t=gradient:input=#n;start=0.3404,0.3486,0.3596;middle=0.4133,0.4233,0.4367;end=0.4863,0.498,0.5137	albedo=#t	specular=0,0,0	roughness=1.0	sheen=0.3404,0.3486,0.3596	sheenRoughness=0.8	bump=#n	bumpHeight=0.5
+Cloth/Leather	Leather Grey	glossy	n=noise:type=cellular;size=5;octaves=3	albedo=0.3647,0.3735,0.3853	roughness=0.38	index=1.45	bump=#n	bumpHeight=0.35
+Cloth/Velvet	Velvet Anthracite	universal	albedo=0.1224,0.1294,0.1388	specular=0.1,0.1,0.1	roughness=0.8	sheen=0.5224,0.5294,0.5388	sheenRoughness=0.35
+Cloth/Cotton	Cotton Anthracite	universal	n=noise:type=fbm;size=1.5;octaves=2	albedo=0.2039,0.2157,0.2314	specular=0.2,0.2,0.2	roughness=0.85	sheen=0.08157,0.08627,0.09255	sheenRoughness=0.6	bump=#n	bumpHeight=0.12
+Cloth/Silk	Silk Anthracite	universal	albedo=0.2039,0.2157,0.2314	roughness=0.32	anisotropy=0.6	sheen=0.6816,0.6863,0.6925	sheenRoughness=0.2
+Cloth/Felt	Felt Anthracite	universal	n=noise:type=fbm;size=4;octaves=6	t=gradient:input=#n;start=0.1427,0.151,0.162;middle=0.1733,0.1833,0.1967;end=0.2039,0.2157,0.2314	albedo=#t	specular=0,0,0	roughness=1.0	sheen=0.1427,0.151,0.162	sheenRoughness=0.8	bump=#n	bumpHeight=0.5
+Cloth/Leather	Leather Anthracite	glossy	n=noise:type=cellular;size=5;octaves=3	albedo=0.1529,0.1618,0.1735	roughness=0.38	index=1.45	bump=#n	bumpHeight=0.35
+Cloth/Velvet	Velvet Black	universal	albedo=0.03765,0.04,0.04471	specular=0.1,0.1,0.1	roughness=0.8	sheen=0.4376,0.44,0.4447	sheenRoughness=0.35
+Cloth/Cotton	Cotton Black	universal	n=noise:type=fbm;size=1.5;octaves=2	albedo=0.06275,0.06667,0.07451	specular=0.2,0.2,0.2	roughness=0.85	sheen=0.0251,0.02667,0.0298	sheenRoughness=0.6	bump=#n	bumpHeight=0.12
+Cloth/Silk	Silk Black	universal	albedo=0.06275,0.06667,0.07451	roughness=0.32	anisotropy=0.6	sheen=0.6251,0.6267,0.6298	sheenRoughness=0.2
+Cloth/Felt	Felt Black	universal	n=noise:type=fbm;size=4;octaves=6	t=gradient:input=#n;start=0.04392,0.04667,0.05216;middle=0.05333,0.05667,0.06333;end=0.06275,0.06667,0.07451	albedo=#t	specular=0,0,0	roughness=1.0	sheen=0.04392,0.04667,0.05216	sheenRoughness=0.8	bump=#n	bumpHeight=0.5
+Cloth/Leather	Leather Black	glossy	n=noise:type=cellular;size=5;octaves=3	albedo=0.04706,0.05,0.05588	roughness=0.38	index=1.45	bump=#n	bumpHeight=0.35
+Cloth/Velvet	Velvet Red	universal	albedo=0.4518,0.06353,0.07294	specular=0.1,0.1,0.1	roughness=0.8	sheen=0.8518,0.4635,0.4729	sheenRoughness=0.35
+Cloth/Cotton	Cotton Red	universal	n=noise:type=fbm;size=1.5;octaves=2	albedo=0.7529,0.1059,0.1216	specular=0.2,0.2,0.2	roughness=0.85	sheen=0.3012,0.04235,0.04863	sheenRoughness=0.6	bump=#n	bumpHeight=0.12
+Cloth/Silk	Silk Red	universal	albedo=0.7529,0.1059,0.1216	roughness=0.32	anisotropy=0.6	sheen=0.9012,0.6424,0.6486	sheenRoughness=0.2
+Cloth/Felt	Felt Red	universal	n=noise:type=fbm;size=4;octaves=6	t=gradient:input=#n;start=0.5271,0.07412,0.0851;middle=0.64,0.09,0.1033;end=0.7529,0.1059,0.1216	albedo=#t	specular=0,0,0	roughness=1.0	sheen=0.5271,0.07412,0.0851	sheenRoughness=0.8	bump=#n	bumpHeight=0.5
+Cloth/Leather	Leather Red	glossy	n=noise:type=cellular;size=5;octaves=3	albedo=0.5647,0.07941,0.09118	roughness=0.38	index=1.45	bump=#n	bumpHeight=0.35
+Cloth/Velvet	Velvet Crimson	universal	albedo=0.3294,0.04235,0.08941	specular=0.1,0.1,0.1	roughness=0.8	sheen=0.7294,0.4424,0.4894	sheenRoughness=0.35
+Cloth/Cotton	Cotton Crimson	universal	n=noise:type=fbm;size=1.5;octaves=2	albedo=0.549,0.07059,0.149	specular=0.2,0.2,0.2	roughness=0.85	sheen=0.2196,0.02824,0.05961	sheenRoughness=0.6	bump=#n	bumpHeight=0.12
+Cloth/Silk	Silk Crimson	universal	albedo=0.549,0.07059,0.149	roughness=0.32	anisotropy=0.6	sheen=0.8196,0.6282,0.6596	sheenRoughness=0.2
+Cloth/Felt	Felt Crimson	universal	n=noise:type=fbm;size=4;octaves=6	t=gradient:input=#n;start=0.3843,0.04941,0.1043;middle=0.4667,0.06,0.1267;end=0.549,0.07059,0.149	albedo=#t	specular=0,0,0	roughness=1.0	sheen=0.3843,0.04941,0.1043	sheenRoughness=0.8	bump=#n	bumpHeight=0.5
+Cloth/Leather	Leather Crimson	glossy	n=noise:type=cellular;size=5;octaves=3	albedo=0.4118,0.05294,0.1118	roughness=0.38	index=1.45	bump=#n	bumpHeight=0.35
+Cloth/Velvet	Velvet Orange	universal	albedo=0.5459,0.2353,0.06353	specular=0.1,0.1,0.1	roughness=0.8	sheen=0.9459,0.6353,0.4635	sheenRoughness=0.35
+Cloth/Cotton	Cotton Orange	universal	n=noise:type=fbm;size=1.5;octaves=2	albedo=0.9098,0.3922,0.1059	specular=0.2,0.2,0.2	roughness=0.85	sheen=0.3639,0.1569,0.04235	sheenRoughness=0.6	bump=#n	bumpHeight=0.12
+Cloth/Silk	Silk Orange	universal	albedo=0.9098,0.3922,0.1059	roughness=0.32	anisotropy=0.6	sheen=0.9639,0.7569,0.6424	sheenRoughness=0.2
+Cloth/Felt	Felt Orange	universal	n=noise:type=fbm;size=4;octaves=6	t=gradient:input=#n;start=0.6369,0.2745,0.07412;middle=0.7733,0.3333,0.09;end=0.9098,0.3922,0.1059	albedo=#t	specular=0,0,0	roughness=1.0	sheen=0.6369,0.2745,0.07412	sheenRoughness=0.8	bump=#n	bumpHeight=0.5
+Cloth/Leather	Leather Orange	glossy	n=noise:type=cellular;size=5;octaves=3	albedo=0.6824,0.2941,0.07941	roughness=0.38	index=1.45	bump=#n	bumpHeight=0.35
+Cloth/Velvet	Velvet Amber	universal	albedo=0.5694,0.3788,0.06588	specular=0.1,0.1,0.1	roughness=0.8	sheen=0.9694,0.7788,0.4659	sheenRoughness=0.35
+Cloth/Cotton	Cotton Amber	universal	n=noise:type=fbm;size=1.5;octaves=2	albedo=0.949,0.6314,0.1098	specular=0.2,0.2,0.2	roughness=0.85	sheen=0.3796,0.2525,0.04392	sheenRoughness=0.6	bump=#n	bumpHeight=0.12
+Cloth/Silk	Silk Amber	universal	albedo=0.949,0.6314,0.1098	roughness=0.32	anisotropy=0.6	sheen=0.9796,0.8525,0.6439	sheenRoughness=0.2
+Cloth/Felt	Felt Amber	universal	n=noise:type=fbm;size=4;octaves=6	t=gradient:input=#n;start=0.6643,0.442,0.07686;middle=0.8067,0.5367,0.09333;end=0.949,0.6314,0.1098	albedo=#t	specular=0,0,0	roughness=1.0	sheen=0.6643,0.442,0.07686	sheenRoughness=0.8	bump=#n	bumpHeight=0.5
+Cloth/Leather	Leather Amber	glossy	n=noise:type=cellular;size=5;octaves=3	albedo=0.7118,0.4735,0.08235	roughness=0.38	index=1.45	bump=#n	bumpHeight=0.35
+Cloth/Velvet	Velvet Forest	universal	albedo=0.06824,0.1812,0.1012	specular=0.1,0.1,0.1	roughness=0.8	sheen=0.4682,0.5812,0.5012	sheenRoughness=0.35
+Cloth/Cotton	Cotton Forest	universal	n=noise:type=fbm;size=1.5;octaves=2	albedo=0.1137,0.302,0.1686	specular=0.2,0.2,0.2	roughness=0.85	sheen=0.04549,0.1208,0.06745	sheenRoughness=0.6	bump=#n	bumpHeight=0.12
+Cloth/Silk	Silk Forest	universal	albedo=0.1137,0.302,0.1686	roughness=0.32	anisotropy=0.6	sheen=0.6455,0.7208,0.6675	sheenRoughness=0.2
+Cloth/Felt	Felt Forest	universal	n=noise:type=fbm;size=4;octaves=6	t=gradient:input=#n;start=0.07961,0.2114,0.118;middle=0.09667,0.2567,0.1433;end=0.1137,0.302,0.1686	albedo=#t	specular=0,0,0	roughness=1.0	sheen=0.07961,0.2114,0.118	sheenRoughness=0.8	bump=#n	bumpHeight=0.5
+Cloth/Leather	Leather Forest	glossy	n=noise:type=cellular;size=5;octaves=3	albedo=0.08529,0.2265,0.1265	roughness=0.38	index=1.45	bump=#n	bumpHeight=0.35
+Cloth/Velvet	Velvet Teal	universal	albedo=0.04471,0.3129,0.3247	specular=0.1,0.1,0.1	roughness=0.8	sheen=0.4447,0.7129,0.7247	sheenRoughness=0.35
+Cloth/Cotton	Cotton Teal	universal	n=noise:type=fbm;size=1.5;octaves=2	albedo=0.07451,0.5216,0.5412	specular=0.2,0.2,0.2	roughness=0.85	sheen=0.0298,0.2086,0.2165	sheenRoughness=0.6	bump=#n	bumpHeight=0.12
+Cloth/Silk	Silk Teal	universal	albedo=0.07451,0.5216,0.5412	roughness=0.32	anisotropy=0.6	sheen=0.6298,0.8086,0.8165	sheenRoughness=0.2
+Cloth/Felt	Felt Teal	universal	n=noise:type=fbm;size=4;octaves=6	t=gradient:input=#n;start=0.05216,0.3651,0.3788;middle=0.06333,0.4433,0.46;end=0.07451,0.5216,0.5412	albedo=#t	specular=0,0,0	roughness=1.0	sheen=0.05216,0.3651,0.3788	sheenRoughness=0.8	bump=#n	bumpHeight=0.5
+Cloth/Leather	Leather Teal	glossy	n=noise:type=cellular;size=5;octaves=3	albedo=0.05588,0.3912,0.4059	roughness=0.38	index=1.45	bump=#n	bumpHeight=0.35
+Cloth/Velvet	Velvet Sky	universal	albedo=0.2306,0.4212,0.5459	specular=0.1,0.1,0.1	roughness=0.8	sheen=0.6306,0.8212,0.9459	sheenRoughness=0.35
+Cloth/Cotton	Cotton Sky	universal	n=noise:type=fbm;size=1.5;octaves=2	albedo=0.3843,0.702,0.9098	specular=0.2,0.2,0.2	roughness=0.85	sheen=0.1537,0.2808,0.3639	sheenRoughness=0.6	bump=#n	bumpHeight=0.12
+Cloth/Silk	Silk Sky	universal	albedo=0.3843,0.702,0.9098	roughness=0.32	anisotropy=0.6	sheen=0.7537,0.8808,0.9639	sheenRoughness=0.2
+Cloth/Felt	Felt Sky	universal	n=noise:type=fbm;size=4;octaves=6	t=gradient:input=#n;start=0.269,0.4914,0.6369;middle=0.3267,0.5967,0.7733;end=0.3843,0.702,0.9098	albedo=#t	specular=0,0,0	roughness=1.0	sheen=0.269,0.4914,0.6369	sheenRoughness=0.8	bump=#n	bumpHeight=0.5
+Cloth/Leather	Leather Sky	glossy	n=noise:type=cellular;size=5;octaves=3	albedo=0.2882,0.5265,0.6824	roughness=0.38	index=1.45	bump=#n	bumpHeight=0.35
+Cloth/Velvet	Velvet Navy	universal	albedo=0.04706,0.08941,0.1882	specular=0.1,0.1,0.1	roughness=0.8	sheen=0.4471,0.4894,0.5882	sheenRoughness=0.35
+Cloth/Cotton	Cotton Navy	universal	n=noise:type=fbm;size=1.5;octaves=2	albedo=0.07843,0.149,0.3137	specular=0.2,0.2,0.2	roughness=0.85	sheen=0.03137,0.05961,0.1255	sheenRoughness=0.6	bump=#n	bumpHeight=0.12
+Cloth/Silk	Silk Navy	universal	albedo=0.07843,0.149,0.3137	roughness=0.32	anisotropy=0.6	sheen=0.6314,0.6596,0.7255	sheenRoughness=0.2
+Cloth/Felt	Felt Navy	universal	n=noise:type=fbm;size=4;octaves=6	t=gradient:input=#n;start=0.0549,0.1043,0.2196;middle=0.06667,0.1267,0.2667;end=0.07843,0.149,0.3137	albedo=#t	specular=0,0,0	roughness=1.0	sheen=0.0549,0.1043,0.2196	sheenRoughness=0.8	bump=#n	bumpHeight=0.5
+Cloth/Leather	Leather Navy	glossy	n=noise:type=cellular;size=5;octaves=3	albedo=0.05882,0.1118,0.2353	roughness=0.38	index=1.45	bump=#n	bumpHeight=0.35
+Cloth/Velvet	Velvet Violet	universal	albedo=0.2329,0.1224,0.4329	specular=0.1,0.1,0.1	roughness=0.8	sheen=0.6329,0.5224,0.8329	sheenRoughness=0.35
+Cloth/Cotton	Cotton Violet	universal	n=noise:type=fbm;size=1.5;octaves=2	albedo=0.3882,0.2039,0.7216	specular=0.2,0.2,0.2	roughness=0.85	sheen=0.1553,0.08157,0.2886	sheenRoughness=0.6	bump=#n	bumpHeight=0.12
+Cloth/Silk	Silk Violet	universal	albedo=0.3882,0.2039,0.7216	roughness=0.32	anisotropy=0.6	sheen=0.7553,0.6816,0.8886	sheenRoughness=0.2
+Cloth/Felt	Felt Violet	universal	n=noise:type=fbm;size=4;octaves=6	t=gradient:input=#n;start=0.2718,0.1427,0.5051;middle=0.33,0.1733,0.6133;end=0.3882,0.2039,0.7216	albedo=#t	specular=0,0,0	roughness=1.0	sheen=0.2718,0.1427,0.5051	sheenRoughness=0.8	bump=#n	bumpHeight=0.5
+Cloth/Leather	Leather Violet	glossy	n=noise:type=cellular;size=5;octaves=3	albedo=0.2912,0.1529,0.5412	roughness=0.38	index=1.45	bump=#n	bumpHeight=0.35
+Cloth/Velvet	Velvet Pink	universal	albedo=0.5671,0.3647,0.4447	specular=0.1,0.1,0.1	roughness=0.8	sheen=0.9671,0.7647,0.8447	sheenRoughness=0.35
+Cloth/Cotton	Cotton Pink	universal	n=noise:type=fbm;size=1.5;octaves=2	albedo=0.9451,0.6078,0.7412	specular=0.2,0.2,0.2	roughness=0.85	sheen=0.378,0.2431,0.2965	sheenRoughness=0.6	bump=#n	bumpHeight=0.12
+Cloth/Silk	Silk Pink	universal	albedo=0.9451,0.6078,0.7412	roughness=0.32	anisotropy=0.6	sheen=0.978,0.8431,0.8965	sheenRoughness=0.2
+Cloth/Felt	Felt Pink	universal	n=noise:type=fbm;size=4;octaves=6	t=gradient:input=#n;start=0.6616,0.4255,0.5188;middle=0.8033,0.5167,0.63;end=0.9451,0.6078,0.7412	albedo=#t	specular=0,0,0	roughness=1.0	sheen=0.6616,0.4255,0.5188	sheenRoughness=0.8	bump=#n	bumpHeight=0.5
+Cloth/Leather	Leather Pink	glossy	n=noise:type=cellular;size=5;octaves=3	albedo=0.7088,0.4559,0.5559	roughness=0.38	index=1.45	bump=#n	bumpHeight=0.35
+Cloth/Velvet	Velvet Brown	universal	albedo=0.2494,0.1529,0.08941	specular=0.1,0.1,0.1	roughness=0.8	sheen=0.6494,0.5529,0.4894	sheenRoughness=0.35
+Cloth/Cotton	Cotton Brown	universal	n=noise:type=fbm;size=1.5;octaves=2	albedo=0.4157,0.2549,0.149	specular=0.2,0.2,0.2	roughness=0.85	sheen=0.1663,0.102,0.05961	sheenRoughness=0.6	bump=#n	bumpHeight=0.12
+Cloth/Silk	Silk Brown	universal	albedo=0.4157,0.2549,0.149	roughness=0.32	anisotropy=0.6	sheen=0.7663,0.702,0.6596	sheenRoughness=0.2
+Cloth/Felt	Felt Brown	universal	n=noise:type=fbm;size=4;octaves=6	t=gradient:input=#n;start=0.291,0.1784,0.1043;middle=0.3533,0.2167,0.1267;end=0.4157,0.2549,0.149	albedo=#t	specular=0,0,0	roughness=1.0	sheen=0.291,0.1784,0.1043	sheenRoughness=0.8	bump=#n	bumpHeight=0.5
+Cloth/Leather	Leather Brown	glossy	n=noise:type=cellular;size=5;octaves=3	albedo=0.3118,0.1912,0.1118	roughness=0.38	index=1.45	bump=#n	bumpHeight=0.35
+Cloth/Velvet	Velvet Beige	universal	albedo=0.4941,0.4235,0.3294	specular=0.1,0.1,0.1	roughness=0.8	sheen=0.8941,0.8235,0.7294	sheenRoughness=0.35
+Cloth/Cotton	Cotton Beige	universal	n=noise:type=fbm;size=1.5;octaves=2	albedo=0.8235,0.7059,0.549	specular=0.2,0.2,0.2	roughness=0.85	sheen=0.3294,0.2824,0.2196	sheenRoughness=0.6	bump=#n	bumpHeight=0.12
+Cloth/Silk	Silk Beige	universal	albedo=0.8235,0.7059,0.549	roughness=0.32	anisotropy=0.6	sheen=0.9294,0.8824,0.8196	sheenRoughness=0.2
+Cloth/Felt	Felt Beige	universal	n=noise:type=fbm;size=4;octaves=6	t=gradient:input=#n;start=0.5765,0.4941,0.3843;middle=0.7,0.6,0.4667;end=0.8235,0.7059,0.549	albedo=#t	specular=0,0,0	roughness=1.0	sheen=0.5765,0.4941,0.3843	sheenRoughness=0.8	bump=#n	bumpHeight=0.5
+Cloth/Leather	Leather Beige	glossy	n=noise:type=cellular;size=5;octaves=3	albedo=0.6176,0.5294,0.4118	roughness=0.38	index=1.45	bump=#n	bumpHeight=0.35
+Stone/Marble	Marble Carrara Fine	glossy	n=noise:type=ridged;size=45;octaves=7	t=gradient:input=#n;start=0.9255,0.9176,0.902;middle=0.8808,0.8758,0.8643;end=0.5529,0.5686,0.5882;position=0.82	albedo=#t	roughness=0.06	index=1.55
+Stone/Marble Honed	Marble Carrara Fine Honed	glossy	n=noise:type=ridged;size=45;octaves=7	t=gradient:input=#n;start=0.9255,0.9176,0.902;middle=0.8808,0.8758,0.8643;end=0.5529,0.5686,0.5882;position=0.82	albedo=#t	roughness=0.42	index=1.5
+Stone/Marble	Marble Carrara Bold	glossy	n=noise:type=ridged;size=110;octaves=7	t=gradient:input=#n;start=0.9255,0.9176,0.902;middle=0.8808,0.8758,0.8643;end=0.5529,0.5686,0.5882;position=0.74	albedo=#t	roughness=0.06	index=1.55
+Stone/Marble Honed	Marble Carrara Bold Honed	glossy	n=noise:type=ridged;size=110;octaves=7	t=gradient:input=#n;start=0.9255,0.9176,0.902;middle=0.8808,0.8758,0.8643;end=0.5529,0.5686,0.5882;position=0.74	albedo=#t	roughness=0.42	index=1.5
+Stone/Marble	Marble Nero Marquina Fine	glossy	n=noise:type=ridged;size=45;octaves=7	t=gradient:input=#n;start=0.07059,0.07059,0.07843;middle=0.1638,0.1628,0.1669;end=0.8471,0.8392,0.8157;position=0.82	albedo=#t	roughness=0.06	index=1.55
+Stone/Marble Honed	Marble Nero Marquina Fine Honed	glossy	n=noise:type=ridged;size=45;octaves=7	t=gradient:input=#n;start=0.07059,0.07059,0.07843;middle=0.1638,0.1628,0.1669;end=0.8471,0.8392,0.8157;position=0.82	albedo=#t	roughness=0.42	index=1.5
+Stone/Marble	Marble Nero Marquina Bold	glossy	n=noise:type=ridged;size=110;octaves=7	t=gradient:input=#n;start=0.07059,0.07059,0.07843;middle=0.1638,0.1628,0.1669;end=0.8471,0.8392,0.8157;position=0.74	albedo=#t	roughness=0.06	index=1.55
+Stone/Marble Honed	Marble Nero Marquina Bold Honed	glossy	n=noise:type=ridged;size=110;octaves=7	t=gradient:input=#n;start=0.07059,0.07059,0.07843;middle=0.1638,0.1628,0.1669;end=0.8471,0.8392,0.8157;position=0.74	albedo=#t	roughness=0.42	index=1.5
+Stone/Marble	Marble Verde Fine	glossy	n=noise:type=ridged;size=45;octaves=7	t=gradient:input=#n;start=0.1216,0.2314,0.1725;middle=0.186,0.2958,0.2337;end=0.6588,0.7686,0.6824;position=0.82	albedo=#t	roughness=0.06	index=1.55
+Stone/Marble Honed	Marble Verde Fine Honed	glossy	n=noise:type=ridged;size=45;octaves=7	t=gradient:input=#n;start=0.1216,0.2314,0.1725;middle=0.186,0.2958,0.2337;end=0.6588,0.7686,0.6824;position=0.82	albedo=#t	roughness=0.42	index=1.5
+Stone/Marble	Marble Verde Bold	glossy	n=noise:type=ridged;size=110;octaves=7	t=gradient:input=#n;start=0.1216,0.2314,0.1725;middle=0.186,0.2958,0.2337;end=0.6588,0.7686,0.6824;position=0.74	albedo=#t	roughness=0.06	index=1.55
+Stone/Marble Honed	Marble Verde Bold Honed	glossy	n=noise:type=ridged;size=110;octaves=7	t=gradient:input=#n;start=0.1216,0.2314,0.1725;middle=0.186,0.2958,0.2337;end=0.6588,0.7686,0.6824;position=0.74	albedo=#t	roughness=0.42	index=1.5
+Stone/Marble	Marble Rosso Fine	glossy	n=noise:type=ridged;size=45;octaves=7	t=gradient:input=#n;start=0.4784,0.1647,0.1333;middle=0.5274,0.2358,0.2011;end=0.8863,0.7569,0.698;position=0.82	albedo=#t	roughness=0.06	index=1.55
+Stone/Marble Honed	Marble Rosso Fine Honed	glossy	n=noise:type=ridged;size=45;octaves=7	t=gradient:input=#n;start=0.4784,0.1647,0.1333;middle=0.5274,0.2358,0.2011;end=0.8863,0.7569,0.698;position=0.82	albedo=#t	roughness=0.42	index=1.5
+Stone/Marble	Marble Rosso Bold	glossy	n=noise:type=ridged;size=110;octaves=7	t=gradient:input=#n;start=0.4784,0.1647,0.1333;middle=0.5274,0.2358,0.2011;end=0.8863,0.7569,0.698;position=0.74	albedo=#t	roughness=0.06	index=1.55
+Stone/Marble Honed	Marble Rosso Bold Honed	glossy	n=noise:type=ridged;size=110;octaves=7	t=gradient:input=#n;start=0.4784,0.1647,0.1333;middle=0.5274,0.2358,0.2011;end=0.8863,0.7569,0.698;position=0.74	albedo=#t	roughness=0.42	index=1.5
+Stone/Marble	Marble Crema Fine	glossy	n=noise:type=ridged;size=45;octaves=7	t=gradient:input=#n;start=0.902,0.8392,0.7216;middle=0.878,0.8082,0.6849;end=0.702,0.5804,0.4157;position=0.82	albedo=#t	roughness=0.06	index=1.55
+Stone/Marble Honed	Marble Crema Fine Honed	glossy	n=noise:type=ridged;size=45;octaves=7	t=gradient:input=#n;start=0.902,0.8392,0.7216;middle=0.878,0.8082,0.6849;end=0.702,0.5804,0.4157;position=0.82	albedo=#t	roughness=0.42	index=1.5
+Stone/Marble	Marble Crema Bold	glossy	n=noise:type=ridged;size=110;octaves=7	t=gradient:input=#n;start=0.902,0.8392,0.7216;middle=0.878,0.8082,0.6849;end=0.702,0.5804,0.4157;position=0.74	albedo=#t	roughness=0.06	index=1.55
+Stone/Marble Honed	Marble Crema Bold Honed	glossy	n=noise:type=ridged;size=110;octaves=7	t=gradient:input=#n;start=0.902,0.8392,0.7216;middle=0.878,0.8082,0.6849;end=0.702,0.5804,0.4157;position=0.74	albedo=#t	roughness=0.42	index=1.5
+Stone/Marble	Marble Emperador Fine	glossy	n=noise:type=ridged;size=45;octaves=7	t=gradient:input=#n;start=0.2902,0.1882,0.1333;middle=0.3457,0.2409,0.179;end=0.7529,0.6275,0.5137;position=0.82	albedo=#t	roughness=0.06	index=1.55
+Stone/Marble Honed	Marble Emperador Fine Honed	glossy	n=noise:type=ridged;size=45;octaves=7	t=gradient:input=#n;start=0.2902,0.1882,0.1333;middle=0.3457,0.2409,0.179;end=0.7529,0.6275,0.5137;position=0.82	albedo=#t	roughness=0.42	index=1.5
+Stone/Marble	Marble Emperador Bold	glossy	n=noise:type=ridged;size=110;octaves=7	t=gradient:input=#n;start=0.2902,0.1882,0.1333;middle=0.3457,0.2409,0.179;end=0.7529,0.6275,0.5137;position=0.74	albedo=#t	roughness=0.06	index=1.55
+Stone/Marble Honed	Marble Emperador Bold Honed	glossy	n=noise:type=ridged;size=110;octaves=7	t=gradient:input=#n;start=0.2902,0.1882,0.1333;middle=0.3457,0.2409,0.179;end=0.7529,0.6275,0.5137;position=0.74	albedo=#t	roughness=0.42	index=1.5
+Stone/Marble	Marble Blue Bahia Fine	glossy	n=noise:type=ridged;size=45;octaves=7	t=gradient:input=#n;start=0.1725,0.3098,0.4902;middle=0.2493,0.3747,0.5377;end=0.8118,0.851,0.8863;position=0.82	albedo=#t	roughness=0.06	index=1.55
+Stone/Marble Honed	Marble Blue Bahia Fine Honed	glossy	n=noise:type=ridged;size=45;octaves=7	t=gradient:input=#n;start=0.1725,0.3098,0.4902;middle=0.2493,0.3747,0.5377;end=0.8118,0.851,0.8863;position=0.82	albedo=#t	roughness=0.42	index=1.5
+Stone/Marble	Marble Blue Bahia Bold	glossy	n=noise:type=ridged;size=110;octaves=7	t=gradient:input=#n;start=0.1725,0.3098,0.4902;middle=0.2493,0.3747,0.5377;end=0.8118,0.851,0.8863;position=0.74	albedo=#t	roughness=0.06	index=1.55
+Stone/Marble Honed	Marble Blue Bahia Bold Honed	glossy	n=noise:type=ridged;size=110;octaves=7	t=gradient:input=#n;start=0.1725,0.3098,0.4902;middle=0.2493,0.3747,0.5377;end=0.8118,0.851,0.8863;position=0.74	albedo=#t	roughness=0.42	index=1.5
+Stone/Marble	Marble Grey Fine	glossy	n=noise:type=ridged;size=45;octaves=7	t=gradient:input=#n;start=0.5451,0.5529,0.5647;middle=0.5832,0.5901,0.5995;end=0.8627,0.8627,0.8549;position=0.82	albedo=#t	roughness=0.06	index=1.55
+Stone/Marble Honed	Marble Grey Fine Honed	glossy	n=noise:type=ridged;size=45;octaves=7	t=gradient:input=#n;start=0.5451,0.5529,0.5647;middle=0.5832,0.5901,0.5995;end=0.8627,0.8627,0.8549;position=0.82	albedo=#t	roughness=0.42	index=1.5
+Stone/Marble	Marble Grey Bold	glossy	n=noise:type=ridged;size=110;octaves=7	t=gradient:input=#n;start=0.5451,0.5529,0.5647;middle=0.5832,0.5901,0.5995;end=0.8627,0.8627,0.8549;position=0.74	albedo=#t	roughness=0.06	index=1.55
+Stone/Marble Honed	Marble Grey Bold Honed	glossy	n=noise:type=ridged;size=110;octaves=7	t=gradient:input=#n;start=0.5451,0.5529,0.5647;middle=0.5832,0.5901,0.5995;end=0.8627,0.8627,0.8549;position=0.74	albedo=#t	roughness=0.42	index=1.5
+Stone/Marble	Marble Statuario Fine	glossy	n=noise:type=ridged;size=45;octaves=7	t=gradient:input=#n;start=0.9569,0.9529,0.9412;middle=0.8943,0.8927,0.8847;end=0.4353,0.451,0.4706;position=0.82	albedo=#t	roughness=0.06	index=1.55
+Stone/Marble Honed	Marble Statuario Fine Honed	glossy	n=noise:type=ridged;size=45;octaves=7	t=gradient:input=#n;start=0.9569,0.9529,0.9412;middle=0.8943,0.8927,0.8847;end=0.4353,0.451,0.4706;position=0.82	albedo=#t	roughness=0.42	index=1.5
+Stone/Marble	Marble Statuario Bold	glossy	n=noise:type=ridged;size=110;octaves=7	t=gradient:input=#n;start=0.9569,0.9529,0.9412;middle=0.8943,0.8927,0.8847;end=0.4353,0.451,0.4706;position=0.74	albedo=#t	roughness=0.06	index=1.55
+Stone/Marble Honed	Marble Statuario Bold Honed	glossy	n=noise:type=ridged;size=110;octaves=7	t=gradient:input=#n;start=0.9569,0.9529,0.9412;middle=0.8943,0.8927,0.8847;end=0.4353,0.451,0.4706;position=0.74	albedo=#t	roughness=0.42	index=1.5
+Stone/Marble	Marble Onyx Fine	glossy	n=noise:type=ridged;size=45;octaves=7	t=gradient:input=#n;start=0.851,0.6275,0.3608;middle=0.8642,0.6585,0.4064;end=0.9608,0.8863,0.7412;position=0.82	albedo=#t	roughness=0.06	index=1.55
+Stone/Marble Honed	Marble Onyx Fine Honed	glossy	n=noise:type=ridged;size=45;octaves=7	t=gradient:input=#n;start=0.851,0.6275,0.3608;middle=0.8642,0.6585,0.4064;end=0.9608,0.8863,0.7412;position=0.82	albedo=#t	roughness=0.42	index=1.5
+Stone/Marble	Marble Onyx Bold	glossy	n=noise:type=ridged;size=110;octaves=7	t=gradient:input=#n;start=0.851,0.6275,0.3608;middle=0.8642,0.6585,0.4064;end=0.9608,0.8863,0.7412;position=0.74	albedo=#t	roughness=0.06	index=1.55
+Stone/Marble Honed	Marble Onyx Bold Honed	glossy	n=noise:type=ridged;size=110;octaves=7	t=gradient:input=#n;start=0.851,0.6275,0.3608;middle=0.8642,0.6585,0.4064;end=0.9608,0.8863,0.7412;position=0.74	albedo=#t	roughness=0.42	index=1.5
+Stone/Granite	Granite Black Polished	glossy	n=noise:type=cellular;size=4;octaves=4	t=gradient:input=#n;start=0.05098,0.0549,0.06275;middle=0.2392,0.249,0.2608;end=0.4275,0.4431,0.4588	albedo=#t	roughness=0.05
+Stone/Granite	Granite Black Rough	glossy	n=noise:type=cellular;size=4;octaves=4	t=gradient:input=#n;start=0.05098,0.0549,0.06275;middle=0.2392,0.249,0.2608;end=0.4275,0.4431,0.4588	albedo=#t	roughness=0.6	bump=#n	bumpHeight=0.6
+Stone/Granite	Granite Grey Polished	glossy	n=noise:type=cellular;size=4;octaves=4	t=gradient:input=#n;start=0.298,0.3059,0.3216;middle=0.5431,0.5471,0.551;end=0.7882,0.7882,0.7804	albedo=#t	roughness=0.05
+Stone/Granite	Granite Grey Rough	glossy	n=noise:type=cellular;size=4;octaves=4	t=gradient:input=#n;start=0.298,0.3059,0.3216;middle=0.5431,0.5471,0.551;end=0.7882,0.7882,0.7804	albedo=#t	roughness=0.6	bump=#n	bumpHeight=0.6
+Stone/Granite	Granite Red Polished	glossy	n=noise:type=cellular;size=4;octaves=4	t=gradient:input=#n;start=0.2902,0.1137,0.0902;middle=0.5392,0.3275,0.2725;end=0.7882,0.5412,0.4549	albedo=#t	roughness=0.05
+Stone/Granite	Granite Red Rough	glossy	n=noise:type=cellular;size=4;octaves=4	t=gradient:input=#n;start=0.2902,0.1137,0.0902;middle=0.5392,0.3275,0.2725;end=0.7882,0.5412,0.4549	albedo=#t	roughness=0.6	bump=#n	bumpHeight=0.6
+Stone/Granite	Granite Pink Polished	glossy	n=noise:type=cellular;size=4;octaves=4	t=gradient:input=#n;start=0.4824,0.3333,0.3137;middle=0.6922,0.549,0.5137;end=0.902,0.7647,0.7137	albedo=#t	roughness=0.05
+Stone/Granite	Granite Pink Rough	glossy	n=noise:type=cellular;size=4;octaves=4	t=gradient:input=#n;start=0.4824,0.3333,0.3137;middle=0.6922,0.549,0.5137;end=0.902,0.7647,0.7137	albedo=#t	roughness=0.6	bump=#n	bumpHeight=0.6
+Stone/Granite	Granite Green Polished	glossy	n=noise:type=cellular;size=4;octaves=4	t=gradient:input=#n;start=0.1098,0.1647,0.1333;middle=0.302,0.3843,0.3333;end=0.4941,0.6039,0.5333	albedo=#t	roughness=0.05
+Stone/Granite	Granite Green Rough	glossy	n=noise:type=cellular;size=4;octaves=4	t=gradient:input=#n;start=0.1098,0.1647,0.1333;middle=0.302,0.3843,0.3333;end=0.4941,0.6039,0.5333	albedo=#t	roughness=0.6	bump=#n	bumpHeight=0.6
+Stone/Granite	Granite White Polished	glossy	n=noise:type=cellular;size=4;octaves=4	t=gradient:input=#n;start=0.5608,0.5608,0.549;middle=0.7549,0.7529,0.7392;end=0.949,0.9451,0.9294	albedo=#t	roughness=0.05
+Stone/Granite	Granite White Rough	glossy	n=noise:type=cellular;size=4;octaves=4	t=gradient:input=#n;start=0.5608,0.5608,0.549;middle=0.7549,0.7529,0.7392;end=0.949,0.9451,0.9294	albedo=#t	roughness=0.6	bump=#n	bumpHeight=0.6
+Stone/Granite	Granite Blue Polished	glossy	n=noise:type=cellular;size=4;octaves=4	t=gradient:input=#n;start=0.1059,0.1647,0.251;middle=0.3314,0.4078,0.502;end=0.5569,0.651,0.7529	albedo=#t	roughness=0.05
+Stone/Granite	Granite Blue Rough	glossy	n=noise:type=cellular;size=4;octaves=4	t=gradient:input=#n;start=0.1059,0.1647,0.251;middle=0.3314,0.4078,0.502;end=0.5569,0.651,0.7529	albedo=#t	roughness=0.6	bump=#n	bumpHeight=0.6
+Stone/Granite	Granite Brown Polished	glossy	n=noise:type=cellular;size=4;octaves=4	t=gradient:input=#n;start=0.1843,0.1255,0.09804;middle=0.4373,0.3333,0.2529;end=0.6902,0.5412,0.4078	albedo=#t	roughness=0.05
+Stone/Granite	Granite Brown Rough	glossy	n=noise:type=cellular;size=4;octaves=4	t=gradient:input=#n;start=0.1843,0.1255,0.09804;middle=0.4373,0.3333,0.2529;end=0.6902,0.5412,0.4078	albedo=#t	roughness=0.6	bump=#n	bumpHeight=0.6
+Stone/Rough	Sandstone Smooth	diffuse	n=noise:type=fbm;size=20;octaves=9	t=gradient:input=#n;start=0.7255,0.5529,0.3608;middle=0.7941,0.6471,0.4549;end=0.8627,0.7412,0.549	albedo=#t	bump=#n	bumpHeight=0.3
+Stone/Rough	Sandstone Weathered	diffuse	n=noise:type=fbm;size=20;octaves=9	t=gradient:input=#n;start=0.7255,0.5529,0.3608;middle=0.7941,0.6471,0.4549;end=0.8627,0.7412,0.549	albedo=#t	bump=#n	bumpHeight=1.6
+Stone/Rough	Limestone Smooth	diffuse	n=noise:type=fbm;size=30;octaves=9	t=gradient:input=#n;start=0.7137,0.6784,0.6;middle=0.7961,0.7647,0.6922;end=0.8784,0.851,0.7843	albedo=#t	bump=#n	bumpHeight=0.3
+Stone/Rough	Limestone Weathered	diffuse	n=noise:type=fbm;size=30;octaves=9	t=gradient:input=#n;start=0.7137,0.6784,0.6;middle=0.7961,0.7647,0.6922;end=0.8784,0.851,0.7843	albedo=#t	bump=#n	bumpHeight=1.6
+Stone/Rough	Slate Smooth	diffuse	n=noise:type=fbm;size=35;octaves=9	t=gradient:input=#n;start=0.1725,0.1922,0.2118;middle=0.2627,0.2902,0.3157;end=0.3529,0.3882,0.4196	albedo=#t	bump=#n	bumpHeight=0.3
+Stone/Rough	Slate Weathered	diffuse	n=noise:type=fbm;size=35;octaves=9	t=gradient:input=#n;start=0.1725,0.1922,0.2118;middle=0.2627,0.2902,0.3157;end=0.3529,0.3882,0.4196	albedo=#t	bump=#n	bumpHeight=1.6
+Stone/Rough	Basalt Smooth	diffuse	n=noise:type=fbm;size=15;octaves=9	t=gradient:input=#n;start=0.1098,0.1137,0.1216;middle=0.1961,0.2,0.2098;end=0.2824,0.2863,0.298	albedo=#t	bump=#n	bumpHeight=0.3
+Stone/Rough	Basalt Weathered	diffuse	n=noise:type=fbm;size=15;octaves=9	t=gradient:input=#n;start=0.1098,0.1137,0.1216;middle=0.1961,0.2,0.2098;end=0.2824,0.2863,0.298	albedo=#t	bump=#n	bumpHeight=1.6
+Stone/Rough	Terracotta Smooth	diffuse	n=noise:type=fbm;size=40;octaves=9	t=gradient:input=#n;start=0.6118,0.2902,0.1725;middle=0.7118,0.3843,0.2471;end=0.8118,0.4784,0.3216	albedo=#t	bump=#n	bumpHeight=0.3
+Stone/Rough	Terracotta Weathered	diffuse	n=noise:type=fbm;size=40;octaves=9	t=gradient:input=#n;start=0.6118,0.2902,0.1725;middle=0.7118,0.3843,0.2471;end=0.8118,0.4784,0.3216	albedo=#t	bump=#n	bumpHeight=1.6
+Stone/Rough	Concrete Smooth	diffuse	n=noise:type=fbm;size=50;octaves=9	t=gradient:input=#n;start=0.4941,0.4902,0.4784;middle=0.5882,0.5824,0.5667;end=0.6824,0.6745,0.6549	albedo=#t	bump=#n	bumpHeight=0.3
+Stone/Rough	Concrete Weathered	diffuse	n=noise:type=fbm;size=50;octaves=9	t=gradient:input=#n;start=0.4941,0.4902,0.4784;middle=0.5882,0.5824,0.5667;end=0.6824,0.6745,0.6549	albedo=#t	bump=#n	bumpHeight=1.6
+Stone/Rough	Concrete Dark Smooth	diffuse	n=noise:type=fbm;size=50;octaves=9	t=gradient:input=#n;start=0.2745,0.2784,0.2902;middle=0.3647,0.3686,0.3843;end=0.4549,0.4588,0.4784	albedo=#t	bump=#n	bumpHeight=0.3
+Stone/Rough	Concrete Dark Weathered	diffuse	n=noise:type=fbm;size=50;octaves=9	t=gradient:input=#n;start=0.2745,0.2784,0.2902;middle=0.3647,0.3686,0.3843;end=0.4549,0.4588,0.4784	albedo=#t	bump=#n	bumpHeight=1.6
+Stone/Rough	Plaster Smooth	diffuse	n=noise:type=fbm;size=60;octaves=9	t=gradient:input=#n;start=0.8392,0.8275,0.7961;middle=0.8922,0.8824,0.8549;end=0.9451,0.9373,0.9137	albedo=#t	bump=#n	bumpHeight=0.3
+Stone/Rough	Plaster Weathered	diffuse	n=noise:type=fbm;size=60;octaves=9	t=gradient:input=#n;start=0.8392,0.8275,0.7961;middle=0.8922,0.8824,0.8549;end=0.9451,0.9373,0.9137	albedo=#t	bump=#n	bumpHeight=1.6
+Stone/Rough	Asphalt Smooth	diffuse	n=noise:type=fbm;size=5;octaves=9	t=gradient:input=#n;start=0.102,0.1059,0.1098;middle=0.198,0.202,0.2078;end=0.2941,0.298,0.3059	albedo=#t	bump=#n	bumpHeight=0.3
+Stone/Rough	Asphalt Weathered	diffuse	n=noise:type=fbm;size=5;octaves=9	t=gradient:input=#n;start=0.102,0.1059,0.1098;middle=0.198,0.202,0.2078;end=0.2941,0.298,0.3059	albedo=#t	bump=#n	bumpHeight=1.6
+Stone/Rough	Chalk Smooth	diffuse	n=noise:type=fbm;size=25;octaves=9	t=gradient:input=#n;start=0.8941,0.8941,0.8745;middle=0.9392,0.9392,0.9235;end=0.9843,0.9843,0.9725	albedo=#t	bump=#n	bumpHeight=0.3
+Stone/Rough	Chalk Weathered	diffuse	n=noise:type=fbm;size=25;octaves=9	t=gradient:input=#n;start=0.8941,0.8941,0.8745;middle=0.9392,0.9392,0.9235;end=0.9843,0.9843,0.9725	albedo=#t	bump=#n	bumpHeight=1.6
+Stone/Rough	Lava Smooth	diffuse	n=noise:type=fbm;size=18;octaves=9	t=gradient:input=#n;start=0.07059,0.05882,0.0549;middle=0.149,0.1235,0.1137;end=0.2275,0.1882,0.1725	albedo=#t	bump=#n	bumpHeight=0.3
+Stone/Rough	Lava Weathered	diffuse	n=noise:type=fbm;size=18;octaves=9	t=gradient:input=#n;start=0.07059,0.05882,0.0549;middle=0.149,0.1235,0.1137;end=0.2275,0.1882,0.1725	albedo=#t	bump=#n	bumpHeight=1.6
+Stone/Rough	Travertine Smooth	diffuse	n=noise:type=fbm;size=45;octaves=9	t=gradient:input=#n;start=0.7686,0.6824,0.5412;middle=0.8392,0.7725,0.6529;end=0.9098,0.8627,0.7647	albedo=#t	bump=#n	bumpHeight=0.3
+Stone/Rough	Travertine Weathered	diffuse	n=noise:type=fbm;size=45;octaves=9	t=gradient:input=#n;start=0.7686,0.6824,0.5412;middle=0.8392,0.7725,0.6529;end=0.9098,0.8627,0.7647	albedo=#t	bump=#n	bumpHeight=1.6
+Stone/Rough	Brick Red Smooth	diffuse	n=noise:type=fbm;size=22;octaves=9	t=gradient:input=#n;start=0.4314,0.1686,0.1098;middle=0.5451,0.2275,0.1471;end=0.6588,0.2863,0.1843	albedo=#t	bump=#n	bumpHeight=0.3
+Stone/Rough	Brick Red Weathered	diffuse	n=noise:type=fbm;size=22;octaves=9	t=gradient:input=#n;start=0.4314,0.1686,0.1098;middle=0.5451,0.2275,0.1471;end=0.6588,0.2863,0.1843	albedo=#t	bump=#n	bumpHeight=1.6
+Stone/Rough	Adobe Smooth	diffuse	n=noise:type=fbm;size=45;octaves=9	t=gradient:input=#n;start=0.6039,0.4392,0.2824;middle=0.6922,0.5216,0.3451;end=0.7804,0.6039,0.4078	albedo=#t	bump=#n	bumpHeight=0.3
+Stone/Rough	Adobe Weathered	diffuse	n=noise:type=fbm;size=45;octaves=9	t=gradient:input=#n;start=0.6039,0.4392,0.2824;middle=0.6922,0.5216,0.3451;end=0.7804,0.6039,0.4078	albedo=#t	bump=#n	bumpHeight=1.6
+Stone/Rough	Pumice Smooth	diffuse	n=noise:type=fbm;size=8;octaves=9	t=gradient:input=#n;start=0.6157,0.6078,0.5882;middle=0.7137,0.7059,0.6843;end=0.8118,0.8039,0.7804	albedo=#t	bump=#n	bumpHeight=0.3
+Stone/Rough	Pumice Weathered	diffuse	n=noise:type=fbm;size=8;octaves=9	t=gradient:input=#n;start=0.6157,0.6078,0.5882;middle=0.7137,0.7059,0.6843;end=0.8118,0.8039,0.7804	albedo=#t	bump=#n	bumpHeight=1.6
+Ground	Sand Desert Fine	diffuse	n=noise:type=fbm;size=6;octaves=8	t=gradient:input=#n;start=0.7255,0.5412,0.3216;middle=0.8059,0.6412,0.4216;end=0.8863,0.7412,0.5216	albedo=#t	bump=#n	bumpHeight=0.4
+Ground	Sand Desert Coarse	diffuse	n=noise:type=fbm;size=6;octaves=8	t=gradient:input=#n;start=0.7255,0.5412,0.3216;middle=0.8059,0.6412,0.4216;end=0.8863,0.7412,0.5216	albedo=#t	bump=#n	bumpHeight=2.0
+Ground	Sand Beach Fine	diffuse	n=noise:type=fbm;size=5;octaves=8	t=gradient:input=#n;start=0.7882,0.7059,0.5608;middle=0.8529,0.7902,0.6686;end=0.9176,0.8745,0.7765	albedo=#t	bump=#n	bumpHeight=0.4
+Ground	Sand Beach Coarse	diffuse	n=noise:type=fbm;size=5;octaves=8	t=gradient:input=#n;start=0.7882,0.7059,0.5608;middle=0.8529,0.7902,0.6686;end=0.9176,0.8745,0.7765	albedo=#t	bump=#n	bumpHeight=2.0
+Ground	Sand Red Fine	diffuse	n=noise:type=fbm;size=6;octaves=8	t=gradient:input=#n;start=0.5412,0.2471,0.1333;middle=0.6588,0.3412,0.1941;end=0.7765,0.4353,0.2549	albedo=#t	bump=#n	bumpHeight=0.4
+Ground	Sand Red Coarse	diffuse	n=noise:type=fbm;size=6;octaves=8	t=gradient:input=#n;start=0.5412,0.2471,0.1333;middle=0.6588,0.3412,0.1941;end=0.7765,0.4353,0.2549	albedo=#t	bump=#n	bumpHeight=2.0
+Ground	Soil Fine	diffuse	n=noise:type=fbm;size=12;octaves=8	t=gradient:input=#n;start=0.1686,0.1098,0.07059;middle=0.2706,0.1882,0.1294;end=0.3725,0.2667,0.1882	albedo=#t	bump=#n	bumpHeight=0.4
+Ground	Soil Coarse	diffuse	n=noise:type=fbm;size=12;octaves=8	t=gradient:input=#n;start=0.1686,0.1098,0.07059;middle=0.2706,0.1882,0.1294;end=0.3725,0.2667,0.1882	albedo=#t	bump=#n	bumpHeight=2.0
+Ground	Mud Fine	diffuse	n=noise:type=fbm;size=30;octaves=8	t=gradient:input=#n;start=0.2,0.1412,0.102;middle=0.2765,0.2039,0.151;end=0.3529,0.2667,0.2	albedo=#t	bump=#n	bumpHeight=0.4
+Ground	Mud Coarse	diffuse	n=noise:type=fbm;size=30;octaves=8	t=gradient:input=#n;start=0.2,0.1412,0.102;middle=0.2765,0.2039,0.151;end=0.3529,0.2667,0.2	albedo=#t	bump=#n	bumpHeight=2.0
+Ground	Snow Fine	diffuse	n=noise:type=fbm;size=40;octaves=8	t=gradient:input=#n;start=0.8745,0.9059,0.9373;middle=0.9333,0.951,0.9686;end=0.9922,0.9961,1	albedo=#t	bump=#n	bumpHeight=0.4
+Ground	Snow Coarse	diffuse	n=noise:type=fbm;size=40;octaves=8	t=gradient:input=#n;start=0.8745,0.9059,0.9373;middle=0.9333,0.951,0.9686;end=0.9922,0.9961,1	albedo=#t	bump=#n	bumpHeight=2.0
+Ground	Ash Fine	diffuse	n=noise:type=fbm;size=14;octaves=8	t=gradient:input=#n;start=0.2902,0.2902,0.2941;middle=0.4255,0.4255,0.4294;end=0.5608,0.5608,0.5647	albedo=#t	bump=#n	bumpHeight=0.4
+Ground	Ash Coarse	diffuse	n=noise:type=fbm;size=14;octaves=8	t=gradient:input=#n;start=0.2902,0.2902,0.2941;middle=0.4255,0.4255,0.4294;end=0.5608,0.5608,0.5647	albedo=#t	bump=#n	bumpHeight=2.0
+Ground	Moss Fine	diffuse	n=noise:type=fbm;size=9;octaves=8	t=gradient:input=#n;start=0.1216,0.2,0.07059;middle=0.2471,0.349,0.1196;end=0.3725,0.498,0.1686	albedo=#t	bump=#n	bumpHeight=0.4
+Ground	Moss Coarse	diffuse	n=noise:type=fbm;size=9;octaves=8	t=gradient:input=#n;start=0.1216,0.2,0.07059;middle=0.2471,0.349,0.1196;end=0.3725,0.498,0.1686	albedo=#t	bump=#n	bumpHeight=2.0
+Ground	Gravel Fine	diffuse	n=noise:type=turbulence;size=9;octaves=8	t=gradient:input=#n;start=0.3333,0.3216,0.302;middle=0.4961,0.4804,0.4529;end=0.6588,0.6392,0.6039	albedo=#t	bump=#n	bumpHeight=0.4
+Ground	Gravel Coarse	diffuse	n=noise:type=turbulence;size=9;octaves=8	t=gradient:input=#n;start=0.3333,0.3216,0.302;middle=0.4961,0.4804,0.4529;end=0.6588,0.6392,0.6039	albedo=#t	bump=#n	bumpHeight=2.0
+Ground	Salt Fine	diffuse	n=noise:type=fbm;size=4;octaves=8	t=gradient:input=#n;start=0.851,0.8471,0.8314;middle=0.9255,0.9235,0.9157;end=1,1,1	albedo=#t	bump=#n	bumpHeight=0.4
+Ground	Salt Coarse	diffuse	n=noise:type=fbm;size=4;octaves=8	t=gradient:input=#n;start=0.851,0.8471,0.8314;middle=0.9255,0.9235,0.9157;end=1,1,1	albedo=#t	bump=#n	bumpHeight=2.0
+Ground	Moon Dust Fine	diffuse	n=noise:type=fbm;size=25;octaves=8	t=gradient:input=#n;start=0.298,0.2941,0.2863;middle=0.4098,0.4039,0.3922;end=0.5216,0.5137,0.498	albedo=#t	bump=#n	bumpHeight=0.4
+Ground	Moon Dust Coarse	diffuse	n=noise:type=fbm;size=25;octaves=8	t=gradient:input=#n;start=0.298,0.2941,0.2863;middle=0.4098,0.4039,0.3922;end=0.5216,0.5137,0.498	albedo=#t	bump=#n	bumpHeight=2.0
+Ground	Mars Dust Fine	diffuse	n=noise:type=fbm;size=25;octaves=8	t=gradient:input=#n;start=0.4275,0.1843,0.102;middle=0.5765,0.2882,0.1667;end=0.7255,0.3922,0.2314	albedo=#t	bump=#n	bumpHeight=0.4
+Ground	Mars Dust Coarse	diffuse	n=noise:type=fbm;size=25;octaves=8	t=gradient:input=#n;start=0.4275,0.1843,0.102;middle=0.5765,0.2882,0.1667;end=0.7255,0.3922,0.2314	albedo=#t	bump=#n	bumpHeight=2.0
+Liquids	Water	specular	albedo=1,1,1	transmissionColor=0.9569,0.9843,1	transmissionDepth=400	index=1.333	roughness=0.0
+Liquids	Sea Water	specular	albedo=1,1,1	transmissionColor=0.498,0.7686,0.7529	transmissionDepth=200	index=1.34	roughness=0.0
+Liquids	Ice	specular	albedo=1,1,1	transmissionColor=0.8745,0.949,0.9804	transmissionDepth=150	index=1.31	roughness=0.12
+Liquids	Whisky	specular	albedo=1,1,1	transmissionColor=0.851,0.5255,0.1725	transmissionDepth=25	index=1.36	roughness=0.0
+Liquids	Red Wine	specular	albedo=1,1,1	transmissionColor=0.4275,0.05882,0.1333	transmissionDepth=8	index=1.35	roughness=0.0
+Liquids	White Wine	specular	albedo=1,1,1	transmissionColor=0.9412,0.8863,0.6275	transmissionDepth=40	index=1.35	roughness=0.0
+Liquids	Beer	specular	albedo=1,1,1	transmissionColor=0.8784,0.6275,0.1882	transmissionDepth=30	index=1.34	roughness=0.0
+Liquids	Olive Oil	specular	albedo=1,1,1	transmissionColor=0.7882,0.7255,0.2275	transmissionDepth=20	index=1.47	roughness=0.0
+Liquids	Honey	specular	albedo=1,1,1	transmissionColor=0.8627,0.5608,0.1176	transmissionDepth=12	index=1.49	roughness=0.0
+Liquids	Cola	specular	albedo=1,1,1	transmissionColor=0.2902,0.1137,0.04706	transmissionDepth=6	index=1.34	roughness=0.0
+Liquids	Tea	specular	albedo=1,1,1	transmissionColor=0.7098,0.3373,0.1098	transmissionDepth=18	index=1.33	roughness=0.0
+Liquids	Perfume	specular	albedo=1,1,1	transmissionColor=0.9529,0.851,0.6588	transmissionDepth=40	index=1.38	roughness=0.0
+Liquids	Antifreeze	specular	albedo=1,1,1	transmissionColor=0.3098,0.8784,0.6275	transmissionDepth=25	index=1.43	roughness=0.0
+Liquids	Ink	specular	albedo=1,1,1	transmissionColor=0.06275,0.0902,0.2275	transmissionDepth=2	index=1.35	roughness=0.0
+Organic	Milk	universal	albedo=0.9843,0.9725,0.9412	roughness=0.05	medium=1	mediumColor=0.9843,0.9725,0.9412	mediumRadius=1,0.85,0.7	mediumScale=5	index=1.4
+Organic	Skin Light	universal	albedo=0.9098,0.7216,0.6118	roughness=0.42	medium=1	mediumColor=0.9098,0.7216,0.6118	mediumRadius=1,0.35,0.18	mediumScale=3	index=1.4
+Organic	Skin Dark	universal	albedo=0.4314,0.2706,0.1882	roughness=0.42	medium=1	mediumColor=0.4314,0.2706,0.1882	mediumRadius=1,0.4,0.22	mediumScale=2	index=1.4
+Organic	Wax White	universal	albedo=0.9529,0.9255,0.8627	roughness=0.35	medium=1	mediumColor=0.9529,0.9255,0.8627	mediumRadius=1,0.8,0.55	mediumScale=8	index=1.4
+Organic	Wax Red	universal	albedo=0.7216,0.1255,0.1647	roughness=0.35	medium=1	mediumColor=0.7216,0.1255,0.1647	mediumRadius=1,0.2,0.15	mediumScale=6	index=1.4
+Organic	Jade	universal	albedo=0.3725,0.6392,0.4784	roughness=0.12	medium=1	mediumColor=0.3725,0.6392,0.4784	mediumRadius=0.4,1,0.6	mediumScale=6	index=1.4
+Organic	Soap	universal	albedo=0.9412,0.8745,0.902	roughness=0.3	medium=1	mediumColor=0.9412,0.8745,0.902	mediumRadius=1,0.75,0.8	mediumScale=7	index=1.4
+Organic	Cheese	universal	albedo=0.9412,0.7804,0.3529	roughness=0.4	medium=1	mediumColor=0.9412,0.7804,0.3529	mediumRadius=1,0.7,0.3	mediumScale=5	index=1.4
+Organic	Butter	universal	albedo=0.9647,0.8784,0.5569	roughness=0.3	medium=1	mediumColor=0.9647,0.8784,0.5569	mediumRadius=1,0.8,0.4	mediumScale=5	index=1.4
+Organic	Chocolate	universal	albedo=0.2392,0.1255,0.07059	roughness=0.25	medium=1	mediumColor=0.2392,0.1255,0.07059	mediumRadius=1,0.45,0.25	mediumScale=1	index=1.4
+Organic	Ketchup	universal	albedo=0.6588,0.09412,0.0549	roughness=0.15	medium=1	mediumColor=0.6588,0.09412,0.0549	mediumRadius=1,0.15,0.08	mediumScale=1.5	index=1.4
+Organic	Alabaster	universal	albedo=0.9373,0.9098,0.8627	roughness=0.2	medium=1	mediumColor=0.9373,0.9098,0.8627	mediumRadius=1,0.9,0.75	mediumScale=10	index=1.4
+Organic	Porcelain	universal	albedo=0.9647,0.9647,0.9569	roughness=0.04	medium=1	mediumColor=0.9647,0.9647,0.9569	mediumRadius=1,0.95,0.9	mediumScale=1.5	index=1.4
+Organic	Marshmallow	universal	albedo=0.9843,0.9333,0.9412	roughness=0.7	medium=1	mediumColor=0.9843,0.9333,0.9412	mediumRadius=1,0.8,0.8	mediumScale=6	index=1.4
+Effects/Iridescent	Soap Film Thin	specular	albedo=1,1,1	thinWall=1	filmWidth=0.25	filmIndex=1.33	index=1.1
+Effects/Iridescent	Heated Steel Thin	metallic	albedo=0.8153,0.8095,0.7977	roughness=0.15	filmWidth=0.25	filmIndex=2.2
+Effects/Iridescent	Pearl Thin	universal	albedo=0.9373,0.9137,0.8863	roughness=0.25	coating=1	filmWidth=0.25	filmIndex=1.6
+Effects/Iridescent	Beetle Thin	metallic	albedo=0.1216,0.3529,0.2039	roughness=0.2	filmWidth=0.25	filmIndex=1.7
+Effects/Iridescent	Soap Film Medium	specular	albedo=1,1,1	thinWall=1	filmWidth=0.42	filmIndex=1.33	index=1.1
+Effects/Iridescent	Heated Steel Medium	metallic	albedo=0.8153,0.8095,0.7977	roughness=0.15	filmWidth=0.42	filmIndex=2.2
+Effects/Iridescent	Pearl Medium	universal	albedo=0.9373,0.9137,0.8863	roughness=0.25	coating=1	filmWidth=0.42	filmIndex=1.6
+Effects/Iridescent	Beetle Medium	metallic	albedo=0.1216,0.3529,0.2039	roughness=0.2	filmWidth=0.42	filmIndex=1.7
+Effects/Iridescent	Soap Film Thick	specular	albedo=1,1,1	thinWall=1	filmWidth=0.7	filmIndex=1.33	index=1.1
+Effects/Iridescent	Heated Steel Thick	metallic	albedo=0.8153,0.8095,0.7977	roughness=0.15	filmWidth=0.7	filmIndex=2.2
+Effects/Iridescent	Pearl Thick	universal	albedo=0.9373,0.9137,0.8863	roughness=0.25	coating=1	filmWidth=0.7	filmIndex=1.6
+Effects/Iridescent	Beetle Thick	metallic	albedo=0.1216,0.3529,0.2039	roughness=0.2	filmWidth=0.7	filmIndex=1.7
+Emission/Temperature	Light 1800 K Soft	diffuse	albedo=0,0,0	emission=1,0.4956,0	emissionPower=2
+Emission/Temperature	Light 1800 K Bright	diffuse	albedo=0,0,0	emission=1,0.4956,0	emissionPower=10
+Emission/Temperature	Light 2200 K Soft	diffuse	albedo=0,0,0	emission=1,0.5739,0.1536	emissionPower=2
+Emission/Temperature	Light 2200 K Bright	diffuse	albedo=0,0,0	emission=1,0.5739,0.1536	emissionPower=10
+Emission/Temperature	Light 2700 K Soft	diffuse	albedo=0,0,0	emission=1,0.6538,0.3428	emissionPower=2
+Emission/Temperature	Light 2700 K Bright	diffuse	albedo=0,0,0	emission=1,0.6538,0.3428	emissionPower=10
+Emission/Temperature	Light 3000 K Soft	diffuse	albedo=0,0,0	emission=1,0.6949,0.4311	emissionPower=2
+Emission/Temperature	Light 3000 K Bright	diffuse	albedo=0,0,0	emission=1,0.6949,0.4311	emissionPower=10
+Emission/Temperature	Light 3500 K Soft	diffuse	albedo=0,0,0	emission=1,0.755,0.5523	emissionPower=2
+Emission/Temperature	Light 3500 K Bright	diffuse	albedo=0,0,0	emission=1,0.755,0.5523	emissionPower=10
+Emission/Temperature	Light 4000 K Soft	diffuse	albedo=0,0,0	emission=1,0.8071,0.6513	emissionPower=2
+Emission/Temperature	Light 4000 K Bright	diffuse	albedo=0,0,0	emission=1,0.8071,0.6513	emissionPower=10
+Emission/Temperature	Light 5000 K Soft	diffuse	albedo=0,0,0	emission=1,0.8942,0.8076	emissionPower=2
+Emission/Temperature	Light 5000 K Bright	diffuse	albedo=0,0,0	emission=1,0.8942,0.8076	emissionPower=10
+Emission/Temperature	Light 5600 K Soft	diffuse	albedo=0,0,0	emission=1,0.9384,0.8835	emissionPower=2
+Emission/Temperature	Light 5600 K Bright	diffuse	albedo=0,0,0	emission=1,0.9384,0.8835	emissionPower=10
+Emission/Temperature	Light 6500 K Soft	diffuse	albedo=0,0,0	emission=1,0.9965,0.9806	emissionPower=2
+Emission/Temperature	Light 6500 K Bright	diffuse	albedo=0,0,0	emission=1,0.9965,0.9806	emissionPower=10
+Emission/Temperature	Light 8000 K Soft	diffuse	albedo=0,0,0	emission=0.8675,0.9012,1	emissionPower=2
+Emission/Temperature	Light 8000 K Bright	diffuse	albedo=0,0,0	emission=0.8675,0.9012,1	emissionPower=10
+Emission/Temperature	Light 10000 K Soft	diffuse	albedo=0,0,0	emission=0.791,0.8552,1	emissionPower=2
+Emission/Temperature	Light 10000 K Bright	diffuse	albedo=0,0,0	emission=0.791,0.8552,1	emissionPower=10
+Emission/Neon	Neon Red	diffuse	albedo=0,0,0	emission=0.7529,0.1059,0.1216	emissionPower=6
+Emission/Neon	Neon Orange	diffuse	albedo=0,0,0	emission=0.9098,0.3922,0.1059	emissionPower=6
+Emission/Neon	Neon Amber	diffuse	albedo=0,0,0	emission=0.949,0.6314,0.1098	emissionPower=6
+Emission/Neon	Neon Yellow	diffuse	albedo=0,0,0	emission=0.9569,0.8118,0.1216	emissionPower=6
+Emission/Neon	Neon Lime	diffuse	albedo=0,0,0	emission=0.6157,0.7961,0.1686	emissionPower=6
+Emission/Neon	Neon Green	diffuse	albedo=0,0,0	emission=0.1843,0.6039,0.2706	emissionPower=6
+Emission/Neon	Neon Teal	diffuse	albedo=0,0,0	emission=0.07451,0.5216,0.5412	emissionPower=6
+Emission/Neon	Neon Sky	diffuse	albedo=0,0,0	emission=0.3843,0.702,0.9098	emissionPower=6
+Emission/Neon	Neon Blue	diffuse	albedo=0,0,0	emission=0.1098,0.3333,0.7843	emissionPower=6
+Emission/Neon	Neon Violet	diffuse	albedo=0,0,0	emission=0.3882,0.2039,0.7216	emissionPower=6
+Emission/Neon	Neon Magenta	diffuse	albedo=0,0,0	emission=0.7608,0.1569,0.5608	emissionPower=6
+Emission/Neon	Neon Pink	diffuse	albedo=0,0,0	emission=0.9451,0.6078,0.7412	emissionPower=6
+Emission/Effects	Lava Glow	diffuse	n=noise:type=ridged;size=35;octaves=6	t=gradient:input=#n;start=0.01961,0.007843,0.007843;middle=0.5098,0.1804,0.03529;end=1,0.3529,0.06275;position=0.65	albedo=0.02,0.02,0.02	emission=#t	emissionPower=5
+Emission/Effects	Embers	diffuse	n=noise:type=ridged;size=35;octaves=6	t=gradient:input=#n;start=0.03137,0.01176,0.01176;middle=0.5157,0.08824,0.02157;end=1,0.1647,0.03137;position=0.65	albedo=0.02,0.02,0.02	emission=#t	emissionPower=5
+Emission/Effects	Plasma	diffuse	n=noise:type=ridged;size=35;octaves=6	t=gradient:input=#n;start=0.03137,0.01569,0.09412;middle=0.2549,0.1882,0.5471;end=0.4784,0.3608,1;position=0.65	albedo=0.02,0.02,0.02	emission=#t	emissionPower=5
+Emission/Effects	Toxic	diffuse	n=noise:type=ridged;size=35;octaves=6	t=gradient:input=#n;start=0.007843,0.03137,0.01176;middle=0.1451,0.5157,0.1824;end=0.2824,1,0.3529;position=0.65	albedo=0.02,0.02,0.02	emission=#t	emissionPower=5

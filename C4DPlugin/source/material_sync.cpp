@@ -1,0 +1,953 @@
+#include "material_sync.h"
+
+#include "node_materials.h"
+#include "octane_document.h"
+
+#include "maxon/iostreams.h"
+
+#include "c4d_reflection.h"
+#include "customgui_gradient.h"
+#include "lib_hair.h"
+#include "ddoc.h"
+#include "mhairmaterial.h"
+#include "mmaterial.h"
+#include "ttexture.h"
+#include "xbitmap.h"
+
+namespace spektra
+{
+
+static constexpr Int32 kBakeSize = 512;
+
+void ColorSpace::Init(const BaseDocument* doc)
+{
+	ocio = GetInt(doc, DOCUMENT_COLOR_MANAGEMENT, DOCUMENT_COLOR_MANAGEMENT_BASIC) == DOCUMENT_COLOR_MANAGEMENT_OCIO;
+	linearWorkflow = GetInt(doc, DOCUMENT_LINEARWORKFLOW, 1) != 0;
+	linearToRender = renderToLinear = maxon::SquareMatrix64();
+	if (!ocio)
+		return;
+	// The converter's own LINEAR transformations also apply the sRGB curve. That curve leaves
+	// 0 and 1 unchanged, so the converted sRGB primaries are the columns of the wanted matrix.
+	const OcioConverterRef& converter = doc->GetColorConverter();
+	linearToRender = maxon::SquareMatrix64(
+		converter->TransformColor(Vector(1, 0, 0), COLORSPACETRANSFORMATION::OCIO_SRGB_TO_RENDERING),
+		converter->TransformColor(Vector(0, 1, 0), COLORSPACETRANSFORMATION::OCIO_SRGB_TO_RENDERING),
+		converter->TransformColor(Vector(0, 0, 1), COLORSPACETRANSFORMATION::OCIO_SRGB_TO_RENDERING));
+	renderToLinear = ~linearToRender;
+}
+
+// OCIO documents keep their colours in the render space; basic colour management stores them
+// gamma encoded when the linear workflow is on.
+Vector ColorSpace::ToLinear(const Vector& color) const
+{
+	if (ocio)
+		return renderToLinear * color;
+	return linearWorkflow ? BasicTransformColor(color, COLORSPACETRANSFORMATION::SRGB_TO_LINEAR) : color;
+}
+
+Vector ColorSpace::FromLinear(const Vector& color) const
+{
+	if (ocio)
+		return linearToRender * color;
+	return linearWorkflow ? BasicTransformColor(color, COLORSPACETRANSFORMATION::LINEAR_TO_SRGB) : color;
+}
+
+// ---- MaterialBuild -------------------------------------------------------------------------
+
+maxon::Result<UInt32> MaterialBuild::Add(spkNodeType type)
+{
+	iferr_scope;
+	spkNode& node = nodes.Append() iferr_return;
+	spkInitNode(&node, type);
+	stops.Append() iferr_return;
+	codes.Append() iferr_return;
+	return UInt32(nodes.GetCount() - 1);
+}
+
+maxon::Result<void> MaterialBuild::CopyFrom(const MaterialBuild& source)
+{
+	iferr_scope;
+	values = source.values;
+	values.graph = nullptr;
+	nodes.CopyFrom(source.nodes) iferr_return;
+	links.CopyFrom(source.links) iferr_return;
+	stops.CopyFrom(source.stops) iferr_return;
+	codes.CopyFrom(source.codes) iferr_return;
+	displacement = source.displacement;
+	return maxon::OK;
+}
+
+void MaterialBuild::Assign(UInt32 node, Int32 input, Float x, Float y, Float z, Float w)
+{
+	float* v = nodes[node].inputs[input].value;
+	v[0] = float(x);
+	v[1] = float(y);
+	v[2] = float(z);
+	v[3] = float(w);
+}
+
+maxon::Result<void> MaterialBuild::Link(spkPin pin, UInt32 node)
+{
+	iferr_scope;
+	if (node != SPK_NONE)
+	{
+		links.Append(spkPinLink{ pin, node }) iferr_return;
+	}
+	return maxon::OK;
+}
+
+UInt64 MaterialBuild::GetHash() const
+{
+	spkMaterial plain = values;
+	plain.graph = nullptr;
+	UInt64 h = HashBytes(&plain, SIZEOF(plain));
+	for (spkNode node : nodes)
+	{
+		node.stops = nullptr;
+		node.code = nullptr;
+		h = HashBytes(&node, SIZEOF(node), h);
+	}
+	h = HashArray(links, h);
+	for (const maxon::BaseArray<float>& list : stops)
+		h = HashArray(list, h);
+	for (const maxon::BaseArray<Char>& code : codes)
+		h = HashArray(code, h);
+	return h;
+}
+
+const spkGraph* MaterialBuild::GetGraph()
+{
+	if (links.IsEmpty())
+		return nullptr;
+	for (Int i = 0; i < nodes.GetCount(); ++i)
+	{
+		nodes[i].stops = stops[i].GetFirst();
+		nodes[i].code = codes[i].IsEmpty() ? nullptr : codes[i].GetFirst();
+	}
+	graph = { nodes.GetFirst(), UInt32(nodes.GetCount()), links.GetFirst(), UInt32(links.GetCount()) };
+	return &graph;
+}
+
+// ---- MaterialSync ----------------------------------------------------------------------------
+
+maxon::Result<void> MaterialSync::Begin(BaseDocument* doc, const ColorSpace& colors)
+{
+	iferr_scope;
+	_doc = doc;
+	_colors = colors;
+	_builds.Flush();
+	_sources.Flush();
+	_known.Reset();
+	for (auto& entry : _textures)
+		entry.GetValue().used = false;
+	for (auto& entry : _heights)
+		entry.GetValue()->used = false;
+	for (auto& entry : _translations)
+		entry.GetValue()->used = false;
+	// Material 0: objects without a texture tag.
+	AddBuild(MaterialBuild()) iferr_return;
+	return maxon::OK;
+}
+
+maxon::Result<UInt32> MaterialSync::AddBuild(MaterialBuild&& build)
+{
+	iferr_scope;
+	_builds.Append(std::move(build)) iferr_return;
+	_sources.Append(nullptr) iferr_return;
+	return UInt32(_builds.GetCount() - 1);
+}
+
+BaseMaterial* MaterialSync::GetSource(UInt32 index) const
+{
+	const BaseMaterial* wanted = Int(index) < _sources.GetCount() ? _sources[index] : nullptr;
+	// Only hand out materials that still exist.
+	for (BaseMaterial* m = _doc ? _doc->GetFirstMaterial() : nullptr; m && wanted; m = m->GetNext())
+		if (m == wanted)
+			return m;
+	return nullptr;
+}
+
+const MaterialSync::Picture* MaterialSync::GetFile(UInt32 texture) const
+{
+	for (const auto& entry : _textures)
+		if (entry.GetValue().id == texture && entry.GetValue().source.name.IsPopulated())
+			return &entry.GetValue().source;
+	return nullptr;
+}
+
+maxon::Result<UInt32> MaterialSync::Upload(UInt64 key, const spkTextureDesc& desc, const Picture& source)
+{
+	iferr_scope;
+	Texture texture;
+	if (_keepFiles)
+		texture.source = source;
+	texture.used = true;
+	Check(spkCreateTexture(_engine, &desc, &texture.id)) iferr_return;
+	_textures.Insert(key, texture) iferr_return;
+	return texture.id;
+}
+
+Bool MaterialSync::FindHeights(UInt64 key, Displacement& target)
+{
+	auto* known = _heights.Find(key);
+	if (!known)
+		return false;
+	HeightMap& map = *known->GetValue();
+	map.used = true;
+	if (_keepFiles && map.picture.IsPopulated())
+		target.picture = map.picture;
+	spkDisplacement& d = target.values;
+	d.pixels = map.pixels.GetFirst();
+	d.width = UInt32(map.width);
+	d.height = UInt32(map.height);
+	d.format = SPK_TEXTURE_RGBA32F;
+	const float parameters[] = { d.scale[0], d.scale[1], d.offset[0], d.offset[1], d.rotation, float(d.invert), d.height3d, d.midLevel, float(d.levelOfDetail), float(d.wrap) };
+	target.key = maxon::Max(HashBytes(parameters, SIZEOF(parameters), key), UInt64(1));
+	return true;
+}
+
+maxon::Result<void> MaterialSync::StoreHeights(UInt64 key, maxon::BaseArray<float>&& rgba, Int32 width, Int32 height, Displacement& target)
+{
+	iferr_scope;
+	auto map = NewObj(HeightMap) iferr_return;
+	map->pixels = std::move(rgba);
+	map->width = width;
+	map->height = height;
+	if (_keepFiles && !target.picture.IsPopulated())
+	{
+		map->picture = SaveBaked(map->pixels, width, height) iferr_return;
+	}
+	_heights.Insert(key, std::move(map)) iferr_return;
+	FindHeights(key, target);
+	return maxon::OK;
+}
+
+maxon::Result<void> MaterialSync::LoadHeights(const Filename& name, Displacement& target)
+{
+	iferr_scope;
+	if (!name.IsPopulated())
+		return maxon::OK;
+	target.picture = name;
+	if (!_engine)
+	{
+		target.key = 1;
+		return maxon::OK;
+	}
+	Filename path;
+	if (!GenerateTexturePath(_doc ? _doc->GetDocumentPath() : Filename(), name, Filename(), &path))
+		path = name;
+	const maxon::String text = path.GetString();
+	const maxon::BaseArray<Char> bytes = text.GetCString() iferr_return;
+	target.picture = path;
+	UInt64 key = HashArray(bytes, target.linear ? 19 : 29);
+	LocalFileTime time;
+	if (GeGetFileTime(path, GE_FILETIME_MODIFIED, &time))
+		key = HashBytes(&time, SIZEOF(time), key);
+	if (FindHeights(key, target))
+		return maxon::OK;
+	AutoAlloc<BaseBitmap> bitmap;
+	if (!bitmap || bitmap->Init(path) != IMAGERESULT::OK)
+	{
+		GePrint(FormatString("Octa: cannot read the height map @", text));
+		return maxon::OK;
+	}
+	const Int32 width = bitmap->GetBw(), height = bitmap->GetBh();
+	// Floating point pictures are linear whatever the node says, as for other textures.
+	const Bool encoded = !target.linear && bitmap->GetBt() <= 64;
+	auto decode = [encoded](float v) { return !encoded ? v : v <= 0.04045f ? v / 12.92f : Pow((v + 0.055f) / 1.055f, 2.4f); };
+	maxon::BaseArray<Vector32> row;
+	row.Resize(width) iferr_return;
+	maxon::BaseArray<float> pixels;
+	pixels.Resize(Int(width) * height * 4) iferr_return;
+	for (Int32 y = 0; y < height; ++y)
+	{
+		bitmap->GetPixelCnt(0, y, width, reinterpret_cast<UChar*>(row.GetFirst()), SIZEOF(Vector32), COLORMODE::RGBf, PIXELCNT::NONE);
+		for (Int32 x = 0; x < width; ++x)
+		{
+			float* out = &pixels[(Int(y) * width + x) * 4];
+			out[0] = decode(row[x].x);
+			out[1] = decode(row[x].y);
+			out[2] = decode(row[x].z);
+			out[3] = 1.0f;
+		}
+	}
+	return StoreHeights(key, std::move(pixels), width, height, target);
+}
+
+maxon::Result<void> MaterialSync::Record(const Filename& name, Bool data, spkWrapMode wrap)
+{
+	iferr_scope;
+	_recorded.Append(Picture{ name, data, wrap }) iferr_return;
+	return maxon::OK;
+}
+
+maxon::Result<UInt32> MaterialSync::GetPicture(const Filename& name, Bool data, spkWrapMode wrap)
+{
+	iferr_scope;
+	if (!name.IsPopulated())
+		return UInt32(SPK_NONE);
+	if (!_engine)
+	{
+		Record(name, data, wrap) iferr_return;
+		return UInt32(_recorded.GetCount() - 1);
+	}
+	Filename path;
+	if (!GenerateTexturePath(_doc ? _doc->GetDocumentPath() : Filename(), name, Filename(), &path))
+		path = name;
+	const maxon::String text = path.GetString();
+	const maxon::BaseArray<Char> bytes = text.GetCString() iferr_return;
+	UInt64 key = HashArray(bytes, data ? 3 : 5);
+	key = Combine(key, UInt64(wrap));
+	LocalFileTime time;
+	if (GeGetFileTime(path, GE_FILETIME_MODIFIED, &time))
+		key = HashBytes(&time, SIZEOF(time), key);
+	if (auto* known = _textures.Find(key))
+	{
+		known->GetValue().used = true;
+		return known->GetValue().id;
+	}
+	AutoAlloc<BaseBitmap> bitmap;
+	if (!bitmap || bitmap->Init(path) != IMAGERESULT::OK)
+	{
+		GePrint(FormatString("Octa: cannot read the texture @", text));
+		_textures.Insert(key, Texture()) iferr_return;
+		return UInt32(SPK_NONE);
+	}
+	const Int32 width = bitmap->GetBw(), height = bitmap->GetBh();
+	spkTextureDesc desc = {};
+	desc.width = UInt32(width);
+	desc.height = UInt32(height);
+	desc.wrap = wrap;
+	// More than 16 bits per channel means scene linear floating point data.
+	if (bitmap->GetBt() > 64)
+	{
+		maxon::BaseArray<Vector32> row;
+		row.Resize(width) iferr_return;
+		maxon::BaseArray<float> pixels;
+		pixels.Resize(Int(width) * height * 4) iferr_return;
+		for (Int32 y = 0; y < height; ++y)
+		{
+			bitmap->GetPixelCnt(0, y, width, reinterpret_cast<UChar*>(row.GetFirst()), SIZEOF(Vector32), COLORMODE::RGBf, PIXELCNT::NONE);
+			for (Int32 x = 0; x < width; ++x)
+			{
+				float* out = &pixels[(Int(y) * width + x) * 4];
+				out[0] = row[x].x;
+				out[1] = row[x].y;
+				out[2] = row[x].z;
+				out[3] = 1.0f;
+			}
+		}
+		desc.pixels = pixels.GetFirst();
+		desc.format = SPK_TEXTURE_RGBA32F;
+		return Upload(key, desc, Picture{ path, data, wrap });
+	}
+	maxon::BaseArray<UChar> row, pixels;
+	row.Resize(Int(width) * 3) iferr_return;
+	pixels.Resize(Int(width) * height * 4) iferr_return;
+	BaseBitmap* alpha = bitmap->GetInternalChannel();
+	for (Int32 y = 0; y < height; ++y)
+	{
+		bitmap->GetPixelCnt(0, y, width, row.GetFirst(), 3, COLORMODE::RGB, PIXELCNT::NONE);
+		for (Int32 x = 0; x < width; ++x)
+		{
+			UChar* out = &pixels[(Int(y) * width + x) * 4];
+			out[0] = row[Int(x) * 3];
+			out[1] = row[Int(x) * 3 + 1];
+			out[2] = row[Int(x) * 3 + 2];
+			UInt16 a = 255;
+			if (alpha)
+				bitmap->GetAlphaPixel(alpha, x, y, &a);
+			out[3] = UChar(a);
+		}
+	}
+	desc.pixels = pixels.GetFirst();
+	desc.format = data ? SPK_TEXTURE_RGBA8_LINEAR : SPK_TEXTURE_RGBA8_SRGB;
+	return Upload(key, desc, Picture{ path, data, wrap });
+}
+
+Bool MaterialBuild::HasLink(spkPin pin) const
+{
+	for (const spkPinLink& link : links)
+		if (link.pin == pin)
+			return true;
+	return false;
+}
+
+maxon::Result<UInt32> MaterialSync::GetRamp(const maxon::BaseArray<float>& rgba)
+{
+	iferr_scope;
+	if (!_engine)
+		return UInt32(SPK_NONE);
+	const UInt64 key = HashBytes(rgba.GetFirst(), rgba.GetCount() * SIZEOF(float), 0x72616d70);
+	if (auto* known = _textures.Find(key))
+	{
+		known->GetValue().used = true;
+		return known->GetValue().id;
+	}
+	spkTextureDesc desc = {};
+	desc.pixels = rgba.GetFirst();
+	desc.width = UInt32(rgba.GetCount() / 4);
+	desc.height = 1;
+	desc.format = SPK_TEXTURE_RGBA32F;
+	desc.wrap = SPK_WRAP_CLAMP;
+	desc.noMipmaps = 1;
+	return Upload(key, desc, Picture());
+}
+
+maxon::Result<UInt32> MaterialSync::GetIes(const Filename& name, Float& candela)
+{
+	iferr_scope;
+	candela = 1.0;
+	if (!name.IsPopulated())
+		return UInt32(SPK_NONE);
+	Filename path;
+	if (!GenerateTexturePath(_doc ? _doc->GetDocumentPath() : Filename(), name, Filename(), &path))
+		path = name;
+	const maxon::String text = path.GetString();
+	const maxon::BaseArray<Char> bytes = text.GetCString() iferr_return;
+	const UInt64 key = HashArray(bytes, 7);
+	if (auto* known = _textures.Find(key))
+	{
+		known->GetValue().used = true;
+		candela = known->GetValue().scale;
+		return known->GetValue().id;
+	}
+	Texture texture;
+	texture.used = true;
+	AutoAlloc<BaseFile> file;
+	if (file && file->Open(path, FILEOPEN::READ, FILEDIALOG::NONE))
+	{
+		maxon::BaseArray<Char> content;
+		content.Resize(Int(file->GetLength())) iferr_return;
+		file->ReadBytes(content.GetFirst(), content.GetCount());
+		float peak = 1.0f;
+		if (spkCreateIesTexture(_engine, content.GetFirst(), size_t(content.GetCount()), &texture.id, &peak) == SPK_OK)
+			texture.scale = peak;
+		else
+			GePrint(FormatString("Octa: @: @", text, String(spkGetLastError(), STRINGENCODING::UTF8)));
+	}
+	else
+		GePrint(FormatString("Octa: cannot open @", text));
+	candela = texture.scale;
+	_textures.Insert(key, texture) iferr_return;
+	return texture.id;
+}
+
+maxon::Result<Bool> MaterialSync::SampleShader(BaseShader* shader, Bool data, maxon::BaseArray<float>& pixels)
+{
+	iferr_scope;
+	InitRenderStruct init(_doc);
+	if (shader->InitRender(init) != INITRENDERRESULT::OK)
+		return false;
+	pixels.Resize(Int(kBakeSize) * kBakeSize * 4) iferr_return;
+	ChannelData channel;
+	channel.off = 0.0;
+	channel.scale = 0.0;
+	channel.t = _doc->GetTime().Get();
+	channel.texflag = 0;
+	channel.n = Vector(0, 0, 1);
+	channel.d = Vector(1.0 / kBakeSize, 1.0 / kBakeSize, 0);
+	for (Int32 y = 0; y < kBakeSize; ++y)
+	{
+		for (Int32 x = 0; x < kBakeSize; ++x)
+		{
+			channel.p = Vector((x + 0.5) / kBakeSize, (y + 0.5) / kBakeSize, 0);
+			Vector c = shader->Sample(&channel);
+			if (_colors.ocio && !data)
+				c = _colors.renderToLinear * c;
+			float* out = &pixels[(Int(y) * kBakeSize + x) * 4];
+			out[0] = float(c.x);
+			out[1] = float(c.y);
+			out[2] = float(c.z);
+			out[3] = 1.0f;
+		}
+	}
+	shader->FreeRender();
+	return true;
+}
+
+// Any other channel shader is evaluated over the unit square and becomes a picture.
+maxon::Result<UInt32> MaterialSync::Bake(BaseShader* shader, Bool data)
+{
+	iferr_scope;
+	UInt64 key = HashBytes(&shader, SIZEOF(shader), data ? 11 : 13);
+	key = Combine(key, UInt64(shader->GetDirty(DIRTYFLAGS::ALL)));
+	key = Combine(key, UInt64(shader->GetHDirty(HDIRTYFLAGS::ALL)));
+	if (auto* known = _textures.Find(key))
+	{
+		known->GetValue().used = true;
+		return known->GetValue().id;
+	}
+	maxon::BaseArray<float> pixels;
+	const Bool sampled = SampleShader(shader, data, pixels) iferr_return;
+	if (!sampled)
+		return UInt32(SPK_NONE);
+	if (!_engine)
+		return RecordBaked(pixels, data);
+	spkTextureDesc desc = {};
+	desc.pixels = pixels.GetFirst();
+	desc.width = desc.height = UInt32(kBakeSize);
+	desc.format = SPK_TEXTURE_RGBA32F;
+	Picture source;
+	if (_keepFiles)
+	{
+		const UInt32 id = RecordBaked(pixels, data) iferr_return;
+		source = _recorded[id];
+		source.data = true;         // the file holds linear values
+	}
+	return Upload(key, desc, source);
+}
+
+// Writes a baked shader next to the document, or into the user folder of an unsaved one.
+maxon::Result<UInt32> MaterialSync::RecordBaked(const maxon::BaseArray<float>& pixels, Bool data)
+{
+	iferr_scope;
+	const Filename name = SaveBaked(pixels, kBakeSize, kBakeSize) iferr_return;
+	Record(name, data, SPK_WRAP_REPEAT) iferr_return;
+	return UInt32(_recorded.GetCount() - 1);
+}
+
+maxon::Result<Filename> MaterialSync::SaveBaked(const maxon::BaseArray<float>& pixels, Int32 width, Int32 height)
+{
+	iferr_scope;
+	// An export puts the picture into its package, so it does not belong next to the document.
+	const Bool saved = !_keepFiles && _doc->GetDocumentPath().IsPopulated();
+	Filename folder = saved ? _doc->GetDocumentPath() + Filename("tex"_s) : GetUserPath("textures", "spektra_textures");
+	GeFCreateDir(folder);
+	AutoAlloc<BaseBitmap> bitmap;
+	if (!bitmap || bitmap->Init(width, height, 96) != IMAGERESULT::OK)
+		return maxon::OutOfMemoryError(MAXON_SOURCE_LOCATION);
+	maxon::BaseArray<Vector32> row;
+	row.Resize(width) iferr_return;
+	for (Int32 y = 0; y < height; ++y)
+	{
+		for (Int32 x = 0; x < width; ++x)
+		{
+			const float* p = &pixels[(Int(y) * width + x) * 4];
+			row[x] = Vector32(p[0], p[1], p[2]);
+		}
+		bitmap->SetPixelCnt(0, y, width, reinterpret_cast<UChar*>(row.GetFirst()), SIZEOF(Vector32), COLORMODE::RGBf, PIXELCNT::NONE);
+	}
+	const Filename name = folder + Filename(FormatString("spektra_@{x}.hdr", HashArray(pixels)));
+	if (bitmap->Save(name, FILTER_HDR, nullptr, SAVEBIT::NONE) != IMAGERESULT::OK)
+		return maxon::IoError(MAXON_SOURCE_LOCATION, MaxonConvert(name, MAXONCONVERTMODE::WRITE), "The baked shader could not be saved."_s);
+	return name;
+}
+
+maxon::Result<UInt32> MaterialSync::AddShader(BaseMaterial* material, Int32 shaderId, const TextureTag* tag, Bool data,
+	const Vector& multiplier, MaterialBuild& build)
+{
+	iferr_scope;
+	GeData link;
+	if (!GetData(material, shaderId, link))
+		return UInt32(SPK_NONE);
+	BaseShader* shader = static_cast<BaseShader*>(link.GetLink(_doc, Xbase));
+	if (!shader)
+		return UInt32(SPK_NONE);
+	UInt32 texture = SPK_NONE;
+	if (shader->IsInstanceOf(Xbitmap))
+	{
+		texture = GetPicture(GetFilename(shader, BITMAPSHADER_FILENAME), data, SPK_WRAP_REPEAT) iferr_return;
+	}
+	else
+	{
+		texture = Bake(shader, data) iferr_return;
+	}
+	if (texture == SPK_NONE)
+		return UInt32(SPK_NONE);
+
+	if (tag && GetInt(tag, TEXTURETAG_PROJECTION, TEXTURETAG_PROJECTION_UVW) == TEXTURETAG_PROJECTION_CUBIC)
+	{
+		const UInt32 node = build.Add(SPK_NODE_TRIPLANAR) iferr_return;
+		build.nodes[node].texture = texture;
+		build.SetInput(node, 0, multiplier);
+		// The projection box spans the tag's size in both directions from its centre.
+		const Vector size = tag->GetScale() * 2.0;
+		build.SetInput(node, 1, Vector(1.0 / maxon::Max(size.x, 1e-3), 1.0 / maxon::Max(size.y, 1e-3), 1.0 / maxon::Max(size.z, 1e-3)));
+		return node;
+	}
+	const UInt32 node = build.Add(SPK_NODE_IMAGE) iferr_return;
+	build.nodes[node].texture = texture;
+	build.SetInput(node, 0, multiplier);
+	if (tag)
+	{
+		// Cinema 4D: u' = (u - offset) / length. The node scales about the centre.
+		auto inverse = [](Float v) { return Abs(v) > 1e-9 ? 1.0 / v : 1.0; };
+		const Float sx = inverse(GetFloat(tag, TEXTURETAG_LENGTHX, 1.0)), sy = inverse(GetFloat(tag, TEXTURETAG_LENGTHY, 1.0));
+		const Float ox = GetFloat(tag, TEXTURETAG_OFFSETX, 0.0), oy = GetFloat(tag, TEXTURETAG_OFFSETY, 0.0);
+		build.Assign(node, 1, sx, sy, (0.5 - ox) * sx - 0.5, (0.5 - oy) * sy - 0.5);
+	}
+	return node;
+}
+
+maxon::Result<void> MaterialSync::TranslateStandard(BaseMaterial* material, const TextureTag* tag, MaterialBuild& build)
+{
+	iferr_scope;
+	spkMaterial& m = build.values;
+	auto color = [&](Int32 id, Int32 brightnessId, float (&target)[3]) {
+		StorePositive(_colors.ToLinear(GetVector(material, id, Vector(1.0))), GetFloat(material, brightnessId, 1.0), target);
+	};
+	const Vector white(1.0);
+
+	if (GetInt(material, MATERIAL_USE_COLOR, 1))
+	{
+		color(MATERIAL_COLOR_COLOR, MATERIAL_COLOR_BRIGHTNESS, m.baseColor);
+		const UInt32 picture = AddShader(material, MATERIAL_COLOR_SHADER, tag, false, white, build) iferr_return;
+		if (picture != SPK_NONE)
+		{
+			UInt32 result = picture;
+			const Float strength = GetFloat(material, MATERIAL_COLOR_TEXTURESTRENGTH, 1.0);
+			if (strength < 1.0)
+			{
+				result = build.Add(SPK_NODE_MIX) iferr_return;
+				build.SetInput(result, 0, strength);
+				build.Assign(result, 1, m.baseColor[0], m.baseColor[1], m.baseColor[2], 1.0);
+				build.Connect(picture, result, 2);
+			}
+			build.Link(SPK_PIN_BASE_COLOR, result) iferr_return;
+		}
+	}
+	else
+		m.baseColor[0] = m.baseColor[1] = m.baseColor[2] = 0.0f;
+
+	if (GetInt(material, MATERIAL_USE_LUMINANCE, 0))
+	{
+		color(MATERIAL_LUMINANCE_COLOR, MATERIAL_LUMINANCE_BRIGHTNESS, m.emission);
+		const UInt32 picture = AddShader(material, MATERIAL_LUMINANCE_SHADER, tag, false, white, build) iferr_return;
+		if (picture != SPK_NONE)
+		{
+			m.emission[0] = m.emission[1] = m.emission[2] = float(GetFloat(material, MATERIAL_LUMINANCE_BRIGHTNESS, 1.0));
+			build.Link(SPK_PIN_EMISSION, picture) iferr_return;
+		}
+	}
+
+	m.roughness = 0.5f;
+	if (GetInt(material, MATERIAL_USE_REFLECTION, 0))
+	{
+		Material* standard = static_cast<Material*>(material);
+		if (ReflectionLayer* layer = standard->GetReflectionLayerCount() > 0 ? standard->GetReflectionLayerIndex(0) : nullptr)
+		{
+			const Int32 base = layer->GetDataID();
+			m.roughness = float(Clamp01(GetFloat(material, base + REFLECTION_LAYER_MAIN_VALUE_ROUGHNESS, 0.5)));
+			const Int32 fresnel = GetInt(material, base + REFLECTION_LAYER_FRESNEL_MODE, REFLECTION_FRESNEL_NONE);
+			const Vector tint = _colors.ToLinear(GetVector(material, base + REFLECTION_LAYER_COLOR_COLOR, Vector(1.0)));
+			if (fresnel == REFLECTION_FRESNEL_CONDUCTOR)
+			{
+				m.metallic = 1.0f;
+				StorePositive(tint, 1.0, m.baseColor);
+			}
+			else
+			{
+				StorePositive(tint, 1.0, m.specular);
+				if (fresnel == REFLECTION_FRESNEL_DIELECTRIC)
+					m.ior = float(maxon::Max(GetFloat(material, base + REFLECTION_LAYER_FRESNEL_VALUE_IOR, 1.5), 1.0001));
+			}
+			const UInt32 picture = AddShader(material, base + REFLECTION_LAYER_MAIN_SHADER_ROUGHNESS, tag, true, white * m.roughness, build) iferr_return;
+			build.Link(SPK_PIN_ROUGHNESS, picture) iferr_return;
+		}
+	}
+
+	else if (!GetInt(material, MATERIAL_USE_TRANSPARENCY, 0))
+		m.specular[0] = m.specular[1] = m.specular[2] = 0.0f;
+
+	if (GetInt(material, MATERIAL_USE_TRANSPARENCY, 0))
+	{
+		m.transmission = float(Clamp01(GetFloat(material, MATERIAL_TRANSPARENCY_BRIGHTNESS, 1.0)));
+		m.ior = float(maxon::Max(GetFloat(material, MATERIAL_TRANSPARENCY_REFRACTION, 1.0), 1.0001));
+		m.roughness = 0.0f;
+		Vector tint = _colors.ToLinear(GetVector(material, MATERIAL_TRANSPARENCY_COLOR, Vector(1.0)));
+		Float distance = GetFloat(material, MATERIAL_TRANSPARENCY_ABSORPTIONDISTANCE, 100.0);
+		const Vector absorption = _colors.ToLinear(GetVector(material, MATERIAL_TRANSPARENCY_ABSORPTIONCOLOR, Vector(1.0)));
+		if (absorption.GetMin() < 0.999)
+			tint = absorption;
+		StorePositive(tint, 1.0, m.transmissionColor);
+		m.transmissionDepth = float(maxon::Max(distance, 1e-3));
+		const UInt32 picture = AddShader(material, MATERIAL_TRANSPARENCY_SHADER, tag, true, white, build) iferr_return;
+		build.Link(SPK_PIN_TRANSMISSION, picture) iferr_return;
+	}
+
+	if (GetInt(material, MATERIAL_USE_ALPHA, 0))
+	{
+		UInt32 picture = AddShader(material, MATERIAL_ALPHA_SHADER, tag, true, white, build) iferr_return;
+		if (picture != SPK_NONE && GetInt(material, MATERIAL_ALPHA_INVERT, 0))
+		{
+			const UInt32 inverted = build.Add(SPK_NODE_INVERT) iferr_return;
+			build.Connect(picture, inverted, 0);
+			picture = inverted;
+		}
+		build.Link(SPK_PIN_OPACITY, picture) iferr_return;
+	}
+
+	if (GetInt(material, MATERIAL_USE_NORMAL, 0))
+	{
+		const UInt32 picture = AddShader(material, MATERIAL_NORMAL_SHADER, tag, true, white, build) iferr_return;
+		m.normalScale = float(GetFloat(material, MATERIAL_NORMAL_STRENGTH, 1.0));
+		build.Link(SPK_PIN_NORMAL, picture) iferr_return;
+	}
+	else if (GetInt(material, MATERIAL_USE_BUMP, 0))
+	{
+		const UInt32 picture = AddShader(material, MATERIAL_BUMP_SHADER, tag, true, white, build) iferr_return;
+		// 100 percent corresponds to a height of one document unit.
+		m.normalScale = float(GetFloat(material, MATERIAL_BUMP_STRENGTH, 0.2));
+		build.Link(SPK_PIN_BUMP, picture) iferr_return;
+	}
+	return TranslateDisplacement(material, tag, build);
+}
+
+maxon::Result<void> MaterialSync::TranslateDisplacement(BaseMaterial* material, const TextureTag* tag, MaterialBuild& build)
+{
+	iferr_scope;
+	GeData link;
+	if (!GetInt(material, MATERIAL_USE_DISPLACEMENT, 0) || !GetData(material, MATERIAL_DISPLACEMENT_SHADER, link))
+		return maxon::OK;
+	BaseShader* shader = static_cast<BaseShader*>(link.GetLink(_doc, Xbase));
+	if (!shader)
+		return maxon::OK;
+	Displacement& target = build.displacement;
+	spkDisplacement& d = target.values;
+	d.height3d = float(GetFloat(material, MATERIAL_DISPLACEMENT_HEIGHT, 5.0) * GetFloat(material, MATERIAL_DISPLACEMENT_STRENGTH, 1.0));
+	if (GetInt(material, MATERIAL_DISPLACEMENT_TYPE, MATERIAL_DISPLACEMENT_TYPE_CENTEREDINTENSITY) == MATERIAL_DISPLACEMENT_TYPE_CENTEREDINTENSITY)
+	{
+		// Half grey stays, white and black move by the full height.
+		d.height3d *= 2.0f;
+		d.midLevel = 0.5f;
+	}
+	// Without sub-polygon displacement Cinema 4D moves only the points that are there.
+	d.levelOfDetail = GetInt(material, MATERIAL_DISPLACEMENT_SUBPOLY, 0) ? 1024 : 0;
+	d.scale[0] = d.scale[1] = 1.0f;
+	if (tag)
+	{
+		auto inverse = [](Float v) { return Abs(v) > 1e-9 ? 1.0 / v : 1.0; };
+		const Float sx = inverse(GetFloat(tag, TEXTURETAG_LENGTHX, 1.0)), sy = inverse(GetFloat(tag, TEXTURETAG_LENGTHY, 1.0));
+		d.scale[0] = float(sx);
+		d.scale[1] = float(sy);
+		d.offset[0] = float((0.5 - GetFloat(tag, TEXTURETAG_OFFSETX, 0.0)) * sx - 0.5);
+		d.offset[1] = float((0.5 - GetFloat(tag, TEXTURETAG_OFFSETY, 0.0)) * sy - 0.5);
+	}
+	if (shader->IsInstanceOf(Xbitmap))
+		return LoadHeights(GetFilename(shader, BITMAPSHADER_FILENAME), target);
+	UInt64 key = HashBytes(&shader, SIZEOF(shader), 23);
+	key = Combine(key, UInt64(shader->GetDirty(DIRTYFLAGS::ALL)));
+	key = Combine(key, UInt64(shader->GetHDirty(HDIRTYFLAGS::ALL)));
+	if (FindHeights(key, target))
+		return maxon::OK;
+	maxon::BaseArray<float> pixels;
+	const Bool sampled = SampleShader(shader, true, pixels) iferr_return;
+	if (!sampled)
+		return maxon::OK;
+	if (!_engine)
+	{
+		const UInt32 id = RecordBaked(pixels, true) iferr_return;
+		target.picture = _recorded[id].name;
+		target.key = 1;
+		return maxon::OK;
+	}
+	return StoreHeights(key, std::move(pixels), kBakeSize, kBakeSize, target);
+}
+
+UInt64 MaterialSync::GetStamp(BaseMaterial* material) const
+{
+	UInt64 stamp = Combine(UInt64(material->GetDirty(DIRTYFLAGS::ALL)), UInt64(material->GetHDirty(HDIRTYFLAGS::ALL)));
+	stamp = Combine(stamp, GetNodeStamp(material));
+	// Shaders may be animated.
+	const Float time = _doc->GetTime().Get();
+	stamp = HashBytes(&time, SIZEOF(time), stamp);
+	stamp = HashBytes(&_colors.linearToRender, SIZEOF(_colors.linearToRender), stamp);
+	return Combine(stamp, UInt64(_colors.ocio ? 1 : 0));
+}
+
+void MaterialSync::MarkUsed(const MaterialBuild& build)
+{
+	auto marks = [this](UInt32 id) {
+		if (id == SPK_NONE)
+			return;
+		for (auto& entry : _textures)
+			if (entry.GetValue().id == id)
+				entry.GetValue().used = true;
+	};
+	const spkMaterial& m = build.values;
+	for (UInt32 id : { m.baseColorTexture, m.roughnessTexture, m.normalTexture, m.opacityTexture, m.emissionTexture, m.coatNormalTexture, m.diffuseRamp, m.specularRamp })
+		marks(id);
+	for (const spkNode& node : build.nodes)
+		if (node.type == SPK_NODE_IMAGE || node.type == SPK_NODE_TRIPLANAR || node.type == SPK_NODE_OSL)
+			marks(node.texture);
+	if (build.displacement.IsUsed())
+		for (auto& entry : _heights)
+			if (entry.GetValue()->pixels.GetFirst() == build.displacement.values.pixels)
+				entry.GetValue()->used = true;
+}
+
+maxon::Result<UInt32> MaterialSync::Get(BaseMaterial* material, const TextureTag* tag)
+{
+	iferr_scope;
+	if (!material)
+		return UInt32(0);
+	// Placement is part of the translation, so tags with equal placement share a material.
+	const Float placement[] = { tag ? GetFloat(tag, TEXTURETAG_OFFSETX, 0.0) : 0.0, tag ? GetFloat(tag, TEXTURETAG_OFFSETY, 0.0) : 0.0,
+		tag ? GetFloat(tag, TEXTURETAG_LENGTHX, 1.0) : 1.0, tag ? GetFloat(tag, TEXTURETAG_LENGTHY, 1.0) : 1.0,
+		Float(tag ? GetInt(tag, TEXTURETAG_PROJECTION, TEXTURETAG_PROJECTION_UVW) : TEXTURETAG_PROJECTION_UVW) };
+	UInt64 key = HashBytes(&material, SIZEOF(material));
+	key = HashBytes(placement, SIZEOF(placement), key);
+	if (const auto* known = _known.Find(key))
+		return known->GetValue();
+
+	const Bool remembers = _engine && !_keepFiles;
+	const UInt64 stamp = remembers ? GetStamp(material) : 0;
+	if (remembers)
+		if (auto* earlier = _translations.Find(key))
+		{
+			Translation& t = *earlier->GetValue();
+			if (t.stamp == stamp || _held)
+			{
+				t.used = true;
+				MarkUsed(t.build);
+				MaterialBuild copy;
+				copy.CopyFrom(t.build) iferr_return;
+				const UInt32 index = AddBuild(std::move(copy)) iferr_return;
+				_sources[index] = material;
+				_known.Insert(key, index) iferr_return;
+				return index;
+			}
+		}
+
+	MaterialBuild build;
+	const Bool fromNodes = TranslateNodeMaterial(material, *this, _colors, build) iferr_return;
+	if (!fromNodes)
+	{
+		if (material->IsInstanceOf(Mmaterial))
+		{
+			TranslateStandard(material, tag, build) iferr_return;
+		}
+		else if (IsOctaneMaterial(material))
+		{
+			TranslateOctaneMaterial(material, tag, *this, _colors, build) iferr_return;
+		}
+		else
+			StorePositive(_colors.ToLinear(material->GetAverageColor(CHANNEL_COLOR)), 1.0, build.values.baseColor);
+	}
+	_translations.Erase(key) iferr_return;
+	// Mixes refer to other entries of this one list, so they cannot be kept.
+	if (remembers && build.values.mixFirst == SPK_NONE && build.values.mixSecond == SPK_NONE)
+	{
+		auto translation = NewObj(Translation) iferr_return;
+		translation->stamp = stamp;
+		translation->build.CopyFrom(build) iferr_return;
+		_translations.Insert(key, std::move(translation)) iferr_return;
+	}
+	const UInt32 index = AddBuild(std::move(build)) iferr_return;
+	_sources[index] = material;
+	_known.Insert(key, index) iferr_return;
+	return index;
+}
+
+maxon::Result<UInt32> MaterialSync::GetHair(BaseMaterial* material)
+{
+	iferr_scope;
+	if (!material || !material->IsInstanceOf(Mhair))
+		return Get(material, nullptr);
+	const UInt64 key = HashBytes(&material, SIZEOF(material), 17);
+	if (const auto* known = _known.Find(key))
+		return known->GetValue();
+	MaterialBuild build;
+	build.values.roughness = 0.35f;
+	StorePositive(_colors.ToLinear(material->GetAverageColor(CHANNEL_COLOR)), 1.0, build.values.baseColor);
+	// The colour ramp runs from the root to the tip.
+	GeData data;
+	if (GetData(material, HAIRMATERIAL_COLOR_GRADIENT, data) && data.GetType() == CUSTOMDATATYPE_GRADIENT)
+	{
+		if (const Gradient* gradient = data.GetCustomDataType<Gradient>())
+		{
+			InitRenderStruct init(_doc);
+			const maxon::GradientRenderData ramps = gradient->PrepareRenderData(init) iferr_return;
+			const UInt32 strand = build.Add(SPK_NODE_W_COORDINATE) iferr_return;
+			const UInt32 ramp = build.Add(SPK_NODE_GRADIENT) iferr_return;
+			for (Int32 i = 0; i < 16; ++i)
+			{
+				const Float x = Float(i) / 15.0;
+				Vector c = ramps.CalcGradientPixel(x).GetVector();
+				if (_colors.ocio)
+					c = _colors.renderToLinear * c;
+				const float stop[4] = { float(x), float(maxon::Max(c.x, 0.0)), float(maxon::Max(c.y, 0.0)), float(maxon::Max(c.z, 0.0)) };
+				for (float v : stop)
+				{
+					build.stops[ramp].Append(v) iferr_return;
+				}
+			}
+			build.nodes[ramp].stopCount = 16;
+			build.Connect(strand, ramp, 0);
+			build.Link(SPK_PIN_BASE_COLOR, ramp) iferr_return;
+		}
+	}
+	const UInt32 index = AddBuild(std::move(build)) iferr_return;
+	_sources[index] = material;
+	_known.Insert(key, index) iferr_return;
+	return index;
+}
+
+maxon::Result<Bool> MaterialSync::Commit()
+{
+	iferr_scope;
+	UInt64 hash = UInt64(_builds.GetCount());
+	for (const MaterialBuild& build : _builds)
+		hash = Combine(hash, build.GetHash());
+	if (hash == _sentHash)
+		return false;
+	maxon::BaseArray<spkMaterial> materials;
+	for (MaterialBuild& build : _builds)
+	{
+		build.values.graph = build.GetGraph();
+		materials.Append(build.values) iferr_return;
+	}
+	Check(spkSetMaterials(_engine, materials.GetFirst(), UInt32(materials.GetCount()))) iferr_return;
+	_sentHash = hash;
+	return true;
+}
+
+maxon::Result<void> MaterialSync::ReleaseUnused()
+{
+	iferr_scope;
+	maxon::BaseArray<UInt64> unused;
+	for (const auto& entry : _textures)
+	{
+		if (!entry.GetValue().used)
+		{
+			unused.Append(entry.GetKey()) iferr_return;
+		}
+	}
+	for (const UInt64& key : unused)
+	{
+		// Lights and the camera may still hold on to a texture until their next update.
+		const UInt32 id = _textures.Find(key)->GetValue().id;
+		if (id == SPK_NONE || spkDestroyTexture(_engine, id) == SPK_OK)
+		{
+			_textures.Erase(key) iferr_return;
+		}
+	}
+	unused.Flush();
+	for (const auto& entry : _heights)
+	{
+		if (!entry.GetValue()->used)
+		{
+			unused.Append(entry.GetKey()) iferr_return;
+		}
+	}
+	for (const UInt64& key : unused)
+	{
+		_heights.Erase(key) iferr_return;
+	}
+	unused.Flush();
+	for (const auto& entry : _translations)
+	{
+		if (!entry.GetValue()->used)
+		{
+			unused.Append(entry.GetKey()) iferr_return;
+		}
+	}
+	for (const UInt64& key : unused)
+	{
+		_translations.Erase(key) iferr_return;
+	}
+	return maxon::OK;
+}
+
+} // namespace spektra

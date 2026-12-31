@@ -1,0 +1,776 @@
+// Installer of Octa: one file with the plugin inside. Everything goes into one folder; Cinema 4D finds it
+// through a link in its preferences. The same program updates and removes it later.
+//
+//   OctaSetup.exe [/silent] [/uninstall] [/folder=PATH] [/prefs=PATH] [/keep=0|1]
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Net;
+using System.Reflection;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+using Microsoft.Win32;
+using IOPath = System.IO.Path;
+
+[assembly: AssemblyTitle("Octa Setup")]
+[assembly: AssemblyProduct("Octa")]
+[assembly: AssemblyVersion(Octa.Product.Version + ".0")]
+[assembly: AssemblyFileVersion(Octa.Product.Version + ".0")]
+
+namespace Octa
+{
+
+// ---- What is installed where -------------------------------------------------------------------
+
+static class Setup
+{
+	public const string Host = "Maxon Cinema 4D 2024";
+	const string Uninstall = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Octa";
+	const string Link = "Octa", UserFolder = "user", Tool = "OctaSetup.exe", Mark = "octa.version";
+
+	public static string PreferencesRoot = IOPath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Maxon");
+
+	public static string DefaultFolder
+	{
+		get { return IOPath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Octa"); }
+	}
+
+	// Folder and version of the present installation, or null.
+	public static string InstalledFolder()
+	{
+		using (var key = Registry.CurrentUser.OpenSubKey(Uninstall))
+		{
+			var folder = key == null ? null : key.GetValue("InstallLocation") as string;
+			return folder != null && File.Exists(IOPath.Combine(folder, Mark)) ? folder : null;
+		}
+	}
+
+	public static string InstalledVersion(string folder)
+	{
+		return File.ReadAllText(IOPath.Combine(folder, Mark)).Trim();
+	}
+
+	// Preference folders of the supported Cinema 4D. The ones with a suffix belong to other tools of it.
+	public static List<string> Preferences()
+	{
+		if (!Directory.Exists(PreferencesRoot))
+			return new List<string>();
+		return Directory.GetDirectories(PreferencesRoot, Host + "_*").Where(d => Regex.IsMatch(IOPath.GetFileName(d), "_[0-9A-Fa-f]{8}$")).ToList();
+	}
+
+	public static bool HostIsRunning()
+	{
+		return Process.GetProcessesByName("Cinema 4D").Length > 0;
+	}
+
+	public static bool IsLink(string path)
+	{
+		return Directory.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+	}
+
+	static void CreateLink(string link, string target)
+	{
+		var info = new ProcessStartInfo("cmd.exe", "/d /c mklink /J \"" + link + "\" \"" + target + "\"") { CreateNoWindow = true, UseShellExecute = false };
+		using (var process = Process.Start(info))
+		{
+			process.WaitForExit();
+			if (process.ExitCode != 0 || !IsLink(link))
+				throw new IOException("Cinema 4D could not be connected: " + link);
+		}
+	}
+
+	static void RemoveLinks()
+	{
+		foreach (var preferences in Preferences())
+		{
+			var link = IOPath.Combine(preferences, "plugins", Link);
+			// Only the link goes, never what it leads to.
+			if (IsLink(link))
+				Directory.Delete(link, false);
+		}
+	}
+
+	// A folder can be used when it is new, empty or already ours.
+	public static string Problem(string folder)
+	{
+		if (string.IsNullOrWhiteSpace(folder) || !IOPath.IsPathRooted(folder))
+			return "Choose a full path.";
+		if (Directory.Exists(folder) && !File.Exists(IOPath.Combine(folder, Mark)) && Directory.EnumerateFileSystemEntries(folder).Any())
+			return "This folder has other files in it. Choose an empty one.";
+		return null;
+	}
+
+	static void RemoveProgram(string folder)
+	{
+		if (!File.Exists(IOPath.Combine(folder, Mark)))
+			return;
+		foreach (var entry in new DirectoryInfo(folder).GetFileSystemInfos())
+		{
+			if (string.Equals(entry.Name, UserFolder, StringComparison.OrdinalIgnoreCase) || string.Equals(entry.Name, Tool, StringComparison.OrdinalIgnoreCase))
+				continue;
+			Delete(entry);
+		}
+	}
+
+	// Links, such as one to a library on another drive, go without what they lead to.
+	static void Delete(FileSystemInfo entry)
+	{
+		var directory = entry as DirectoryInfo;
+		if (directory == null)
+		{
+			entry.Attributes = FileAttributes.Normal;
+			entry.Delete();
+			return;
+		}
+		if ((directory.Attributes & FileAttributes.ReparsePoint) == 0)
+			foreach (var child in directory.GetFileSystemInfos())
+				Delete(child);
+		directory.Delete(false);
+	}
+
+	public static void Install(string folder, Action<double, string> progress)
+	{
+		folder = IOPath.GetFullPath(folder);
+		var problem = Problem(folder);
+		if (problem != null)
+			throw new IOException(problem);
+		var preferences = Preferences();
+		if (preferences.Count == 0)
+			throw new IOException("No preferences of Cinema 4D 2024 were found. Start Cinema 4D once, then run this setup again.");
+		var before = InstalledFolder();
+		progress(0.02, "Preparing");
+		RemoveLinks();
+		if (Directory.Exists(folder))
+			RemoveProgram(folder);
+		Directory.CreateDirectory(folder);
+		// Written first, so that a broken installation can still be repaired or removed.
+		File.WriteAllText(IOPath.Combine(folder, Mark), Product.Version);
+		using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip"))
+		using (var archive = new ZipArchive(stream, ZipArchiveMode.Read))
+		{
+			double total = Math.Max(archive.Entries.Sum(e => (double)e.Length), 1.0), done = 0.0;
+			var root = folder.TrimEnd('\\') + "\\";
+			foreach (var entry in archive.Entries)
+			{
+				var target = IOPath.GetFullPath(IOPath.Combine(folder, entry.FullName));
+				if (!target.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+					throw new IOException("The package is damaged.");
+				if (entry.Name.Length == 0)
+				{
+					Directory.CreateDirectory(target);
+					continue;
+				}
+				Directory.CreateDirectory(IOPath.GetDirectoryName(target));
+				entry.ExtractToFile(target, true);
+				done += entry.Length;
+				progress(0.05 + 0.85 * done / total, "Copying " + entry.Name);
+			}
+		}
+		// Moving to another folder takes the user's files along.
+		if (before != null && !string.Equals(before.TrimEnd('\\'), folder.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+		{
+			progress(0.92, "Moving your library");
+			MoveUserFiles(IOPath.Combine(before, UserFolder), IOPath.Combine(folder, UserFolder));
+			RemoveProgram(before);
+			RemoveTool(before);
+		}
+		Directory.CreateDirectory(IOPath.Combine(folder, UserFolder, "library"));
+		progress(0.95, "Connecting Cinema 4D");
+		foreach (var p in preferences)
+		{
+			var plugins = IOPath.Combine(p, "plugins");
+			Directory.CreateDirectory(plugins);
+			var link = IOPath.Combine(plugins, Link);
+			if (Directory.Exists(link) || File.Exists(link))
+				throw new IOException("There is already something else at " + link);
+			CreateLink(link, folder);
+		}
+		var self = Assembly.GetExecutingAssembly().Location;
+		var tool = IOPath.Combine(folder, Tool);
+		if (!string.Equals(self, tool, StringComparison.OrdinalIgnoreCase))
+			File.Copy(self, tool, true);
+		Register(folder, tool);
+		progress(1.0, "Done");
+	}
+
+	static void MoveUserFiles(string from, string to)
+	{
+		if (!Directory.Exists(from))
+			return;
+		if (!Directory.Exists(to))
+			try
+			{
+				Directory.Move(from, to);
+				return;
+			}
+			catch (IOException)
+			{
+				// Another drive: copy, and leave the originals where they are.
+			}
+		CopyMissing(from, to);
+	}
+
+	// Removes this program from a folder and the folder with it when nothing else is left.
+	static void RemoveTool(string folder)
+	{
+		var tool = IOPath.Combine(folder, Tool);
+		// It cannot delete itself while it runs; the shell does so a moment later.
+		if (string.Equals(Assembly.GetExecutingAssembly().Location, tool, StringComparison.OrdinalIgnoreCase))
+		{
+			Process.Start(new ProcessStartInfo("cmd.exe", "/d /c ping -n 4 127.0.0.1 >nul & del /q \"" + tool + "\" & rmdir \"" + folder + "\"")
+				{ CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = IOPath.GetTempPath() });
+			return;
+		}
+		if (File.Exists(tool))
+			File.Delete(tool);
+		if (Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any())
+			Directory.Delete(folder);
+	}
+
+	static void CopyMissing(string from, string to)
+	{
+		if (!Directory.Exists(from))
+			return;
+		Directory.CreateDirectory(to);
+		foreach (var file in Directory.GetFiles(from))
+			if (!File.Exists(IOPath.Combine(to, IOPath.GetFileName(file))))
+				File.Copy(file, IOPath.Combine(to, IOPath.GetFileName(file)));
+		foreach (var directory in Directory.GetDirectories(from))
+			if (!IsLink(directory))
+				CopyMissing(directory, IOPath.Combine(to, IOPath.GetFileName(directory)));
+	}
+
+	static void Register(string folder, string tool)
+	{
+		using (var key = Registry.CurrentUser.CreateSubKey(Uninstall))
+		{
+			key.SetValue("DisplayName", "Octa for Cinema 4D");
+			key.SetValue("DisplayVersion", Product.Version);
+			key.SetValue("Publisher", "Octa");
+			key.SetValue("DisplayIcon", tool);
+			key.SetValue("InstallLocation", folder);
+			key.SetValue("UninstallString", "\"" + tool + "\" /uninstall");
+			key.SetValue("QuietUninstallString", "\"" + tool + "\" /uninstall /silent");
+			key.SetValue("ModifyPath", "\"" + tool + "\"");
+			key.SetValue("URLInfoAbout", Product.Site);
+			key.SetValue("EstimatedSize", (int)(new DirectoryInfo(folder).GetFiles("*", SearchOption.TopDirectoryOnly).Sum(f => f.Length) / 1024), RegistryValueKind.DWord);
+		}
+	}
+
+	// keep: leave the user's library, textures and log.
+	public static void Remove(string folder, bool keep, Action<double, string> progress)
+	{
+		progress(0.1, "Disconnecting Cinema 4D");
+		RemoveLinks();
+		progress(0.4, "Removing files");
+		RemoveProgram(folder);
+		var user = IOPath.Combine(folder, UserFolder);
+		if (Directory.Exists(user))
+		{
+			var cache = IOPath.Combine(user, "pipeline.cache");
+			if (File.Exists(cache))
+				File.Delete(cache);
+			if (!keep)
+				Delete(new DirectoryInfo(user));
+		}
+		Registry.CurrentUser.DeleteSubKeyTree(Uninstall, false);
+		RemoveTool(folder);
+		progress(1.0, "Done");
+	}
+
+	// The program of Cinema 4D the preferences belong to is not recorded; look in the usual places.
+	public static string FindHost()
+	{
+		foreach (var drive in DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady))
+			foreach (var folder in new[] { Host, IOPath.Combine("Program Files", Host) })
+			{
+				var program = IOPath.Combine(drive.RootDirectory.FullName, folder, "Cinema 4D.exe");
+				if (File.Exists(program))
+					return program;
+			}
+		return null;
+	}
+}
+
+// ---- Updates -----------------------------------------------------------------------------------
+
+class Release
+{
+	public string Version, Url;
+
+	// The newest release on GitHub; null when there is none.
+	public static Release Latest()
+	{
+		ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+		string text;
+		using (var client = new WebClient())
+		{
+			client.Headers.Add("User-Agent", "OctaSetup");
+			try
+			{
+				text = client.DownloadString("https://api.github.com/repos/" + Product.Repository + "/releases/latest");
+			}
+			catch (WebException error)
+			{
+				var response = error.Response as HttpWebResponse;
+				if (response != null && response.StatusCode == HttpStatusCode.NotFound)
+					return null;
+				throw;
+			}
+		}
+		var tag = Regex.Match(text, "\"tag_name\"\\s*:\\s*\"v?([0-9]+(?:\\.[0-9]+){1,3})\"");
+		var url = Regex.Match(text, "\"browser_download_url\"\\s*:\\s*\"(https://github\\.com/" + Regex.Escape(Product.Repository) + "/releases/download/[^\"]+/OctaSetup\\.exe)\"");
+		return tag.Success && url.Success ? new Release { Version = tag.Groups[1].Value, Url = url.Groups[1].Value } : null;
+	}
+
+	public bool IsNewerThan(string version)
+	{
+		return new Version(Version) > new Version(version);
+	}
+
+	public string Download(Action<double, string> progress)
+	{
+		var target = IOPath.Combine(IOPath.GetTempPath(), "OctaSetup-" + Version + ".exe");
+		using (var client = new WebClient())
+		{
+			client.Headers.Add("User-Agent", "OctaSetup");
+			client.DownloadProgressChanged += (s, e) => progress(e.ProgressPercentage / 100.0, "Downloading " + Version);
+			client.DownloadFileTaskAsync(new Uri(Url), target).GetAwaiter().GetResult();
+		}
+		return target;
+	}
+}
+
+// ---- Window ------------------------------------------------------------------------------------
+
+// The ghost of the logo drawn with characters, as on the site.
+class Ghost : FrameworkElement
+{
+	static readonly Geometry Outline = Geometry.Parse("M445.6 264A55.6 55.6 0 0 0 342 236.2L308.3 295A16.2 16.2 0 0 0 322.3 319.6H337C346 319.6 349.8 325 351.6 333L353.2 340A17 17 0 0 0 382 349.6L391 340.8C397 335 404 335 410.5 338.8L421.5 345.6A15.6 15.6 0 0 0 445.6 332Z");
+	const string Ramp = " .:/>10";
+	readonly FormattedText[] letters = new FormattedText[Ramp.Length];
+	readonly Random random = new Random(7);
+	readonly Stopwatch clock = Stopwatch.StartNew();
+	readonly List<double[]> cells = new List<double[]>();
+	double size;
+	Vector look;
+
+	public Ghost()
+	{
+		var timer = new DispatcherTimer(TimeSpan.FromMilliseconds(45), DispatcherPriority.Background, (s, e) => InvalidateVisual(), Dispatcher);
+		timer.IsEnabled = SystemParameters.ClientAreaAnimation;
+	}
+
+	public void LookAt(Point p)
+	{
+		var v = new Vector((p.X - ActualWidth / 2) / 500, (p.Y - ActualHeight / 2) / 350);
+		look = v.Length > 1 ? v / v.Length : v;
+	}
+
+	void Prepare()
+	{
+		double scale = Math.Min(ActualWidth / 168, ActualHeight / 176);
+		size = Math.Max(7, scale * 3.6);
+		var face = new Typeface(new FontFamily("Consolas"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
+		for (int i = 0; i < Ramp.Length; ++i)
+			letters[i] = new FormattedText(Ramp[i].ToString(), System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, size, Brushes.White, 1.0);
+		double left = (ActualWidth - 140 * scale) / 2 - 306 * scale, top = (ActualHeight - 147 * scale) / 2 - 208.4 * scale;
+		cells.Clear();
+		for (double y = size / 2; y < ActualHeight; y += size * 0.98)
+			for (double x = size / 3; x < ActualWidth; x += size * 0.62)
+			{
+				double gx = (x - left) / scale, gy = (y - top) / scale;
+				if (Outline.FillContains(new Point(gx, gy)))
+					cells.Add(new[] { x, y, gx, gy, random.NextDouble() });
+			}
+	}
+
+	protected override void OnRenderSizeChanged(SizeChangedInfo info)
+	{
+		base.OnRenderSizeChanged(info);
+		Prepare();
+	}
+
+	protected override void OnRender(DrawingContext context)
+	{
+		double t = SystemParameters.ClientAreaAnimation ? clock.Elapsed.TotalSeconds : 9.0;
+		double phase = t % 5.2, blink = phase < 0.18 && t > 1 ? Math.Max(0.08, Math.Abs(phase - 0.09) / 0.09) : 1.0;
+		foreach (var c in cells)
+		{
+			if (c[4] > t / 1.4)
+				continue;
+			bool eye = false;
+			foreach (var ex in new[] { 377.8, 418.0 })
+			{
+				double dx = (c[2] - ex - look.X * 5) / 13.5, dy = (c[3] - 276.8 - look.Y * 5) / (20 * blink);
+				eye |= dx * dx + dy * dy < 1;
+			}
+			if (eye)
+				continue;
+			double d = Math.Sqrt((c[2] - 398) * (c[2] - 398) + (c[3] - 277) * (c[3] - 277));
+			double wave = 0.5 + 0.5 * Math.Sin(d * 0.085 - t * 1.7), edge = Math.Min(1, Math.Max(0, 1.25 - d / 120));
+			double v = Math.Min(0.999, 0.18 + 0.82 * (0.62 * wave + 0.38 * edge) + (c[4] - 0.5) * 0.12);
+			var letter = letters[Math.Max(1, (int)(v * Ramp.Length))];
+			context.DrawText(letter, new Point(c[0] - letter.Width / 2, c[1] - letter.Height / 2));
+		}
+	}
+}
+
+class MainWindow : Window
+{
+	static readonly Brush Ink = Solid(0x0b, 0x0b, 0x0b), Hot = Solid(0xff, 0x4d, 0x00), Paper = Brushes.White, Quiet = Solid(0xb4, 0xb4, 0xb0), Edge = Solid(0x3a, 0x3a, 0x38);
+	static readonly FontFamily Display = new FontFamily("Bahnschrift"), Text = new FontFamily("Segoe UI");
+	const string LogoPath = "F0 M445.6 264A55.6 55.6 0 0 0 342 236.2L308.3 295A16.2 16.2 0 0 0 322.3 319.6H337C346 319.6 349.8 325 351.6 333L353.2 340A17 17 0 0 0 382 349.6L391 340.8C397 335 404 335 410.5 338.8L421.5 345.6A15.6 15.6 0 0 0 445.6 332ZM363.5 276.8a14.3 20.6 0 1 1 28.6 0a14.3 20.6 0 1 1-28.6 0ZM403.7 276.8a14.3 20.6 0 1 1 28.6 0a14.3 20.6 0 1 1-28.6 0Z";
+
+	readonly StackPanel page = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom };
+	readonly Ghost ghost = new Ghost();
+	readonly bool removing;
+	Release update;
+	string folder;
+	bool busy;
+
+	static Brush Solid(byte r, byte g, byte b)
+	{
+		var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
+		brush.Freeze();
+		return brush;
+	}
+
+	public MainWindow(string folder, bool removing)
+	{
+		this.folder = folder ?? Setup.InstalledFolder() ?? Setup.DefaultFolder;
+		this.removing = removing;
+		Title = "Octa Setup";
+		Width = 920;
+		Height = 540;
+		WindowStyle = WindowStyle.None;
+		ResizeMode = ResizeMode.CanMinimize;
+		WindowStartupLocation = WindowStartupLocation.CenterScreen;
+		Background = Ink;
+		Foreground = Paper;
+		FontFamily = Text;
+		FontSize = 15;
+		UseLayoutRounding = true;
+		TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
+		Icon = Logo(64);
+
+		var grid = new Grid();
+		grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(400) });
+		grid.ColumnDefinitions.Add(new ColumnDefinition());
+		var card = new Border { Background = Hot, Child = ghost, Padding = new Thickness(18) };
+		grid.Children.Add(card);
+		var right = new Grid { Margin = new Thickness(40, 26, 40, 36) };
+		Grid.SetColumn(right, 1);
+		var top = new DockPanel { VerticalAlignment = VerticalAlignment.Top, LastChildFill = false };
+		var close = Flat("Close", () => Close());
+		var minimize = Flat("Minimize", () => WindowState = WindowState.Minimized);
+		DockPanel.SetDock(close, Dock.Right);
+		DockPanel.SetDock(minimize, Dock.Right);
+		minimize.Margin = new Thickness(0, 0, 18, 0);
+		top.Children.Add(new TextBlock { Text = "Version " + Product.Version, Foreground = Quiet, VerticalAlignment = VerticalAlignment.Center });
+		top.Children.Add(close);
+		top.Children.Add(minimize);
+		right.Children.Add(top);
+		right.Children.Add(page);
+		grid.Children.Add(right);
+		Content = grid;
+
+		MouseLeftButtonDown += (s, e) => { if (e.ButtonState == MouseButtonState.Pressed) DragMove(); };
+		MouseMove += (s, e) => ghost.LookAt(e.GetPosition(ghost));
+		KeyDown += (s, e) => { if (e.Key == Key.Escape) Close(); };
+		Closing += (s, e) => e.Cancel = busy;
+		if (removing)
+			ShowRemove();
+		else
+			ShowStart();
+	}
+
+	static ImageSource Logo(int pixels)
+	{
+		var visual = new DrawingVisual();
+		using (var context = visual.RenderOpen())
+		{
+			context.DrawRectangle(Hot, null, new Rect(0, 0, pixels, pixels));
+			double scale = pixels / 190.0;
+			context.PushTransform(new MatrixTransform(scale, 0, 0, scale, -281 * scale, -187 * scale));
+			context.DrawGeometry(Paper, null, Geometry.Parse(LogoPath));
+		}
+		var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(pixels, pixels, 96, 96, PixelFormats.Pbgra32);
+		bitmap.Render(visual);
+		return bitmap;
+	}
+
+	// ---- Parts
+
+	void Begin(string headline, string text)
+	{
+		page.Children.Clear();
+		page.Children.Add(new TextBlock { Text = headline, FontFamily = Display, FontWeight = FontWeights.Bold, FontSize = 58, LineHeight = 58, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, TextWrapping = TextWrapping.Wrap });
+		if (text != null)
+			page.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 14, 0, 0), LineHeight = 22 });
+	}
+
+	static ControlTemplate Plate(double padX, double padY)
+	{
+		var border = new FrameworkElementFactory(typeof(Border), "plate");
+		border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+		border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
+		border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Control.BorderThicknessProperty));
+		border.SetValue(Border.PaddingProperty, new Thickness(padX, padY, padX, padY));
+		var content = new FrameworkElementFactory(typeof(ContentPresenter));
+		content.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+		content.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+		border.AppendChild(content);
+		var template = new ControlTemplate(typeof(Button)) { VisualTree = border };
+		return template;
+	}
+
+	static Button Styled(string text, Brush back, Brush fore, Brush hoverBack, Brush hoverFore, Thickness line, Action action)
+	{
+		var button = new Button { Content = text, Template = Plate(22, 13), Background = back, Foreground = fore, BorderBrush = Paper, BorderThickness = line,
+			FontFamily = Display, FontWeight = FontWeights.SemiBold, FontSize = 18, Cursor = Cursors.Hand, Margin = new Thickness(0, 0, 12, 0) };
+		button.MouseEnter += (s, e) => { button.Background = hoverBack; button.Foreground = hoverFore; };
+		button.MouseLeave += (s, e) => { button.Background = back; button.Foreground = fore; };
+		button.Click += (s, e) => action();
+		return button;
+	}
+
+	static Button Primary(string text, Action action)
+	{
+		var button = Styled(text, Hot, Ink, Paper, Ink, new Thickness(0), action);
+		button.IsDefault = true;
+		return button;
+	}
+
+	static Button Second(string text, Action action)
+	{
+		return Styled(text, Brushes.Transparent, Paper, Paper, Ink, new Thickness(2), action);
+	}
+
+	static Button Flat(string text, Action action)
+	{
+		var button = new Button { Content = text, Template = Plate(0, 2), Background = Brushes.Transparent, Foreground = Quiet, BorderThickness = new Thickness(0), Cursor = Cursors.Hand };
+		button.MouseEnter += (s, e) => button.Foreground = Hot;
+		button.MouseLeave += (s, e) => button.Foreground = Quiet;
+		button.Click += (s, e) => action();
+		return button;
+	}
+
+	void Buttons(params Button[] buttons)
+	{
+		var row = new WrapPanel { Margin = new Thickness(0, 26, 0, 0) };
+		foreach (var b in buttons)
+			row.Children.Add(b);
+		page.Children.Add(row);
+	}
+
+	void Say(string text)
+	{
+		page.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = Hot, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 14, 0, 0) });
+	}
+
+	// ---- Pages
+
+	void ShowStart(string message = null)
+	{
+		var installed = Setup.InstalledFolder();
+		if (installed != null)
+		{
+			ShowInstalled(installed, message);
+			return;
+		}
+		Begin("Octa for\nCinema 4D", "Unbiased spectral GPU renderer for Cinema 4D 2024. All files go into one folder.");
+		var row = new DockPanel { Margin = new Thickness(0, 20, 0, 0) };
+		var browse = Flat("Change", Browse);
+		DockPanel.SetDock(browse, Dock.Right);
+		browse.Margin = new Thickness(16, 0, 0, 0);
+		row.Children.Add(browse);
+		var path = new TextBlock { Text = folder, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = folder, VerticalAlignment = VerticalAlignment.Center };
+		row.Children.Add(new Border { BorderBrush = Edge, BorderThickness = new Thickness(0, 0, 0, 2), Padding = new Thickness(0, 6, 0, 8), Child = path });
+		page.Children.Add(row);
+		if (Setup.Preferences().Count == 0)
+			message = message ?? "Cinema 4D 2024 was not found. Install it and start it once first.";
+		if (message != null)
+			Say(message);
+		Buttons(Primary("Install", () => Run("Installing", p => Setup.Install(folder, p), ShowDone)));
+	}
+
+	void Browse()
+	{
+		using (var dialog = new System.Windows.Forms.FolderBrowserDialog { Description = "Folder for Octa", ShowNewFolderButton = true })
+			if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+			{
+				var chosen = dialog.SelectedPath;
+				folder = Setup.Problem(chosen) == null ? chosen : IOPath.Combine(chosen, "Octa");
+				ShowStart(Setup.Problem(folder));
+			}
+	}
+
+	void ShowInstalled(string installed, string message)
+	{
+		var version = Setup.InstalledVersion(installed);
+		folder = installed;
+		bool newer = new Version(Product.Version) > new Version(version);
+		Begin(newer ? "Update to " + Product.Version : "Octa " + version, (newer ? "Version " + version + " is installed in " : "Installed in ") + installed + ". Your library is kept when you update or reinstall.");
+		if (message != null)
+			Say(message);
+		var status = new TextBlock { Foreground = Quiet, Margin = new Thickness(0, 14, 0, 0) };
+		Action install = () => Run(newer ? "Updating" : "Reinstalling", p => Setup.Install(installed, p), ShowDone);
+		if (newer)
+			Buttons(Primary("Update", install), Second("Uninstall", ShowRemove));
+		else
+		{
+			page.Children.Add(status);
+			var check = Primary(update == null ? "Update" : "Update to " + update.Version, (Action)(() => { if (update == null) Check(status); else Fetch(); }));
+			Buttons(check, Second("Reinstall", install), Second("Uninstall", ShowRemove));
+		}
+	}
+
+	async void Check(TextBlock status)
+	{
+		status.Text = "Checking";
+		try
+		{
+			var latest = await Task.Run(() => Release.Latest());
+			if (latest != null && latest.IsNewerThan(Setup.InstalledVersion(folder)))
+			{
+				update = latest;
+				ShowStart();
+			}
+			else
+				status.Text = "You have the latest version.";
+		}
+		catch (Exception error)
+		{
+			status.Text = "GitHub could not be reached: " + error.Message;
+		}
+	}
+
+	void Fetch()
+	{
+		string file = null;
+		Run("Downloading", p => file = update.Download(p), () =>
+		{
+			Process.Start(new ProcessStartInfo(file) { UseShellExecute = true });
+			Close();
+		});
+	}
+
+	void ShowRemove()
+	{
+		var installed = Setup.InstalledFolder();
+		if (installed == null)
+		{
+			Begin("Not installed", "There is no Octa to remove.");
+			Buttons(Primary("Close", Close));
+			return;
+		}
+		Begin("Uninstall Octa", "The plugin and its link in Cinema 4D are removed. Scenes are not touched.");
+		var keep = new CheckBox { Content = "Keep my library, textures and log", IsChecked = true, Foreground = Paper, Margin = new Thickness(0, 18, 0, 0), VerticalContentAlignment = VerticalAlignment.Center };
+		page.Children.Add(keep);
+		Buttons(Primary("Uninstall", () => { bool k = keep.IsChecked == true; Run("Removing", p => Setup.Remove(installed, k, p), () => ShowRemoved(k, installed)); }),
+			Second(removing ? "Cancel" : "Back", () => { if (removing) Close(); else ShowStart(); }));
+	}
+
+	void ShowRemoved(bool kept, string installed)
+	{
+		Begin("Removed", kept ? "Your library is still in " + IOPath.Combine(installed, "user") + "." : "Nothing is left on this computer.");
+		Buttons(Primary("Close", Close));
+	}
+
+	void ShowDone()
+	{
+		Begin("Ready", "Choose Octa in Render Settings, or open Octa, Live Viewer in the main menu.");
+		var host = Setup.FindHost();
+		if (host != null)
+			Buttons(Primary("Start Cinema 4D", () => { Process.Start(new ProcessStartInfo(host) { UseShellExecute = true }); Close(); }), Second("Close", Close));
+		else
+			Buttons(Primary("Close", Close));
+	}
+
+	// Does the work next to the window and shows how far it is.
+	async void Run(string headline, Action<Action<double, string>> work, Action then)
+	{
+		if (headline != "Downloading" && Setup.HostIsRunning())
+		{
+			ShowStart("Close Cinema 4D first, then try again.");
+			return;
+		}
+		Begin(headline, null);
+		var fill = new Rectangle { Fill = Hot, HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
+		var track = new Grid { Height = 8, Background = Edge, Margin = new Thickness(0, 26, 0, 12) };
+		track.Children.Add(fill);
+		var status = new TextBlock { Foreground = Quiet, TextTrimming = TextTrimming.CharacterEllipsis };
+		page.Children.Add(track);
+		page.Children.Add(status);
+		Action<double, string> progress = (share, text) => Dispatcher.BeginInvoke((Action)(() =>
+		{
+			fill.Width = track.ActualWidth * Math.Min(1.0, share);
+			status.Text = text;
+		}));
+		busy = true;
+		string failure = null;
+		try
+		{
+			await Task.Run(() => work(progress));
+			await Task.Delay(250);
+		}
+		catch (Exception error)
+		{
+			failure = error.Message;
+		}
+		busy = false;
+		if (failure == null)
+			then();
+		else
+			ShowStart(failure);
+	}
+}
+
+static class Program
+{
+	[STAThread]
+	static int Main(string[] arguments)
+	{
+		Func<string, string> option = name => arguments.Where(a => a.StartsWith("/" + name + "=", StringComparison.OrdinalIgnoreCase)).Select(a => a.Substring(name.Length + 2).Trim('"')).FirstOrDefault();
+		Func<string, bool> flag = name => arguments.Any(a => string.Equals(a, "/" + name, StringComparison.OrdinalIgnoreCase));
+		if (option("prefs") != null)
+			Setup.PreferencesRoot = option("prefs");
+		if (!flag("silent"))
+		{
+			new Application().Run(new MainWindow(option("folder"), flag("uninstall")));
+			return 0;
+		}
+		try
+		{
+			if (Setup.HostIsRunning() && option("prefs") == null)
+				throw new IOException("Cinema 4D is running.");
+			var folder = option("folder") ?? Setup.InstalledFolder();
+			if (flag("uninstall"))
+			{
+				if (folder != null)
+					Setup.Remove(folder, option("keep") != "0", (share, text) => { });
+			}
+			else
+				Setup.Install(folder ?? Setup.DefaultFolder, (share, text) => { });
+			return 0;
+		}
+		catch (Exception error)
+		{
+			File.WriteAllText(IOPath.Combine(IOPath.GetTempPath(), "OctaSetup.log"), error.ToString());
+			return 1;
+		}
+	}
+}
+
+}

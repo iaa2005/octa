@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.c4d binary
+*.hdr binary
+*.raw binary
+*.png binary
