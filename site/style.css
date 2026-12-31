@@ -24,8 +24,8 @@ section{scroll-margin-top:3.4rem;padding:clamp(3.5rem,8vw,7.5rem) var(--edge)}
 
 /* top */
 .bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:1.5rem;padding:.7rem var(--edge);background:var(--hot);color:var(--paper)}
-.brand{display:flex;align-items:center;gap:.7rem;font:500 1.45rem/1 var(--display);text-decoration:none}
-.brand svg{width:1.9rem;height:2rem;fill:currentColor}
+.brand{display:flex;align-items:center;gap:.5rem;font:500 1.45rem/1 var(--display);text-decoration:none}
+.brand svg{width:20px;height:21px;fill:currentColor}
 .bar nav{display:flex;gap:1.5rem;margin-left:auto}
 .bar nav a{text-decoration:none;font-weight:500;padding:.3rem 0;border-bottom:2px solid transparent}
 .bar nav a:hover{border-color:var(--paper)}
