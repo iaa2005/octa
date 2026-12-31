@@ -566,7 +566,8 @@ struct PostConstants
 	float share;                    // up: of the finer level; negative: the levels are added
 	float filmExposure;
 	float veilStrength;
-	float pad0, pad1;
+	uint filmGammaFirst;
+	float pad0;
 	float4 filmCurve[6];            // brightness at (i / 20)^2, i = 0..20
 };
 

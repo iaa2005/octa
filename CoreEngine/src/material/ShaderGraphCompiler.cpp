@@ -109,9 +109,9 @@ public:
 		auto bump = [&](const spkPinLink& link, const char* helper, const char* target, const char* scale) {
 			const std::string height = prefix_ + helper;
 			helpers += function(height, link.node);
-			body += "\t{\n\t\tfloat step = bumpStep(c);\n\t\tcall." + std::string(target) + " = bumpNormal(call.material." + scale + " * "
+			body += "\t{\n\t\tfloat step = bumpStep(c);\n\t\tcall." + std::string(target) + " = joinNormals(call." + target + ", bumpNormal(call.material." + scale + " * "
 				+ height + "(c, p).x, call.material." + scale + " * " + height + "(c.shifted(step, 0.0), p).x, call.material." + scale + " * "
-				+ height + "(c.shifted(0.0, step), p).x, step);\n\t}\n";
+				+ height + "(c.shifted(0.0, step), p).x, step));\n\t}\n";
 		};
 		for (const spkPinLink& link : graph_.links)
 		{
@@ -162,10 +162,10 @@ public:
 				case SPK_PIN_MEDIUM_ALBEDO: color("mediumAlbedo"); break;
 				case SPK_PIN_MEDIUM_RADIUS: body += "\tcall.material.mediumRadius *= max(" + n + ".xyz, 0.0);\n"; break;
 				case SPK_PIN_NORMAL:
-					body += "\tcall.tangentNormal = " + n + ".xyz * 2.0 - 1.0;\n\tcall.tangentNormal.xy *= call.material.normalScale;\n";
+					body += "\tcall.tangentNormal = joinNormals(call.tangentNormal, (" + n + ".xyz * 2.0 - 1.0) * float3(call.material.normalScale, call.material.normalScale, 1.0));\n";
 					break;
 				case SPK_PIN_COAT_NORMAL:
-					body += "\tcall.coatNormal = " + n + ".xyz * 2.0 - 1.0;\n\tcall.coatNormal.xy *= call.material.coatNormalScale;\n";
+					body += "\tcall.coatNormal = joinNormals(call.coatNormal, (" + n + ".xyz * 2.0 - 1.0) * float3(call.material.coatNormalScale, call.material.coatNormalScale, 1.0));\n";
 					break;
 				default: break;     // opacity is evaluated by the any-hit programs
 			}

@@ -1551,8 +1551,8 @@ maxon::Result<void> SceneSync::SendEnvironment()
 		return maxon::OK;
 	}
 
-	// A picture that is only seen leaves no other sky.
-	const Vector color = hasPicture ? _skyColor : _hasSky ? Vector(0.0) : _colors.ToLinear(_options.environmentColor) * _options.environmentPower;
+	// Next to a picture that is only seen, Octane lights with its own white surroundings.
+	const Vector color = hasPicture ? _skyColor : _hasSky ? Vector(1.0) : _colors.ToLinear(_options.environmentColor) * _options.environmentPower;
 	const maxon::String text = hasPicture ? _skyPicture.GetString() : maxon::String();
 	const maxon::BaseArray<Char> name = text.GetCString() iferr_return;
 	const Float values[5] = { color.x, color.y, color.z, hasPicture ? _skyRotation : 0.0, hasPicture ? _skyOffset : 0.0 };
@@ -1700,12 +1700,6 @@ maxon::Result<void> SceneSync::SendCamera()
 		return maxon::IllegalStateError(MAXON_SOURCE_LOCATION, "The document has no render camera."_s);
 	_cameraOptions = CameraOptions();
 	ReadOctaneCamera(camera, _cameraOptions);
-	// Pictures behind the scene take no part in the bloom of Octane and little in its veil.
-	if (_skyIsBackground)
-	{
-		_cameraOptions.post.bloom = 0.0f;
-		_cameraOptions.post.veil *= 0.8f;
-	}
 	ReadCameraTag(camera, _colors, _cameraOptions);
 	if (_cameraOptions.lut != _lutName)
 	{

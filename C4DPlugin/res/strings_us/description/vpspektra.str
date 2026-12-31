@@ -8,6 +8,7 @@ STRINGTABLE VPspektra
 	VP_SPEKTRA_KERNEL_PATH "Path tracing";
 	VP_SPEKTRA_KERNEL_DIRECT "Direct lighting";
 	VP_SPEKTRA_KERNEL_INFO "Info channels";
+	VP_SPEKTRA_OCTANE_KERNEL "Use Octane Settings of the Document";
 	VP_SPEKTRA_KERNEL_PHOTON "Photon tracing";
 	VP_SPEKTRA_KERNEL_PMC "PMC";
 	VP_SPEKTRA_DIFFUSE_DEPTH "Diffuse Depth";

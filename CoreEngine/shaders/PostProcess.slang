@@ -252,7 +252,14 @@ struct Pass
 		float3 c = value.xyz;
 		float3 glow = k.glowStrength > 0.0 ? k.glowStrength * k.glow[i].xyz : float3(0.0);
 		if (k.veilStrength > 0.0)
-			glow += k.veilStrength * sampleLevel(k.veil, (float2(p) + 0.5) / float2(size)).xyz;
+		{
+			// The mean of the coarsest level, a few dozen values.
+			float3 sum = float3(0.0);
+			uint count = k.sourceWidth * k.sourceHeight;
+			for (uint j = 0u; j < count; ++j)
+				sum += k.veil[j].xyz;
+			glow += k.veilStrength / float(max(count, 1u)) * sum;
+		}
 		if (k.bloomStrength > 0.0)
 			c = lerp(c, k.bloom[i].xyz, k.bloomStrength);
 		if (k.glareStrength > 0.0)
@@ -267,10 +274,9 @@ struct Pass
 		}
 		if (k.highlightCompression > 0.0)
 		{
-			float l = luminance(c);
-			const float knee = 0.5;
-			if (l > knee)
-				c *= (knee + (l - knee) / (1.0 + 4.0 * k.highlightCompression * (l - knee))) / l;
+			// As measured on pictures of OctaneRender: dark parts stay, and light levels off.
+			const float a = 2.0 * k.highlightCompression / (1.0 + k.highlightCompression);
+			c /= sqrt(1.0 + a * c * c);
 		}
 		if (k.saturateToWhite > 0.0)
 		{
@@ -281,7 +287,12 @@ struct Pass
 		if (k.filmStock != 0u)
 		{
 			// The curve gives what the screen shows; the output is linear, so the view transform is undone.
-			c = pow(float3(filmCurve(c.x * k.filmExposure), filmCurve(c.y * k.filmExposure), filmCurve(c.z * k.filmExposure)), 1.0 / k.filmGamma);
+			c *= k.filmExposure;
+			if (k.filmGammaFirst != 0u)
+				c = pow(max(c, 0.0), 1.0 / k.filmGamma);
+			c = float3(filmCurve(c.x), filmCurve(c.y), filmCurve(c.z));
+			if (k.filmGammaFirst == 0u)
+				c = pow(c, 1.0 / k.filmGamma);
 			c = select(c <= 0.04045, c / 12.92, pow((c + 0.055) / 1.055, 2.4));
 		}
 		if (k.contrast != 1.0)

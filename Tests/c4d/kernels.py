@@ -8,7 +8,7 @@ from viewer import CHANNEL, COUNT, LOCK, PUBLISH, VIEWER, color, picture, send, 
 
 CREATE_OBJECT, CREATE_MATERIAL, SETTINGS, VECTRON, APPEARANCE = 14, 15, 26, 29, 30
 KERNEL_USED, CONVERGED, LOAD, TEMPERATURE, LOOK = 21, 22, 23, 24, 100
-KERNEL, ADAPTIVE, NOISE, MIN_SAMPLES = 1020, 1034, 1035, 1036
+KERNEL, ADAPTIVE, NOISE, MIN_SAMPLES, OCTANE_KERNEL = 1020, 1034, 1035, 1036, 1046
 SOLID, TYPE = 1000010, 1000
 
 
@@ -87,6 +87,20 @@ def steps():
     check("one undo takes one object", len(cut.GetChildren()) == count - 1, len(cut.GetChildren()))
     doc.DoRedo()
     yield 0.3
+
+    # What the dialog of Octane saved in a document counts unless the box is cleared.
+    saved = c4d.BaseContainer()
+    for number, value in ((3001, 1), (3012, 2), (3005, 3), (3006, 3), (3007, 6), (3008, 1.2)):
+        saved[number] = value
+    doc.GetDataInstance()[1029499] = saved
+    for taken, expected in ((False, 0), (True, 1)):
+        post[OCTANE_KERNEL] = taken
+        c4d.EventAdd()
+        yield from settle()
+        check("kernel of Octane %s" % ("used" if taken else "ignored"), status()[KERNEL_USED] == expected, status()[KERNEL_USED])
+    doc.GetDataInstance().RemoveData(1029499)
+    c4d.EventAdd()
+    yield from settle()
 
     for kind in range(15):
         send(CREATE_MATERIAL, kind)

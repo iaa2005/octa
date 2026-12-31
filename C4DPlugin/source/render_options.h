@@ -9,6 +9,7 @@ namespace spektra
 struct RenderOptions
 {
 	SyncOptions sync;
+	Bool octaneKernel = true;       // take the kernel from the settings of Octane in the document
 	Int32 samples = 128;
 	Int32 depth = 16;               // no less than the depths below, or the slower program is used
 	spkKernel kernel = SPK_KERNEL_PATH_TRACING;
@@ -51,7 +52,8 @@ struct RenderOptions
 };
 
 void InitRenderSettings(BaseContainer& data);
-RenderOptions ReadRenderOptions(const BaseContainer& data);
+// With a document, its settings of Octane come first when that is on.
+RenderOptions ReadRenderOptions(const BaseContainer& data, const BaseDocument* doc = nullptr);
 // Settings of the active render data; defaults when Octa was never selected.
 RenderOptions ReadDocumentOptions(BaseDocument* doc);
 

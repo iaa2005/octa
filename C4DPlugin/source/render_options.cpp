@@ -1,6 +1,7 @@
 #include "render_options.h"
 
 #include "engine_loader.h"
+#include "octane_document.h"
 #include "plugin_ids.h"
 #include "vpspektra.h"
 
@@ -68,6 +69,7 @@ void InitRenderSettings(BaseContainer& data)
 {
 	const RenderOptions defaults;
 	data.SetInt32(VP_SPEKTRA_SAMPLES, defaults.samples);
+	data.SetBool(VP_SPEKTRA_OCTANE_KERNEL, defaults.octaneKernel);
 	data.SetInt32(VP_SPEKTRA_DEPTH, defaults.depth);
 	data.SetInt32(VP_SPEKTRA_KERNEL, Int32(defaults.kernel));
 	data.SetInt32(VP_SPEKTRA_DIFFUSE_DEPTH, defaults.diffuseDepth);
@@ -118,7 +120,25 @@ void InitRenderSettings(BaseContainer& data)
 	data.SetFloat(VP_SPEKTRA_DEEP_TOLERANCE, defaults.deepTolerance);
 }
 
-RenderOptions ReadRenderOptions(const BaseContainer& data)
+static void ApplyOctaneKernel(const BaseDocument* doc, RenderOptions& o)
+{
+	OctaneKernel k;
+	if (!o.octaneKernel || o.kernel == SPK_KERNEL_INFO || !ReadOctaneKernel(doc, k))
+		return;
+	o.kernel = k.type;
+	o.giMode = k.giMode;
+	o.aoDistance = k.aoDistance;
+	o.diffuseDepth = k.diffuseDepth;
+	o.specularDepth = k.specularDepth;
+	o.depth = maxon::Max(maxon::Max(k.diffuseDepth, k.specularDepth), o.scatterDepth);
+	o.causticBlur = k.causticBlur;
+	o.clamp = k.clamp;
+	o.filterSize = k.filterSize;
+	o.alphaChannel = k.alphaChannel;
+	o.keepEnvironment = k.keepEnvironment;
+}
+
+RenderOptions ReadRenderOptions(const BaseContainer& data, const BaseDocument* doc)
 {
 	RenderOptions o;
 	o.samples = maxon::Max(data.GetInt32(VP_SPEKTRA_SAMPLES, o.samples), Int32(1));
@@ -171,6 +191,8 @@ RenderOptions ReadRenderOptions(const BaseContainer& data)
 	o.deepSamples = data.GetInt32(VP_SPEKTRA_DEEP_SAMPLES, o.deepSamples);
 	o.deepTolerance = data.GetFloat(VP_SPEKTRA_DEEP_TOLERANCE, o.deepTolerance);
 	o.deepFile = data.GetFilename(VP_SPEKTRA_DEEP_FILE);
+	o.octaneKernel = data.GetBool(VP_SPEKTRA_OCTANE_KERNEL, o.octaneKernel);
+	ApplyOctaneKernel(doc, o);
 	return o;
 }
 
@@ -179,8 +201,10 @@ RenderOptions ReadDocumentOptions(BaseDocument* doc)
 	RenderData* data = doc->GetActiveRenderData();
 	for (BaseVideoPost* p = data ? data->GetFirstVideoPost() : nullptr; p; p = p->GetNext())
 		if (p->GetType() == ID_SPEKTRA_RENDERER)
-			return ReadRenderOptions(p->GetDataInstanceRef());
-	return RenderOptions();
+			return ReadRenderOptions(p->GetDataInstanceRef(), doc);
+	RenderOptions defaults;
+	ApplyOctaneKernel(doc, defaults);
+	return defaults;
 }
 
 maxon::Result<spkEngine> CreateEngine(Int64 memoryLimit, Bool keepMeshes, Bool background)

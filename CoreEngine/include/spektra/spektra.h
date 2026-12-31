@@ -617,7 +617,7 @@ typedef enum spkDenoiser
 } spkDenoiser;
 
 /* Everything after the film: denoising, lens effects and the camera imager. */
-#define SPK_FILM_COUNT 51               /* 0 is no film, the others are measured responses; see spkGetFilmName */
+#define SPK_FILM_COUNT 52               /* 0 is no film, the others are measured responses; see spkGetFilmName */
 
 typedef struct spkPostSettings
 {
@@ -641,6 +641,7 @@ typedef struct spkPostSettings
 	uint32_t film;                  /* 0..SPK_FILM_COUNT - 1. The output stays linear: the curve holds for an sRGB view */
 	float filmExposure;             /* exposure of the film relative to that of the picture */
 	float filmGamma;                /* of the film curve, 1 is neutral */
+	uint32_t filmGammaFirst;        /* the gamma acts on the light that reaches the film instead of on its picture */
 	float saturateToWhite;          /* 0..1: strong light loses its colour */
 	float veil;                     /* 0..1: share of the light of the whole picture that lies over every part of it */
 	float glow;                     /* 0..1: light brighter than white by far adds this much of itself at every scale */

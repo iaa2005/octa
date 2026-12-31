@@ -115,19 +115,24 @@ How the values are meant was measured: eight scenes of several artists were rend
 | --- | --- |
 | Colours | stored linear, whatever the document does |
 | Picture gamma | the exponent that turns the values of the file into light |
-| Normal maps | read as directions; gamma does not matter, power is the strength |
+| Channels of a material | each has a switch; one that is off counts as black, the transmission of glass as clear |
+| Normal maps | read as directions; gamma does not matter, power is the strength; the slopes of a bump map are added |
+| Bump maps | a white picture stands for a centimetre, procedural patterns for a tenth of that |
+| Noise | contrast around one half, then gamma |
 | Displacement | black stays in place; an inverted picture pushes inwards |
 | Rough reflections | between GGX and the strength of a smooth surface (`SPK_MATERIAL_CLEAR_GRAZING`), so brighter at grazing angles |
-| Lamps with a light tag | power / π, per square metre or for the whole lamp; invisible lamps show in reflections with the sky behind them |
-| Black bodies on materials | 4.5 % of the power unless a texture says otherwise; colours paler than a real black body |
-| Emission without cast illumination | seen by the camera, in mirrors and through glass, lights nothing |
+| Lamps with a light tag | power / π, per square metre (surface brightness) or for the whole lamp; invisible lamps show in reflections with the sky behind them |
+| Black bodies on materials | 4.5 % of the power unless a texture says otherwise, per square metre or for the whole surface; the colours are those of a black body |
+| Emission that is not visible on diffuse | seen by the camera, in mirrors and through glass, lights nothing |
 | Sky picture | turned and moved vertically; with a daylight it replaces the sky and keeps the sun |
-| Visible environment | seen by the camera, and in reflections or refractions when the tag says so |
+| Visible environment | seen by the camera, and in reflections or refractions when the tag says so; without another sky the scene is lit by white surroundings |
 | Daylight | its own sky colours at 3.2 times the brightness of the physical sky |
-| Film response | the measured curves of `FilmCurves.inl`; three numbers were compared with pictures, the others follow the order of Octane's list as far as it is known |
-| Bloom and glare | bloom shares out all light evenly over all distances, glare adds a glow around bright spots and an even veil over the picture |
+| Film response | the measured curves of `FilmCurves.inl`, by the names of the films; the gamma acts before the film unless the camera says otherwise |
+| Highlight compression | `x / sqrt(1 + a x²)` with `a = 2h / (1 + h)` for the strength `h` |
+| Bloom and glare | bloom shares out `1 - exp(-power / 80)` of all light evenly over all distances; glare adds, in proportion to bloom power × glare power, a glow around bright spots and an even veil over the picture |
+| Kernel | taken from the settings Octane saved in the document (1029499) as long as *Use Octane Settings of the Document* is on: type, GI mode, depths, GI clamp, caustic blur, filter |
 
-Known gaps: volumes from VDB files, hair and standard surface materials, the coating, sheen and anisotropy of Universal materials, and the tint of films that are not neutral. Post work that authors did in Photoshop is of course not in the scene.
+Known gaps: volumes from VDB files, hair and standard surface materials, the coating, sheen and anisotropy of Universal materials, the tint of films that are not neutral, and the wide tail of highlights on half rough floors. Post work that authors did in Photoshop is of course not in the scene.
 
 ## Mix Material and relief
 

@@ -213,6 +213,12 @@ float3 bumpNormal(float h, float hT, float hB, float step)
 	return normalize(float3((h - hT) / step, (h - hB) / step, 1.0));
 }
 
+// A bump map and a normal map on the same surface: the slopes add up.
+float3 joinNormals(float3 a, float3 b)
+{
+	return a.x == 0.0 && a.y == 0.0 ? b : normalize(float3(a.xy * b.z + b.xy * a.z, a.z * b.z));
+}
+
 float bumpStep(GraphContext c)
 {
 	float extent = max(max(abs(c.position.x), abs(c.position.y)), abs(c.position.z));

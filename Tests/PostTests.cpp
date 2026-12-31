@@ -225,6 +225,21 @@ void testImager()
 	settings.exposure = 100;
 	const auto compressed = process(s, settings);
 	expect(compressed[center] < 0.2 * 100 * plain[center], "highlights are compressed", compressed[center] / (100 * plain[center]), 0.1);
+	settings.highlightCompression = 0.5f;
+	settings.exposure = 1 / plain[center + 1];
+	expectNear("white at half compression", process(s, settings)[center + 1], 1 / std::sqrt(1 + 2 * 0.5 / 1.5), 1e-3);
+	// A gamma of the light that reaches the film is an exposure for this pixel; one of the picture is not.
+	reset();
+	settings.film = 20;
+	settings.exposure = 0.04f / plain[center + 1];
+	settings.filmGamma = 2;
+	settings.filmGammaFirst = 1;
+	const double before = process(s, settings)[center + 1];
+	settings.exposure = 0.2f / plain[center + 1];
+	settings.filmGamma = 1;
+	expectNear("gamma before the film", before, process(s, settings)[center + 1], 1e-3);
+	settings.film = SPK_FILM_COUNT - 1;
+	expect(process(s, settings)[center + 1] > 0 && std::string(spkGetFilmName(SPK_FILM_COUNT - 1)) == "Digital DSC-S315", "the last film", 1, 1);
 }
 
 void testBloom()

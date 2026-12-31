@@ -47,4 +47,16 @@ Bool ReadOctaneDaylight(BaseObject* op, OctaneDaylight& daylight);
 Bool ReadOctaneSky(BaseObject* op, OctaneSky& sky);
 void ReadOctaneCamera(BaseObject* camera, CameraOptions& options);
 
+struct OctaneKernel
+{
+	spkKernel type = SPK_KERNEL_PATH_TRACING;
+	spkGiMode giMode = SPK_GI_DIFFUSE;
+	Int32 diffuseDepth = 16, specularDepth = 16;
+	Float aoDistance = 300.0;       // scene units
+	Float causticBlur = 0.0, clamp = 0.0, filterSize = 1.2;
+	Bool alphaChannel = false, keepEnvironment = true;
+};
+// False when Octane never saved its settings in the document.
+Bool ReadOctaneKernel(const BaseDocument* doc, OctaneKernel& kernel);
+
 } // namespace spektra

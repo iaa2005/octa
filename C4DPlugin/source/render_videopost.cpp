@@ -2,6 +2,7 @@
 
 #include "c4d_symbols.h"
 #include "plugin_ids.h"
+#include "octane_document.h"
 #include "render_options.h"
 #include "vpspektra.h"
 
@@ -93,10 +94,30 @@ public:
 	// Settings that the chosen kernel does not use are greyed out.
 	virtual Bool GetDEnabling(const GeListNode* node, const DescID& id, const GeData& data, DESCFLAGS_ENABLE flags, const BaseContainer* itemdesc) const override
 	{
-		const spektra::RenderOptions o = spektra::ReadRenderOptions(static_cast<const BaseVideoPost*>(node)->GetDataInstanceRef());
+		const BaseDocument* doc = node->GetDocument();
+		const spektra::RenderOptions o = spektra::ReadRenderOptions(static_cast<const BaseVideoPost*>(node)->GetDataInstanceRef(), doc);
+		spektra::OctaneKernel octane;
+		const Bool available = spektra::ReadOctaneKernel(doc, octane), taken = available && o.octaneKernel && o.kernel != SPK_KERNEL_INFO;
 		const Bool info = o.kernel == SPK_KERNEL_INFO, direct = o.kernel == SPK_KERNEL_DIRECT_LIGHTING;
+		if (taken)
+			switch (id[0].id)
+			{
+				// These come from the settings of Octane.
+				case VP_SPEKTRA_GI_MODE:
+				case VP_SPEKTRA_AO_DISTANCE:
+				case VP_SPEKTRA_DIFFUSE_DEPTH:
+				case VP_SPEKTRA_SPECULAR_DEPTH:
+				case VP_SPEKTRA_DEPTH:
+				case VP_SPEKTRA_FILTER_SIZE:
+				case VP_SPEKTRA_CAUSTIC_BLUR:
+				case VP_SPEKTRA_CLAMP:
+				case VP_SPEKTRA_ALPHA_CHANNEL:
+				case VP_SPEKTRA_KEEP_ENVIRONMENT: return false;
+				default: break;
+			}
 		switch (id[0].id)
 		{
+			case VP_SPEKTRA_OCTANE_KERNEL: return available;
 			case VP_SPEKTRA_INFO_CHANNEL:
 			case VP_SPEKTRA_INFO_BUMP: return info;
 			case VP_SPEKTRA_INFO_SCALE: return info && (o.info == SPK_INFO_Z_DEPTH || o.info == SPK_INFO_POSITION);
@@ -146,7 +167,7 @@ public:
 
 	virtual void AllocateBuffers(BaseVideoPost* node, Render* render, BaseDocument* doc) override
 	{
-		const spektra::RenderOptions options = spektra::ReadRenderOptions(node->GetDataInstanceRef());
+		const spektra::RenderOptions options = spektra::ReadRenderOptions(node->GetDataInstanceRef(), doc);
 		_layers.Flush();
 		_crypto.Flush();
 		auto add = [&](const Char* name, Int32 image, Bool light) {
@@ -204,7 +225,7 @@ private:
 			return maxon::IllegalStateError(MAXON_SOURCE_LOCATION, "Cinema 4D provided no image buffer."_s);
 		const Int32 width = target->GetBw();
 		const Int32 height = target->GetBh();
-		const spektra::RenderOptions options = spektra::ReadRenderOptions(node->GetDataInstanceRef());
+		const spektra::RenderOptions options = spektra::ReadRenderOptions(node->GetDataInstanceRef(), vps->doc);
 
 		// One engine per render: material previews and Picture Viewer jobs may overlap.
 		spkEngine engine = spektra::CreateEngine(options.memoryLimit) iferr_return;

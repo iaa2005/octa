@@ -1,5 +1,7 @@
 #include "octane_document.h"
 
+#include <cmath>
+
 #include "customgui_gradient.h"
 #include "ttexture.h"
 #include "xbitmap.h"
@@ -21,25 +23,26 @@ enum : Int32
 	OCT_FALLOFF = 1029503, OCT_RGB = 1029504, OCT_FLOAT = 1029506, OCT_IMAGE = 1029508, OCT_SCATTERING = 1029509, OCT_COLOR_CORRECTION = 1029512, OCT_GRADIENT = 1029513,
 	OCT_MULTIPLY = 1029516, OCT_MARBLE = 1029523, OCT_BLACK_BODY = 1029641, OCT_TEXTURE_EMISSION = 1029642, OCT_DIRT = 1029975, OCT_TRANSFORM = 1030961,
 	OCT_PROJECTION = 1031460, OCT_DISPLACEMENT = 1031901, OCT_NOISE = 1033698,
-	OCT_CAMERA_TAG = 1029524, OCT_LIGHT_TAG = 1029526, OCT_SKY_TAG = 1029643, OCT_DAYLIGHT_TAG = 1029754
+	OCT_RENDERER = 1029525, OCT_CAMERA_TAG = 1029524, OCT_LIGHT_TAG = 1029526, OCT_SKY_TAG = 1029643, OCT_DAYLIGHT_TAG = 1029754
 };
 
-// Parameters of materials come as a colour, a number, a texture and the share of the texture.
+// Parameters of materials come as a colour, a number, a texture and the share of the texture, and can be switched off.
 struct Channel
 {
-	Int32 color, number, texture;
+	Int32 color, number, texture, use;
 };
 constexpr Int32 kType = 2509, kDiffuse = 2510, kSpecular = 2513, kMetallic = 2514, kToon = 2515, kUniversal = 2516,
-	kFilmIndex = 2538, kIndex = 2551, kDispersion = 2552, kEmission = 2557, kDisplacement = 2580, kMedium = 2560;
-constexpr Channel kDiffuseChannel = { 2515, 2518, 2517 }, kSpecularChannel = { 2522, 2523, 2524 }, kRoughnessChannel = { 2531, 2532, 2533 }, kFilmChannel = { 2536, 2537, 2535 },
-	kBumpChannel = { 2540, 2541, 2539 }, kNormalChannel = { 2543, 2544, 2542 }, kOpacityChannel = { 2546, 2547, 2545 }, kTransmissionChannel = { 2554, 2556, 2555 };
+	kFilmIndex = 2538, kIndex = 2551, kDispersion = 2552, kEmission = 2557, kDisplacement = 2580, kMedium = 2560,
+	kUseEmission = 2575, kUseMedium = 2576, kUseDisplacement = 2578;
+constexpr Channel kDiffuseChannel = { 2515, 2518, 2517, 2563 }, kSpecularChannel = { 2522, 2523, 2524, 2564 }, kRoughnessChannel = { 2531, 2532, 2533, 2565 },
+	kFilmChannel = { 2536, 2537, 2535, 2567 }, kBumpChannel = { 2540, 2541, 2539, 2569 }, kNormalChannel = { 2543, 2544, 2542, 2570 },
+	kOpacityChannel = { 2546, 2547, 2545, 2571 }, kTransmissionChannel = { 2554, 2556, 2555, 2574 };
 
-// Films by their numbers in Octane, from 99, 201 and 301 on. The documents hold 5000 more. OTOY does not publish
-// the list. Those marked were compared with pictures, and the digital cameras of the last group, which the
-// engine does not have, use the film that came closest.
-constexpr UChar kFilms99[] = { 9, 10, 11, 12, 13, 20 /* compared */, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 5, 4, 6, 7, 8 };
+// Films by their numbers in Octane, from 99, 201 and 301 on. The documents hold 5000 more. The engine has only one of
+// the digital cameras of the last group; the others use the film that came closest in pictures.
+constexpr UChar kFilms99[] = { 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 5, 4, 6, 7, 8 };
 constexpr UChar kFilms201[] = { 1, 2, 3, 39, 40, 44, 45, 46, 47, 50, 49, 48, 28, 30, 31, 32, 33, 34, 29, 41, 42, 43 };
-constexpr UChar kFilms301[] = { 35, 36, 37, 38, 42 /* compared */, 33, 33 /* compared */, 33, 33, 33, 33 };
+constexpr UChar kFilms301[] = { 35, 36, 37, 38, 51, 34, 34, 34, 34, 34, 34 };
 
 UInt32 GetFilm(Int32 number)
 {
@@ -53,6 +56,10 @@ UInt32 GetFilm(Int32 number)
 // A black body without a texture turns this share of its power into light; measured. Lamps with a light tag do not lose any.
 constexpr Float kEfficiency = 0.045;
 
+// The white of a picture raises a surface by a centimetre, that of a pattern by less; found on finished pictures of
+// rock and water.
+constexpr Float kBumpHeight = 0.1;
+
 // Perlin, turbulence, circular, chips.
 constexpr UInt32 kNoiseTypes[] = { 1, 2, 3, 4 };
 
@@ -63,14 +70,8 @@ Vector Temperature(Float kelvin)
 	return v / maxon::Max(0.2126 * v.x + 0.7152 * v.y + 0.0722 * v.z, 1e-3);
 }
 
-// Black bodies of Octane look paler than that. The colour and the level follow measurements on finished
-// pictures, of lamps of 3200 to 5000 kelvin mirrored in water.
-Vector BlackBody(Float kelvin)
-{
-	const Vector c = Temperature(kelvin), white = Temperature(6500.0);
-	auto pale = [](Float v, Float w) { return Sqrt(maxon::Max(v, 0.0) / maxon::Max(w, 1e-3)) * 1.2; };
-	return Vector(pale(c.x, white.x), pale(c.y, white.y), pale(c.z, white.z));
-}
+// The colour of the glow around lamps of 2400 to 10200 kelvin on finished pictures is that of a black body.
+Vector BlackBody(Float kelvin) { return Temperature(kelvin) * 1.2; }
 
 struct LinkedNode
 {
@@ -145,7 +146,9 @@ public:
 			if (universal)
 			{
 				// Here the number and the picture of the specular channel mean how metallic it is.
-				if (BaseShader* shader = Link(data, kSpecularChannel.texture))
+				if (!data.GetBool(kSpecularChannel.use, true))
+					m.metallic = 0.0f;
+				else if (BaseShader* shader = Link(data, kSpecularChannel.texture))
 				{
 					const UInt32 node = Texture(shader, true, 0) iferr_return;
 					_build.Link(SPK_PIN_METALLIC, node) iferr_return;
@@ -164,27 +167,42 @@ public:
 		}
 		Pin(data, kOpacityChannel, SPK_PIN_OPACITY, false, 1.0) iferr_return;
 		// Relief needs a texture to mean anything.
-		for (const auto& relief : { maxon::Pair<Int32, spkPin>(kBumpChannel.texture, SPK_PIN_BUMP), maxon::Pair<Int32, spkPin>(kNormalChannel.texture, SPK_PIN_NORMAL) })
-			if (BaseShader* shader = Link(data, relief.first))
+		for (const auto& relief : { maxon::Pair<Channel, spkPin>(kBumpChannel, SPK_PIN_BUMP), maxon::Pair<Channel, spkPin>(kNormalChannel, SPK_PIN_NORMAL) })
+			if (BaseShader* shader = data.GetBool(relief.first.use, true) ? Link(data, relief.first.texture) : nullptr)
 			{
 				const Bool normal = relief.second == SPK_PIN_NORMAL && shader->GetType() == OCT_IMAGE;
 				_plain = normal;
-				const UInt32 node = Texture(shader, true, 0) iferr_return;
+				UInt32 node = Texture(shader, true, 0) iferr_return;
 				_plain = false;
+				const Float strength = normal ? maxon::ClampValue(shader->GetDataInstanceRef().GetFloat(1109, 1.0), 0.0, 1.0) : 1.0;
+				if (strength < 1.0)
+				{
+					// Not in the scale of the material, which a bump map would share.
+					const UInt32 weak = _build.Add(SPK_NODE_MIX) iferr_return;
+					_build.SetInput(weak, 0, strength);
+					_build.SetInput(weak, 1, Vector(0.5, 0.5, 1.0));
+					_build.Connect(node, weak, 2);
+					node = weak;
+				}
+				if (relief.second == SPK_PIN_BUMP && shader->GetType() != OCT_IMAGE)
+				{
+					const UInt32 flat = _build.Add(SPK_NODE_MULTIPLY) iferr_return;
+					_build.Connect(node, flat, 0);
+					_build.SetInput(flat, 1, kBumpHeight);
+					node = flat;
+				}
 				_build.Link(relief.second, node) iferr_return;
-				if (normal)
-					m.normalScale = float(maxon::ClampValue(shader->GetDataInstanceRef().GetFloat(1109, 1.0), 0.0, 1.0));
 			}
 		if (matte)
 		{
 			Transmit(data) iferr_return;
 		}
 		Medium(data) iferr_return;
-		if (BaseShader* emission = Link(data, kEmission))
+		if (BaseShader* emission = data.GetBool(kUseEmission, true) ? Link(data, kEmission) : nullptr)
 		{
 			Emission(emission) iferr_return;
 		}
-		if (BaseShader* displacement = Link(data, kDisplacement))
+		if (BaseShader* displacement = data.GetBool(kUseDisplacement, true) ? Link(data, kDisplacement) : nullptr)
 		{
 			Displace(displacement) iferr_return;
 		}
@@ -306,14 +324,15 @@ private:
 	maxon::Result<void> Pin(const BaseContainer& data, const Channel& channel, spkPin pin, Bool color, Float fallback)
 	{
 		iferr_scope;
-		if (BaseShader* shader = Link(data, channel.texture))
+		const Bool used = data.GetBool(channel.use, true);
+		if (BaseShader* shader = used ? Link(data, channel.texture) : nullptr)
 		{
 			const UInt32 node = Texture(shader, !color, 0) iferr_return;
 			return _build.Link(pin, node);
 		}
-		// A black colour leaves it to the number.
-		const Vector c = data.GetVector(channel.color);
-		const Float number = data.GetFloat(channel.number, fallback);
+		// A black colour leaves it to the number. A channel that is switched off takes nothing away from glass and hides nothing.
+		const Vector c = used ? data.GetVector(channel.color) : Vector(0.0);
+		const Float number = used ? data.GetFloat(channel.number, fallback) : pin == SPK_PIN_OPACITY || channel.use == kTransmissionChannel.use && pin == SPK_PIN_BASE_COLOR ? 1.0 : 0.0;
 		const Vector value = !c.IsZero() ? Linear(c) : Vector(number);
 		spkMaterial& m = _build.values;
 		switch (pin)
@@ -334,6 +353,8 @@ private:
 	{
 		iferr_scope;
 		spkMaterial& m = _build.values;
+		if (!data.GetBool(kTransmissionChannel.use, true))
+			return maxon::OK;
 		if (BaseShader* shader = Link(data, kTransmissionChannel.texture))
 		{
 			const UInt32 node = Texture(shader, false, 0) iferr_return;
@@ -358,7 +379,7 @@ private:
 	maxon::Result<void> Medium(const BaseContainer& data)
 	{
 		iferr_scope;
-		const BaseShader* medium = Link(data, kMedium);
+		const BaseShader* medium = data.GetBool(kUseMedium, true) ? Link(data, kMedium) : nullptr;
 		if (!medium || medium->GetType() != OCT_SCATTERING)
 			return maxon::OK;
 		const BaseContainer& d = medium->GetDataInstanceRef();
@@ -677,22 +698,23 @@ private:
 			case OCT_TURBULENCE:
 			{
 				const Bool marble = shader->GetType() == OCT_MARBLE, turbulence = shader->GetType() == OCT_TURBULENCE;
-				const Placement place = GetPlacement(data, marble ? 1130 : turbulence ? 1229 : 1223);
-				const BaseShader* projection = Link(data, marble ? 1135 : turbulence ? 1228 : 1224);
-				const Bool solid = projection && projection->GetType() == OCT_PROJECTION;
+				const Placement place = GetPlacement(data, marble ? 1130 : turbulence ? 1228 : 1223);
+				const BaseShader* projection = Link(data, marble ? 1135 : turbulence ? 1231 : 1224);
+				// The coordinates of the mesh, or else those of space.
+				const Bool placed = projection && projection->GetType() == OCT_PROJECTION, solid = placed && projection->GetDataInstanceRef().GetInt32(1360) != 2;
 				Vector size(place.scaleU, place.scaleV, place.scaleU);
-				if (solid)
+				if (placed)
 				{
 					const BaseContainer& q = projection->GetDataInstanceRef();
-					const Bool even = q.GetBool(1361, true);
+					const Bool even = q.GetBool(1389);
 					const Vector s(maxon::Max(Abs(q.GetFloat(1372, 1.0)), 1e-4), maxon::Max(Abs(q.GetFloat(1373, 1.0)), 1e-4), maxon::Max(Abs(q.GetFloat(1374, 1.0)), 1e-4));
-					size = Vector(size.x * s.x, size.y * (even ? s.x : s.y), size.z * (even ? s.x : s.z)) * 100.0;   // one unit is a metre
+					size = Vector(size.x * s.x, size.y * (even ? s.x : s.y), size.z * (even ? s.x : s.z)) * (solid ? 100.0 : 1.0);   // one unit is a metre
 				}
 				const UInt32 node = _build.Add(SPK_NODE_NOISE) iferr_return;
 				_build.nodes[node].variant = marble ? 5u : turbulence ? 2u : kNoiseTypes[maxon::ClampValue(data.GetInt32(1226), Int32(0), Int32(3))];
 				_build.nodes[node].space = solid ? 0u : 2u;
 				_build.SetInput(node, 0, Vector(1.0 / size.x, 1.0 / size.y, 1.0 / size.z));
-				const Int32 octaves = maxon::ClampValue(data.GetInt32(marble ? 1123 : turbulence ? 1235 : 1225, 5), Int32(1), Int32(16));
+				const Int32 octaves = maxon::ClampValue(data.GetInt32(marble ? 1123 : turbulence ? 1222 : 1225, 5), Int32(1), Int32(16));
 				const Float gain = maxon::ClampValue(data.GetFloat(marble ? 1133 : turbulence ? 1234 : 1230, 0.5), 0.0, 1.0);
 				_build.SetInput(node, 1, Float(octaves));
 				_build.SetInput(node, 2, marble ? 1.99 : 2.0);
@@ -715,8 +737,14 @@ private:
 					}
 					source = Contrast(node, weight / Sqrt(squares)) iferr_return;
 				}
-				return Correct(source, data.GetFloat(marble ? 1131 : turbulence ? 1232 : 1228, 1.0), plain ? 1.0 : data.GetFloat(1231, 1.0),
-					plain ? 1.0 : 1.0 + maxon::Max(data.GetFloat(1232), 0.0), !plain && data.GetBool(1227));
+				// The contrast comes before the gamma.
+				const Float contrast = plain ? 1.0 : 1.0 + maxon::Max(data.GetFloat(1232), 0.0);
+				if (contrast != 1.0)
+				{
+					source = Contrast(source, contrast) iferr_return;
+				}
+				return Correct(source, data.GetFloat(marble ? 1131 : turbulence ? 1232 : 1228, 1.0), marble ? 1.0 : data.GetFloat(turbulence ? 1239 : 1231, 1.0), 1.0,
+					!marble && data.GetBool(turbulence ? 1238 : 1227));
 			}
 			case OCT_RANDOM_COLOR:
 			case OCT_INSTANCE_COLOR:
@@ -771,7 +799,8 @@ private:
 		else
 			color *= kEfficiency;
 		StorePositive(color, power, m.emission);
-		if (body && !data.GetBool(2027, true))
+		// Light that is not visible on diffuse surfaces.
+		if (!data.GetBool(body ? 2028 : 2177, true))
 			m.flags |= SPK_MATERIAL_EMIT_SEEN_ONLY;
 		return maxon::OK;
 	}
@@ -790,7 +819,7 @@ private:
 		d.invert = image && picture->GetDataInstanceRef().GetBool(1104) ? 1u : 0u;
 		// Black stays in place. An inverted picture pushes inwards what it would have raised.
 		d.midLevel = float(maxon::Clamp01((d.invert ? 1.0 : 0.0) + data.GetFloat(2054)));
-		d.levelOfDetail = 1u << UInt32(maxon::ClampValue(data.GetInt32(2051, 10), Int32(8), Int32(11)));
+		d.levelOfDetail = 1u << UInt32(maxon::ClampValue(data.GetInt32(2051, 10), Int32(8), Int32(13)));
 		const Placement place = image ? GetPlacement(picture->GetDataInstanceRef(), 1110) : Placement();
 		float placed[4];
 		Place(place, placed);
@@ -879,10 +908,10 @@ Float GetOctaneEmitterArea(BaseMaterial* material, const TextureTag* tag)
 	if (!tag || material->GetType() != OCT_MATERIAL)
 		return 0.0;
 	const BaseShader* shader = static_cast<const BaseShader*>(material->GetDataInstanceRef().GetLink(kEmission, material->GetDocument(), Xbase));
-	if (!shader)
+	if (!shader || !material->GetDataInstanceRef().GetBool(kUseEmission, true))
 		return 0.0;
 	const Bool body = shader->GetType() == OCT_BLACK_BODY;
-	if ((!body && shader->GetType() != OCT_TEXTURE_EMISSION) || shader->GetDataInstanceRef().GetBool(body ? 2022 : 2175, true))
+	if ((!body && shader->GetType() != OCT_TEXTURE_EMISSION) || shader->GetDataInstanceRef().GetBool(body ? 2027 : 2175, true))
 		return 0.0;
 	BaseObject* op = const_cast<TextureTag*>(tag)->GetObject();
 	GeData restriction;
@@ -902,9 +931,17 @@ Bool ReadOctaneLight(BaseObject* op, Float area, OctaneLight& light)
 	if (!data)
 		return false;
 	// The power is a flux unless it is given for every square metre.
-	const Float exitance = data->GetFloat(1151, 100.0) / (data->GetBool(1161) ? 1.0 : maxon::Max(area, 1e-6));
-	light.radiance = BlackBody(data->GetFloat(1152, 6500.0)) * (exitance / PI);
-	light.visible = data->GetBool(1163, true);
+	const Float exitance = data->GetBool(1161, true) ? data->GetFloat(1151, 100.0) / (data->GetBool(1166, true) ? 1.0 : maxon::Max(area, 1e-6)) : 0.0;
+	Vector color(1.0);
+	if (data->GetInt32(1159) == 0)
+		color = BlackBody(data->GetFloat(1152, 6500.0));
+	else if (const BaseList2D* texture = data->GetLink(1155, op->GetDocument(), Xbase))
+	{
+		const BaseContainer& t = static_cast<const BaseShader*>(texture)->GetDataInstanceRef();
+		color = texture->GetType() == OCT_RGB ? t.GetVector(1200) : texture->GetType() == OCT_FLOAT ? Vector(t.GetFloat(1080)) : Vector(1.0);
+	}
+	light.radiance = color * (exitance / PI);
+	light.visible = data->GetBool(1163, true) && data->GetFloat(1162, 1.0) > 0.0 && data->GetFloat(1158, 1.0) > 0.0;
 	return true;
 }
 
@@ -926,7 +963,7 @@ Bool ReadOctaneDaylight(BaseObject* op, OctaneDaylight& daylight)
 	daylight.groundColor = data->GetVector(1246);
 	daylight.fogRadius = 0.0;
 	BaseDocument* doc = op->GetDocument();
-	const BaseList2D* medium = data->GetBool(1238) ? data->GetLink(1240, doc, Xbase) : nullptr;
+	const BaseList2D* medium = data->GetBool(1260, true) ? data->GetLink(1240, doc, Xbase) : nullptr;
 	if (medium && medium->GetType() == OCT_SCATTERING)
 	{
 		const BaseContainer& m = medium->GetDataInstanceRef();
@@ -977,44 +1014,103 @@ Bool ReadOctaneSky(BaseObject* op, OctaneSky& sky)
 	return true;
 }
 
+namespace
+{
+
+// The same settings have other numbers on a camera and in the settings of the document.
+struct ImagerIds
+{
+	Int32 exposure, gamma, film, vignetting, saturation, saturateToWhite, whiteBalance, compression, gammaFirst;
+	Int32 post, bloom, glare, rays, angle;
+};
+constexpr ImagerIds kCameraImager = { 1424, 1427, 1428, 1429, 1430, 1435, 1436, 1454, 1471, 1520, 1521, 1522, 1523, 1524 };
+constexpr ImagerIds kDocumentImager = { 3041, 3044, 3045, 3046, 3047, 3052, 3053, 3054, 3056, 3101, 3100, 3104, 3105, 3102 };
+
+void ReadImager(const BaseContainer& data, const ImagerIds& id, spkPostSettings& post)
+{
+	post.exposure = float(maxon::Max(data.GetFloat(id.exposure, 1.0), 0.0));
+	post.highlightCompression = float(maxon::Clamp01(data.GetFloat(id.compression)));
+	post.vignetting = float(maxon::Clamp01(data.GetFloat(id.vignetting)));
+	post.saturation = float(maxon::Max(data.GetFloat(id.saturation, 1.0), 0.0));
+	post.saturateToWhite = float(maxon::Clamp01(data.GetFloat(id.saturateToWhite)));
+	const Vector white = data.GetVector(id.whiteBalance, Vector(1.0));
+	StorePositive(white.IsZero() ? Vector(1.0) : white, 1.0, post.whiteBalance);
+	const Float gamma = maxon::Max(data.GetFloat(id.gamma, 1.0), 0.05);
+	post.filmGamma = float(gamma);
+	post.filmGammaFirst = data.GetBool(id.gammaFirst, true) ? 1u : 0u;
+	Int32 film = data.GetInt32(id.film);
+	if (film < 5000)
+		film += 5000;
+	// Without a film: values for a screen made by the gamma alone, or by sRGB and the gamma.
+	if (film >= 5400)
+		post.gamma = float(film == 5400 ? gamma / 2.2 : gamma);
+	post.film = GetFilm(film);
+}
+
+void ReadPost(const BaseContainer& data, const ImagerIds& id, spkPostSettings& post)
+{
+	if (!data.GetBool(id.post))
+		return;
+	// Measured on finished pictures: bloom shares out all light, glare adds a glow around emitters and an even
+	// veil over the picture, in proportion to both. Bloom and glow give every doubling of the distance the same part.
+	const Float power = maxon::Max(data.GetFloat(id.bloom), 0.0), glare = maxon::Max(data.GetFloat(id.glare), 0.0);
+	post.bloom = float(1.0 - Exp(-power / 80.0));
+	post.glow = float(maxon::Clamp01(power * glare * 0.0004));
+	post.veil = float(maxon::Clamp01(power * glare * 0.0055));
+}
+
+// What the dialog of Octane holds for the document.
+constexpr Int32 kSettings = 1029499;
+constexpr Int32 kOwnSettings = 1005;    // the render settings hold a kernel of their own
+
+} // namespace
+
 void ReadOctaneCamera(BaseObject* camera, CameraOptions& options)
 {
 	const BaseContainer* data = FindTag(camera, OCT_CAMERA_TAG);
+	const BaseDocument* doc = camera->GetDocument();
+	const BaseContainer* settings = doc ? doc->GetDataInstanceRef().GetContainerInstance(kSettings) : nullptr;
+	if (data && data->GetBool(1423, true))
+		ReadImager(*data, kCameraImager, options.post);
+	else if (settings && settings->GetType(kDocumentImager.exposure) == DA_REAL)
+		ReadImager(*settings, kDocumentImager, options.post);
+	if (data)
+		ReadPost(*data, kCameraImager, options.post);
+	if (settings && !(data && data->GetBool(kCameraImager.post)))
+		ReadPost(*settings, kDocumentImager, options.post);
 	if (!data)
 		return;
-	if (data->GetBool(1423, true))
-	{
-		spkPostSettings& post = options.post;
-		post.exposure = float(maxon::Max(data->GetFloat(1424, 1.0), 0.0));
-		post.highlightCompression = 0.0f;
-		post.vignetting = float(maxon::Clamp01(data->GetFloat(1429)));
-		post.saturation = float(maxon::Max(data->GetFloat(1430, 1.0), 0.0));
-		post.saturateToWhite = float(maxon::Clamp01(data->GetFloat(1435)));
-		StorePositive(data->GetVector(1436, Vector(1.0)), 1.0, post.whiteBalance);
-		const Float gamma = maxon::Max(data->GetFloat(1427, 1.0), 0.05);
-		post.filmGamma = float(gamma);
-		const Int32 film = data->GetInt32(1428);
-		if (film >= 5400)
-		{
-			// Without a film: values for a screen made by the gamma alone, or by sRGB and the gamma.
-			post.gamma = float(film == 5400 ? gamma / 2.2 : gamma);
-			post.exposure *= 1.8f;      // measured against the scenes with a film
-			post.highlightCompression = float(maxon::Clamp01(data->GetFloat(1454)) * 0.25);
-		}
-		post.film = GetFilm(film);
-		post.filmExposure = float((film == 5305 ? 2.1 : 0.93) / (1.0 + maxon::Clamp01(data->GetFloat(1454))));
-	}
 	options.lensRadius = maxon::Max(data->GetFloat(1412), 0.0);
 	options.depthOfField = options.lensRadius > 0.0;
-	if (data->GetBool(1461))
-	{
-		// Measured on finished pictures: bloom shares out all light, glare adds a glow around emitters and an even
-		// veil over the picture. Bloom and glow give every doubling of the distance the same part.
-		const Float power = maxon::Max(data->GetFloat(1474), 0.0);
-		options.post.bloom = float(maxon::Min(Sqr(power / 33.0), 0.85));
-		options.post.glow = float(maxon::Clamp01(data->GetFloat(1475) * 0.06));
-		options.post.veil = float(maxon::Clamp01(data->GetFloat(1475) * 0.24));
-	}
+	options.apertureAspect = maxon::Max(data->GetFloat(1459, 1.0), 0.01);
+}
+
+Bool ReadOctaneKernel(const BaseDocument* doc, OctaneKernel& kernel)
+{
+	const BaseContainer* data = doc ? doc->GetDataInstanceRef().GetContainerInstance(kSettings) : nullptr;
+	if (!data || data->GetType(3001) != DA_LONG)
+		return false;
+	// The render settings can replace what the dialog says.
+	if (const RenderData* render = const_cast<BaseDocument*>(doc)->GetActiveRenderData())
+		for (const BaseVideoPost* p = const_cast<RenderData*>(render)->GetFirstVideoPost(); p; p = p->GetNext())
+			if (p->GetType() == OCT_RENDERER && p->GetDataInstanceRef().GetBool(kOwnSettings))
+				data = p->GetDataInstance();
+	const Int32 type = data->GetInt32(3001);
+	const Bool direct = type == 1, metropolis = type == 3;
+	// A document left on the info channels renders like path tracing.
+	kernel.type = direct ? SPK_KERNEL_DIRECT_LIGHTING : metropolis ? SPK_KERNEL_PMC : type == 4 ? SPK_KERNEL_PHOTON_TRACING : SPK_KERNEL_PATH_TRACING;
+	kernel.giMode = spkGiMode(maxon::ClampValue(data->GetInt32(3012, 1), Int32(0), Int32(2)));
+	kernel.aoDistance = data->GetFloat(3002, 3.0) * 100.0;      // Octane counts in metres
+	kernel.diffuseDepth = data->GetInt32(direct ? 3005 : metropolis ? 3080 : 3060, 16);
+	kernel.specularDepth = direct ? maxon::Max(data->GetInt32(3006, 2), data->GetInt32(3007, 5)) : data->GetInt32(metropolis ? 3093 : 3069, 16);
+	kernel.causticBlur = direct ? 0.0 : maxon::Clamp01(data->GetFloat(metropolis ? 3091 : 3068, 0.02));
+	kernel.clamp = direct ? 0.0 : maxon::Max(data->GetFloat(metropolis ? 3094 : 3070, 1e6), 0.0);
+	if (kernel.clamp > 1e5)
+		kernel.clamp = 0.0;
+	kernel.filterSize = maxon::ClampValue(data->GetFloat(direct ? 3008 : metropolis ? 3087 : 3064, 1.2), 0.1, 16.0);
+	kernel.alphaChannel = data->GetBool(direct ? 3004 : metropolis ? 3089 : 3066);
+	kernel.keepEnvironment = data->GetBool(direct ? 3010 : metropolis ? 3090 : 3067, true);
+	return true;
 }
 
 } // namespace spektra
