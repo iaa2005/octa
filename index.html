@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Octa | Unbiased spectral GPU renderer for Cinema 4D</title>
+<meta name="description" content="Open source unbiased spectral GPU renderer for Cinema 4D 2024. Vulkan ray tracing, photon and PMC kernels, node materials, Live Viewer, Cryptomatte, .orbx import and export. MIT license.">
+<meta property="og:title" content="Octa: unbiased spectral GPU renderer for Cinema 4D">
+<meta property="og:description" content="Open source. Vulkan ray tracing. MIT license.">
+<meta property="og:image" content="https://iaa2005.github.io/octa/site/img/hero.jpg">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#0b0b0b">
+<link rel="icon" href="site/logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=Tektur:wght@600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar">
+	<a class="brand" href="#main"><svg viewBox="306 208 140 148" aria-hidden="true"><path fill-rule="evenodd" d="M445.6 264A55.6 55.6 0 0 0 342 236.2L308.3 295A16.2 16.2 0 0 0 322.3 319.6H337C346 319.6 349.8 325 351.6 333L353.2 340A17 17 0 0 0 382 349.6L391 340.8C397 335 404 335 410.5 338.8L421.5 345.6A15.6 15.6 0 0 0 445.6 332ZM363.5 276.8a14.3 20.6 0 1 1 28.6 0a14.3 20.6 0 1 1-28.6 0ZM403.7 276.8a14.3 20.6 0 1 1 28.6 0a14.3 20.6 0 1 1-28.6 0Z"/></svg>Octa</a>
+	<nav aria-label="Sections"><a href="#features">Features</a><a href="#compare">Compare</a><a href="#roadmap">Roadmap</a><a href="#install">Install</a></nav>
+	<a class="button" href="https://github.com/iaa2005/octa">GitHub</a>
+</header>
+
+<main id="main">
+<div class="hero">
+	<div class="pitch">
+		<h1>Unbiased spectral rendering for <em>Cinema&nbsp;4D</em></h1>
+		<div>
+			<p>Octa is an open source GPU renderer built on Vulkan ray tracing. Path tracing, photon and PMC kernels, node materials, a Live Viewer, and Octane <code>.orbx</code> import and export.</p>
+			<div class="act"><a class="button" href="https://github.com/iaa2005/octa/releases/latest/download/OctaSetup.exe">Download for Windows</a><a href="https://github.com/iaa2005/octa">View on GitHub</a></div>
+		</div>
+		<ul class="facts"><li>MIT license</li><li>Windows 10+</li><li>Cinema 4D 2024</li><li>Any GPU with Vulkan ray tracing</li></ul>
+	</div>
+	<div class="ascii"><canvas role="img" aria-label="Octa ghost logo drawn with characters"></canvas></div>
+</div>
+
+<section class="noise" aria-labelledby="noise-title">
+	<div class="stage">
+		<img src="site/img/crawler_0001.webp" width="1600" height="900" alt="Desert crawler scene at 1 samples per pixel" data-value="1" data-text="Path tracing, no denoiser" loading="lazy">
+		<img src="site/img/crawler_0004.webp" width="1600" height="900" alt="Desert crawler scene at 4 samples per pixel" data-value="4" data-text="Path tracing, no denoiser" loading="lazy">
+		<img src="site/img/crawler_0016.webp" width="1600" height="900" alt="Desert crawler scene at 16 samples per pixel" data-value="16" data-text="Path tracing, no denoiser" loading="lazy">
+		<img src="site/img/crawler_0064.webp" width="1600" height="900" alt="Desert crawler scene at 64 samples per pixel" data-value="64" data-text="Path tracing, no denoiser" loading="lazy">
+		<img src="site/img/crawler_0256.webp" width="1600" height="900" alt="Desert crawler scene at 256 samples per pixel" data-value="256" data-text="Path tracing, no denoiser" loading="lazy">
+		<img src="site/img/crawler.webp" width="1920" height="1080" alt="Desert crawler scene at 153 samples per pixel" data-value="153" data-text="Path tracing, Open Image Denoise">
+	</div>
+	<div class="dial">
+		<h2 id="noise-title">Convergence</h2>
+		<div>
+			<label for="spp">Samples per pixel</label>
+			<output id="spp-value" for="spp">1</output>
+			<input id="spp" type="range" min="0" max="5" step="1" value="5">
+			<p id="spp-text"></p>
+		</div>
+	</div>
+</section>
+
+<section id="features" aria-labelledby="features-title">
+	<div class="head"><h2 id="features-title">Features</h2><p>All images rendered in Octa on a Radeon 780M. No retouching.</p></div>
+	<article class="block" id="core">
+		<div class="lead"><h3>Core</h3><p>Hero wavelength spectral transport with next event estimation and multiple importance sampling.</p></div>
+		<dl><div><dt>Kernels</dt><dd>Path tracing, Direct lighting, Photon tracing, PMC, Info channels</dd></div><div><dt>Ray depth</dt><dd>Total, diffuse, specular and scatter depth</dd></div><div><dt>Sampling</dt><dd>Adaptive sampling with noise threshold, minimum samples and pixel grouping. AI Light</dd></div><div><dt>Caustics</dt><dd>Photon mapping with a shrinking gather radius, caustic blur</dd></div><div><dt>Denoising</dt><dd>SVGF on the GPU, Open Image Denoise</dd></div><div><dt>Memory</dt><dd>Out-of-core textures and geometry, configurable VRAM limit</dd></div></dl>
+		<div class="shots n2"><figure><img src="site/img/glassware.webp" width="1200" height="900" alt="Photon tracing. Refractive caustics, absorption" loading="lazy"><figcaption>Photon tracing. Refractive caustics, absorption</figcaption></figure><figure><img src="site/img/gems.webp" width="1200" height="900" alt="Photon tracing. IOR 2.417, Abbe number 22" loading="lazy"><figcaption>Photon tracing. IOR 2.417, Abbe number 22</figcaption></figure></div>
+	</article>
+	<article class="block" id="shading">
+		<div class="lead"><h3>Shading</h3><p>43 nodes, compiled to SPIR-V at run time. Parameter changes do not trigger recompilation.</p></div>
+		<dl><div><dt>Materials</dt><dd>Universal, Standard Surface, Diffuse, Glossy, Specular, Metallic, Hair, Toon, Mix, Composite, Layered</dd></div><div><dt>Utility</dt><dd>Clipping, Portal, Null, Shadow Catcher</dd></div><div><dt>Layers</dt><dd>Coating, sheen, thin film, anisotropy, absorption, dispersion</dd></div><div><dt>Subsurface</dt><dd>Random walk with per-channel radius and phase function</dd></div><div><dt>OSL</dt><dd>Texture nodes with a code editor, up to eight inputs per shader</dd></div><div><dt>Round Edges</dt><dd>Render-time bevel for edges and corners, no extra geometry</dd></div><div><dt>Textures</dt><dd>Image, noise, dirt, falloff, gradient, triplanar, instance color, range and weight</dd></div><div><dt>Displacement</dt><dd>Subdivision at render time, up to 8 million triangles per object</dd></div><div><dt>Library</dt><dd>798 procedural materials, script for 1000 CC0 materials from ambientCG</dd></div></dl>
+		<div class="shots n3"><figure><img src="site/img/candles.webp" width="1080" height="1080" alt="Random walk SSS lit by mesh emitters" loading="lazy"><figcaption>Random walk SSS lit by mesh emitters</figcaption></figure><figure><img src="site/img/bubbles.webp" width="1080" height="1080" alt="Thin film on thin-walled dielectric" loading="lazy"><figcaption>Thin film on thin-walled dielectric</figcaption></figure><figure><img src="site/img/materials.webp" width="1080" height="1080" alt="PBR texture sets from the library" loading="lazy"><figcaption>PBR texture sets from the library</figcaption></figure></div>
+		<div class="shots n3"><figure><img src="site/img/fur.webp" width="1080" height="1080" alt="Hair material, 128,000 curves" loading="lazy"><figcaption>Hair material, 128,000 curves</figcaption></figure><figure><img src="site/img/toon.webp" width="1080" height="1080" alt="Toon material with ramp and outline" loading="lazy"><figcaption>Toon material with ramp and outline</figcaption></figure><figure><img src="site/img/vectron.webp" width="1080" height="1080" alt="Vectron SDF with domain repetition" loading="lazy"><figcaption>Vectron SDF with domain repetition</figcaption></figure></div>
+	</article>
+	<article class="block" id="lighting">
+		<div class="lead"><h3>Lighting</h3><p>Physically based sources, sampled together with emissive geometry.</p></div>
+		<dl><div><dt>Lights</dt><dd>Area, spot, point, directional, IES, toon</dd></div><div><dt>Environment</dt><dd>HDRI, color, daylight model with turbidity and sun direction</dd></div><div><dt>Light Linking</dt><dd>Include and exclude lists of Cinema 4D, light IDs, sun and environment masks</dd></div><div><dt>Emission</dt><dd>Textured, with black body color for volumes</dd></div><div><dt>Volumes</dt><dd>OpenVDB with density, scattering, anisotropy and temperature</dd></div></dl>
+	</article>
+	<article class="block" id="cameras">
+		<div class="lead"><h3>Cameras</h3><p>Lens and imager settings in a camera tag.</p></div>
+		<dl><div><dt>Lens</dt><dd>Depth of field, blade count and rotation, anamorphic aperture, bokeh image, distortion</dd></div><div><dt>Projection</dt><dd>Perspective, spherical panorama</dd></div><div><dt>Motion blur</dt><dd>Camera, transform and deformation with multiple keys</dd></div><div><dt>Imager</dt><dd>Exposure, highlight compression, white point, saturation, contrast, vignetting, .cube LUT</dd></div><div><dt>Post</dt><dd>Bloom, glare</dd></div></dl>
+		<div class="shots"><figure><img src="site/img/bokeh.webp" width="1680" height="945" alt="Six-blade aperture, f-stop driven depth of field" loading="lazy"><figcaption>Six-blade aperture, f-stop driven depth of field</figcaption></figure></div>
+	</article>
+	<article class="block" id="aovs">
+		<div class="lead"><h3>AOVs</h3><p>Light passes sum to the beauty.</p></div>
+		<dl><div><dt>Light passes</dt><dd>Diffuse direct and indirect, reflection direct and indirect, refraction, subsurface, volume, emission, environment</dd></div><div><dt>Geometry</dt><dd>Albedo, normal, geometric normal, position, UV, depth</dd></div><div><dt>Cryptomatte</dt><dd>Object and material layers</dd></div><div><dt>Deep EXR</dt><dd>Deep scan line files with a depth tolerance</dd></div><div><dt>Info channels</dt><dd>20 types, available in the Live Viewer without changing render settings</dd></div></dl>
+		<div class="look">
+			<div class="split"><img src="site/img/crawler.webp" width="1600" height="900" alt="Beauty" loading="lazy"><img class="over" src="site/img/crawler_wire.webp" width="1600" height="900" alt="Wireframe" loading="lazy"><input type="range" min="0" max="100" value="50" aria-label="Divider between beauty and info channel"></div>
+			<div class="pick" role="group" aria-label="Info channel">
+				<button type="button" aria-pressed="true" data-src="site/img/crawler_wire.webp" data-alt="Wireframe">Wireframe</button>
+				<button type="button" aria-pressed="false" data-src="site/img/crawler_normal.webp" data-alt="Shading normals">Normals</button>
+				<button type="button" aria-pressed="false" data-src="site/img/crawler_ao.webp" data-alt="Ambient occlusion">AO</button>
+			</div>
+		</div>
+	</article>
+	<article class="block" id="integration">
+		<div class="lead"><h3>Cinema 4D</h3><p>Final renders, previews and the Live Viewer share one engine.</p></div>
+		<dl><div><dt>Live Viewer</dt><dd>Octane-style layout, render region, film region, focus and material pickers, A/B comparison, clay mode</dd></div><div><dt>Node Editor</dt><dd>Dedicated editor with live thumbnails. Native Cinema 4D node space</dd></div><div><dt>Scene</dt><dd>Polygons, instances, hair, splines as curves, volumes, deformers. Incremental updates</dd></div><div><dt>Vectron</dt><dd>SDF primitives and operators: union, subtract, intersect, ink, inset, offset, clip, domain transform. Shapes in OSL, displacement by noise or texture</dd></div><div><dt>Conversion</dt><dd>Standard Cinema 4D materials, translated on the fly or converted to nodes</dd></div><div><dt>Octane files</dt><dd>Import .orbx and .ocs, export .orbx</dd></div><div><dt>Octane scenes</dt><dd>.c4d files made with OctaneRender open directly: materials, lights, sky and exposure. Octane need not be installed</dd></div></dl>
+	</article>
+</section>
+
+<section class="hot" id="compare" aria-labelledby="compare-title">
+	<div class="head"><h2 id="compare-title">Comparison</h2><p>Octa, Redshift by Maxon and OctaneRender by OTOY.</p></div>
+	<div class="scroll" tabindex="0" role="region" aria-label="Comparison table">
+	<table>
+		<thead><tr><td></td><th scope="col">Octa</th><th scope="col">Redshift</th><th scope="col">Octane</th></tr></thead>
+		<tbody>
+			<tr><th scope="row">Version compared</th><td><b>Development build</b></td><td><b>2027.1</b></td><td><b>2026.4</b></td></tr>
+			<tr><th scope="row">Price</th><td><b>Free</b></td><td><b>$49 / month</b>$289 / year. Included with Cinema 4D subscriptions</td><td><b>€23.95 / month</b>Studio+. Prime edition is free, one GPU</td></tr>
+			<tr><th scope="row">License</th><td><b>MIT</b>Open source</td><td><b>Proprietary</b></td><td><b>Proprietary</b></td></tr>
+			<tr><th scope="row">Light transport</th><td><b>Spectral, unbiased</b></td><td><b>Biased</b></td><td><b>Spectral, unbiased</b></td></tr>
+			<tr><th scope="row">Caustics</th><td><b>Photons, PMC</b></td><td><b>Photons</b></td><td><b>Photons, PMC</b></td></tr>
+			<tr><th scope="row">GPU</th><td><b>Vulkan ray tracing</b>Tested on Radeon 780M only</td><td><b>NVIDIA, AMD, Apple</b>CPU rendering supported</td><td><b>NVIDIA</b>Apple GPUs through Octane X</td></tr>
+			<tr><th scope="row">Platform</th><td><b>Windows</b></td><td><b>Windows, Linux, macOS</b></td><td><b>Windows, Linux, macOS</b>macOS through Octane X</td></tr>
+			<tr><th scope="row">Host applications</th><td><b>Cinema 4D 2024</b></td><td><b>9</b>Cinema 4D, Maya, 3ds Max, Houdini, Katana, ZBrush, Revit, Vectorworks, Archicad</td><td><b>21</b>DCC plugins in Studio+</td></tr>
+			<tr><th scope="row">Cryptomatte</th><td><b>Yes</b></td><td><b>Yes</b></td><td><b>Yes</b></td></tr>
+			<tr><th scope="row">Toon shading</th><td><b>Yes</b></td><td><b>Yes</b></td><td><b>Yes</b></td></tr>
+			<tr><th scope="row">OSL</th><td><b>Yes</b></td><td><b>Yes</b></td><td><b>Yes</b></td></tr>
+			<tr><th scope="row">Deep output</th><td><b>Yes</b></td><td><b>Yes</b></td><td><b>Yes</b></td></tr>
+			<tr><th scope="row">Vectron</th><td><b>Yes</b>Built-in shapes, operators and OSL</td><td><b>No</b></td><td><b>Yes</b></td></tr>
+			<tr><th scope="row">.orbx</th><td><b>Import, export</b></td><td><b>No</b></td><td><b>Native</b></td></tr>
+			<tr><th scope="row">Network rendering</th><td><b>No</b></td><td><b>Render farm support</b></td><td><b>Yes</b></td></tr>
+		</tbody>
+	</table>
+	</div>
+	<p class="notes small">As of December 31, 2026. Sources: <a href="https://www.maxon.net/en/redshift">Maxon</a>, <a href="https://www.cgchannel.com/2026/09/maxon-releases-redshift-2026-9/">CG Channel on Redshift</a>, <a href="https://www.cgchannel.com/2026/07/otoy-releases-octanerender-2026-4/">CG Channel on OctaneRender</a>, <a href="https://docs.otoy.com/cinema4d/OctaneRenderforCinema4D.html">OTOY documentation</a>. No common benchmark has been run.</p>
+</section>
+
+<section class="dark" id="roadmap" aria-labelledby="roadmap-title">
+	<div class="head"><h2 id="roadmap-title">Roadmap</h2><p>Current status of what is not in the plugin.</p></div>
+	<div class="owe">
+		<div><h3>Planned</h3><ul>
+			<li><b>CUDA / OptiX backend</b></li>
+			<li><b>Nested dielectrics, UDIM, sparse volumes</b></li>
+			<li><b>Network rendering</b> under discussion</li>
+		</ul></div>
+		<div><h3>Not available</h3><ul>
+			<li><b>Cinema 4D 2025, Linux, macOS</b></li>
+			<li><b>Team Render</b></li>
+			<li><b>NVIDIA and Intel GPUs, multi-GPU</b> supported in code, untested on hardware</li>
+		</ul></div>
+	</div>
+</section>
+
+<section id="install" aria-labelledby="install-title">
+	<div class="head"><h2 id="install-title">Install</h2><p>Windows 10 or newer, Cinema 4D 2024, a GPU driver with Vulkan ray tracing.</p></div>
+	<ul class="steps plain">
+		<li><h3>Setup</h3><div class="get"><a class="button dark-hover" href="https://github.com/iaa2005/octa/releases/latest/download/OctaSetup.exe">OctaSetup.exe</a><p>One folder for the plugin, library and cache. No administrator rights. The same program updates, reinstalls and removes it.</p></div></li>
+		<li><h3>Source</h3><div class="code"><pre>git clone https://github.com/iaa2005/octa
+cd octa
+cmake -S . -B build -A x64 "-DSPEKTRA_C4D_SDK=C:/Program Files/Maxon Cinema 4D 2024/sdk.zip"
+cmake --build build --config Release --parallel 4
+Installer/build.ps1</pre><button class="copy" type="button">Copy</button></div></li>
+	</ul>
+	<p class="notes small">Building needs Visual Studio 2022, CMake 3.25+ and Vulkan SDK 1.3+ with <code>slangc</code>.</p>
+</section>
+</main>
+
+<footer class="hot">
+	<div class="word" aria-hidden="true">Octa</div>
+	<div class="barcode"><svg viewBox="0 0 167 40" preserveAspectRatio="none" role="img" aria-label="Barcode: iaa2005/octa"><path d="M0 0h2v40h-2zM3 0h1v40h-1zM6 0h1v40h-1zM11 0h1v40h-1zM16 0h2v40h-2zM19 0h1v40h-1zM22 0h1v40h-1zM25 0h1v40h-1zM27 0h2v40h-2zM33 0h1v40h-1zM36 0h1v40h-1zM38 0h2v40h-2zM44 0h2v40h-2zM48 0h3v40h-3zM53 0h1v40h-1zM55 0h1v40h-1zM58 0h3v40h-3zM62 0h2v40h-2zM66 0h1v40h-1zM69 0h3v40h-3zM73 0h2v40h-2zM77 0h2v40h-2zM80 0h3v40h-3zM85 0h1v40h-1zM88 0h1v40h-1zM90 0h3v40h-3zM95 0h2v40h-2zM99 0h1v40h-1zM103 0h4v40h-4zM108 0h1v40h-1zM110 0h1v40h-1zM115 0h1v40h-1zM117 0h2v40h-2zM121 0h1v40h-1zM124 0h4v40h-4zM129 0h1v40h-1zM132 0h1v40h-1zM135 0h1v40h-1zM137 0h2v40h-2zM143 0h1v40h-1zM146 0h4v40h-4zM152 0h1v40h-1zM154 0h2v40h-2zM159 0h3v40h-3zM163 0h1v40h-1zM165 0h2v40h-2z"/></svg><a href="https://github.com/iaa2005/octa">github.com/iaa2005/octa</a></div>
+	<p class="legal small">MIT license. Octa is not affiliated with OTOY or Maxon. Octane, OctaneRender and Vectron are trademarks of OTOY. Redshift and Cinema 4D are trademarks of Maxon. The project contains no OTOY code, shaders or icons.</p>
+</footer>
+<script src="site/app.js" defer></script>
+</body>
+</html>
