@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bitcount+Single:wght@300..700&family=Golos+Text:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="site/style.css?v=6">
+<link rel="stylesheet" href="site/style.css?v=7">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -108,14 +108,14 @@
 </section>
 
 <section id="renders" aria-labelledby="renders-title">
-	<div class="head"><h2 id="renders-title">Octa and Octane</h2><p>The same Cinema 4D files in both renderers. Drag the divider.</p></div>
-	<div class="reel" role="group" aria-roledescription="carousel" aria-label="Scenes">
-			<figure><div class="split tall"><img src="site/img/versus2_octa.webp" width="1280" height="1600" alt="Ship 2, rendered in Octa"><img class="over" src="site/img/versus2_octane.webp" width="1280" height="1600" alt="Ship 2, Octane with post-processing"><span>Octa</span><span>Octane + post-processing</span><input type="range" min="0" max="100" value="50" aria-label="Divider between Octa and Octane, Ship 2"></div><figcaption><b>Ship 2</b>Scene and picture by <a href="https://www.c4dzone.com/en/gallery/oscar-creativo-123178/alb/octane-render-free-scenes-by-oscar-creativo-5823/">Oscar Creativo</a></figcaption></figure>
-			<figure><div class="split tall"><img src="site/img/versus1_octa.webp" width="1280" height="1600" alt="Ship, rendered in Octa" loading="lazy"><img class="over" src="site/img/versus1_octane.webp" width="1280" height="1600" alt="Ship, Octane with post-processing" loading="lazy"><span>Octa</span><span>Octane + post-processing</span><input type="range" min="0" max="100" value="50" aria-label="Divider between Octa and Octane, Ship"></div><figcaption><b>Ship</b>Scene and picture by <a href="https://www.c4dzone.com/en/gallery/oscar-creativo-123178/alb/octane-render-free-scenes-by-oscar-creativo-5823/">Oscar Creativo</a></figcaption></figure>
-			<figure><div class="split tall"><img src="site/img/versus3_octa.webp" width="1280" height="1600" alt="Ship 3, rendered in Octa" loading="lazy"><img class="over" src="site/img/versus3_octane.webp" width="1280" height="1600" alt="Ship 3, Octane with post-processing" loading="lazy"><span>Octa</span><span>Octane + post-processing</span><input type="range" min="0" max="100" value="50" aria-label="Divider between Octa and Octane, Ship 3"></div><figcaption><b>Ship 3</b>Scene and picture by <a href="https://www.c4dzone.com/en/gallery/oscar-creativo-123178/alb/octane-render-free-scenes-by-oscar-creativo-5823/">Oscar Creativo</a></figcaption></figure>
-		<button type="button" class="back" aria-label="Previous scene">←</button><button type="button" class="next" aria-label="Next scene">→</button><output aria-live="polite">1 / 3</output>
+	<div class="reel" role="group" aria-roledescription="carousel" aria-labelledby="renders-title">
+		<div class="lead"><h2 id="renders-title">Octa and Octane</h2><p>The same Cinema 4D files in both renderers. Drag the divider.</p></div>
+		<figure><div class="split tall"><img src="site/img/versus2_octa.webp" width="1280" height="1600" alt="Ship 2, rendered in Octa"><img class="over" src="site/img/versus2_octane.webp" width="1280" height="1600" alt="Ship 2, Octane with post-processing"><span>Octa</span><span>Octane + post-processing</span><input type="range" min="0" max="100" value="50" aria-label="Divider between Octa and Octane, Ship 2"></div><figcaption><b>Ship 2</b>Scene and picture by <a href="https://www.c4dzone.com/en/gallery/oscar-creativo-123178/alb/octane-render-free-scenes-by-oscar-creativo-5823/">Oscar Creativo</a></figcaption></figure>
+		<figure><div class="split tall"><img src="site/img/versus1_octa.webp" width="1280" height="1600" alt="Ship, rendered in Octa" loading="lazy"><img class="over" src="site/img/versus1_octane.webp" width="1280" height="1600" alt="Ship, Octane with post-processing" loading="lazy"><span>Octa</span><span>Octane + post-processing</span><input type="range" min="0" max="100" value="50" aria-label="Divider between Octa and Octane, Ship"></div><figcaption><b>Ship</b>Scene and picture by <a href="https://www.c4dzone.com/en/gallery/oscar-creativo-123178/alb/octane-render-free-scenes-by-oscar-creativo-5823/">Oscar Creativo</a></figcaption></figure>
+		<figure><div class="split tall"><img src="site/img/versus3_octa.webp" width="1280" height="1600" alt="Ship 3, rendered in Octa" loading="lazy"><img class="over" src="site/img/versus3_octane.webp" width="1280" height="1600" alt="Ship 3, Octane with post-processing" loading="lazy"><span>Octa</span><span>Octane + post-processing</span><input type="range" min="0" max="100" value="50" aria-label="Divider between Octa and Octane, Ship 3"></div><figcaption><b>Ship 3</b>Scene and picture by <a href="https://www.c4dzone.com/en/gallery/oscar-creativo-123178/alb/octane-render-free-scenes-by-oscar-creativo-5823/">Oscar Creativo</a></figcaption></figure>
+		<div class="turn"><button type="button" aria-label="Previous scene">←</button><button type="button" aria-label="Next scene">→</button><output aria-live="polite">1 / 3</output></div>
+		<p class="small">Octa: development build, 160 samples per pixel, denoised, scene files unchanged.</p>
 	</div>
-	<p class="notes small">Octa: development build, 160 samples per pixel, denoised, scene files unchanged.</p>
 </section>
 
 <section class="hot" id="compare" aria-labelledby="compare-title">
@@ -180,6 +180,6 @@ Installer/build.ps1</pre><button class="copy" type="button">Copy</button></div><
 	<div class="barcode"><svg viewBox="0 0 167 40" preserveAspectRatio="none" role="img" aria-label="Barcode: iaa2005/octa"><path d="M0 0h2v40h-2zM3 0h1v40h-1zM6 0h1v40h-1zM11 0h1v40h-1zM16 0h2v40h-2zM19 0h1v40h-1zM22 0h1v40h-1zM25 0h1v40h-1zM27 0h2v40h-2zM33 0h1v40h-1zM36 0h1v40h-1zM38 0h2v40h-2zM44 0h2v40h-2zM48 0h3v40h-3zM53 0h1v40h-1zM55 0h1v40h-1zM58 0h3v40h-3zM62 0h2v40h-2zM66 0h1v40h-1zM69 0h3v40h-3zM73 0h2v40h-2zM77 0h2v40h-2zM80 0h3v40h-3zM85 0h1v40h-1zM88 0h1v40h-1zM90 0h3v40h-3zM95 0h2v40h-2zM99 0h1v40h-1zM103 0h4v40h-4zM108 0h1v40h-1zM110 0h1v40h-1zM115 0h1v40h-1zM117 0h2v40h-2zM121 0h1v40h-1zM124 0h4v40h-4zM129 0h1v40h-1zM132 0h1v40h-1zM135 0h1v40h-1zM137 0h2v40h-2zM143 0h1v40h-1zM146 0h4v40h-4zM152 0h1v40h-1zM154 0h2v40h-2zM159 0h3v40h-3zM163 0h1v40h-1zM165 0h2v40h-2z"/></svg><a href="https://github.com/iaa2005/octa">github.com/iaa2005/octa</a></div>
 	<p class="legal small">MIT license. Octa is not affiliated with OTOY or Maxon. Octane, OctaneRender and Vectron are trademarks of OTOY. Redshift and Cinema 4D are trademarks of Maxon. The project contains no OTOY code, shaders or icons.</p>
 </footer>
-<script src="site/app.js?v=2" defer></script>
+<script src="site/app.js?v=3" defer></script>
 </body>
 </html>
