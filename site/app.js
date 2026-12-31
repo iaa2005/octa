@@ -86,10 +86,29 @@ if (dial) {
 	show();
 }
 
-const split = document.querySelector(".split");
-if (split) {
-	const range = split.querySelector("input"), over = split.querySelector(".over");
+document.querySelectorAll(".split").forEach(split => {
+	const range = split.querySelector("input");
 	range.addEventListener("input", () => split.style.setProperty("--at", range.value + "%"));
+});
+
+// One scene at a time, turned over with the arrows.
+const reel = document.querySelector(".reel");
+if (reel) {
+	const slides = [...reel.querySelectorAll("figure")], count = reel.querySelector("output"), [back, next] = reel.querySelectorAll("button");
+	let at = 0;
+	const turn = by => {
+		at = (at + by + slides.length) % slides.length;
+		slides.forEach((s, i) => { s.hidden = i !== at; });
+		slides[(at + 1) % slides.length].querySelectorAll("img").forEach(i => { i.loading = "eager"; });
+		count.textContent = `${at + 1} / ${slides.length}`;
+	};
+	back.addEventListener("click", () => turn(-1));
+	next.addEventListener("click", () => turn(1));
+	turn(0);
+}
+
+const over = document.querySelector(".look .over");
+if (over) {
 	document.querySelectorAll(".pick button").forEach(b => b.addEventListener("click", () => {
 		document.querySelectorAll(".pick button").forEach(o => o.setAttribute("aria-pressed", o === b));
 		over.src = b.dataset.src;
