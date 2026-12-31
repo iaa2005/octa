@@ -433,29 +433,29 @@ maxon::Result<UInt32> MaterialSync::GetIes(const Filename& name, Float& candela)
 	return texture.id;
 }
 
-maxon::Result<Bool> MaterialSync::SampleShader(BaseShader* shader, Bool data, maxon::BaseArray<float>& pixels)
+maxon::Result<Bool> MaterialSync::SampleShader(BaseShader* shader, Bool data, Int32 size, maxon::BaseArray<float>& pixels)
 {
 	iferr_scope;
+	pixels.Resize(Int(size) * size * 4) iferr_return;
 	InitRenderStruct init(_doc);
 	if (shader->InitRender(init) != INITRENDERRESULT::OK)
 		return false;
-	pixels.Resize(Int(kBakeSize) * kBakeSize * 4) iferr_return;
 	ChannelData channel;
 	channel.off = 0.0;
 	channel.scale = 0.0;
 	channel.t = _doc->GetTime().Get();
 	channel.texflag = 0;
 	channel.n = Vector(0, 0, 1);
-	channel.d = Vector(1.0 / kBakeSize, 1.0 / kBakeSize, 0);
-	for (Int32 y = 0; y < kBakeSize; ++y)
+	channel.d = Vector(1.0 / size, 1.0 / size, 0);
+	for (Int32 y = 0; y < size; ++y)
 	{
-		for (Int32 x = 0; x < kBakeSize; ++x)
+		for (Int32 x = 0; x < size; ++x)
 		{
-			channel.p = Vector((x + 0.5) / kBakeSize, (y + 0.5) / kBakeSize, 0);
+			channel.p = Vector((x + 0.5) / size, (y + 0.5) / size, 0);
 			Vector c = shader->Sample(&channel);
 			if (_colors.ocio && !data)
 				c = _colors.renderToLinear * c;
-			float* out = &pixels[(Int(y) * kBakeSize + x) * 4];
+			float* out = &pixels[(Int(y) * size + x) * 4];
 			out[0] = float(c.x);
 			out[1] = float(c.y);
 			out[2] = float(c.z);
@@ -479,11 +479,11 @@ maxon::Result<UInt32> MaterialSync::Bake(BaseShader* shader, Bool data)
 		return known->GetValue().id;
 	}
 	maxon::BaseArray<float> pixels;
-	const Bool sampled = SampleShader(shader, data, pixels) iferr_return;
+	const Bool sampled = SampleShader(shader, data, kBakeSize, pixels) iferr_return;
 	if (!sampled)
 		return UInt32(SPK_NONE);
 	if (!_engine)
-		return RecordBaked(pixels, data);
+		return RecordBaked(pixels, data, kBakeSize);
 	spkTextureDesc desc = {};
 	desc.pixels = pixels.GetFirst();
 	desc.width = desc.height = UInt32(kBakeSize);
@@ -491,7 +491,7 @@ maxon::Result<UInt32> MaterialSync::Bake(BaseShader* shader, Bool data)
 	Picture source;
 	if (_keepFiles)
 	{
-		const UInt32 id = RecordBaked(pixels, data) iferr_return;
+		const UInt32 id = RecordBaked(pixels, data, kBakeSize) iferr_return;
 		source = _recorded[id];
 		source.data = true;         // the file holds linear values
 	}
@@ -499,10 +499,10 @@ maxon::Result<UInt32> MaterialSync::Bake(BaseShader* shader, Bool data)
 }
 
 // Writes a baked shader next to the document, or into the user folder of an unsaved one.
-maxon::Result<UInt32> MaterialSync::RecordBaked(const maxon::BaseArray<float>& pixels, Bool data)
+maxon::Result<UInt32> MaterialSync::RecordBaked(const maxon::BaseArray<float>& pixels, Bool data, Int32 size)
 {
 	iferr_scope;
-	const Filename name = SaveBaked(pixels, kBakeSize, kBakeSize) iferr_return;
+	const Filename name = SaveBaked(pixels, size, size) iferr_return;
 	Record(name, data, SPK_WRAP_REPEAT) iferr_return;
 	return UInt32(_recorded.GetCount() - 1);
 }
@@ -732,23 +732,25 @@ maxon::Result<void> MaterialSync::LoadShaderHeights(BaseShader* shader, Displace
 	iferr_scope;
 	if (shader->IsInstanceOf(Xbitmap))
 		return LoadHeights(GetFilename(shader, BITMAPSHADER_FILENAME), target);
-	UInt64 key = HashBytes(&shader, SIZEOF(shader), 23);
+	// The height field must resolve the mesh even when an ordinary colour bake would be smaller.
+	const Int32 size = Int32(maxon::ClampValue(target.values.levelOfDetail, UInt32(kBakeSize), UInt32(2048)));
+	UInt64 key = Combine(HashBytes(&shader, SIZEOF(shader), 23), UInt64(size));
 	key = Combine(key, UInt64(shader->GetDirty(DIRTYFLAGS::ALL)));
 	key = Combine(key, UInt64(shader->GetHDirty(HDIRTYFLAGS::ALL)));
 	if (FindHeights(key, target))
 		return maxon::OK;
 	maxon::BaseArray<float> pixels;
-	const Bool sampled = SampleShader(shader, true, pixels) iferr_return;
+	const Bool sampled = SampleShader(shader, true, size, pixels) iferr_return;
 	if (!sampled)
 		return maxon::OK;
 	if (!_engine)
 	{
-		const UInt32 id = RecordBaked(pixels, true) iferr_return;
+		const UInt32 id = RecordBaked(pixels, true, size) iferr_return;
 		target.picture = _recorded[id].name;
 		target.key = 1;
 		return maxon::OK;
 	}
-	return StoreHeights(key, std::move(pixels), kBakeSize, kBakeSize, target);
+	return StoreHeights(key, std::move(pixels), size, size, target);
 }
 
 UInt64 MaterialSync::GetStamp(BaseMaterial* material) const

@@ -251,6 +251,38 @@ void testTextureFiltering()
 	const double aliased = deviation(false, plain);
 	expect(aliased > 0.1, "the same texture aliases without mips", aliased, 0.3);
 
+	// A repeating black/white ramp is uniform on [0,1] under bilinear sampling.
+	// Squaring before integrating gives 1/3, squaring its mip average gives 1/4.
+	{
+		Scene wall;
+		const uint8_t stripes[] = { 0, 0, 0, 255, 255, 255, 255, 255 };
+		spkTextureDesc stripeDesc{ stripes, 2, 1, SPK_TEXTURE_RGBA8_LINEAR, SPK_WRAP_REPEAT, 0 };
+		uint32_t texture = 0;
+		SPK_VERIFY(spkCreateTexture(wall.engine, &stripeDesc, &texture));
+		GraphBuilder graph;
+		const uint32_t stripe = graph.node(SPK_NODE_IMAGE), square = graph.node(SPK_NODE_MULTIPLY);
+		graph.nodes[stripe].texture = texture;
+		graph.set(stripe, 1, 512, 512, 0, 0);
+		graph.link(stripe, square, 0);
+		graph.link(stripe, square, 1);
+		graph.pin(SPK_PIN_BASE_COLOR, square);
+		spkMaterial surface = makeMaterial(1, 1, 1);
+		surface.graph = graph.graph();
+		const uint32_t id = wall.material(surface);
+		wall.add(wall.mesh(makeQuad({ -5, -5, 0 }, { 10, 0, 0 }, { 0, 10, 0 })), id);
+		const spkCamera view = Scene::lookAt({ 0, 0, 4 }, { 0, 0, 0 }, 60);
+		SPK_VERIFY(spkSetCamera(wall.engine, &view));
+		wall.settings(32, 32, 1);
+		auto squaredMean = [&]() {
+			wall.commit();
+			return mean(wall.render(64, SPK_IMAGE_ALBEDO), 0);
+		};
+		graph.set(stripe, 2, 1.0f);
+		expectNear("a scalar angle keeps mip filtering", squaredMean(), 0.25, 0.01);
+		graph.set(stripe, 2, 1, 1, 0, 0);
+		expectNear("per-ray texture response survives minification", squaredMean(), 1.0 / 3.0, 0.01);
+	}
+
 	// HDR textures keep values above one, and clamped wrapping holds the border colour.
 	Scene s;
 	const std::array<float, 8> hdr = { 4.0f, 0.5f, 0.25f, 1.0f, 4.0f, 0.5f, 0.25f, 1.0f };
@@ -802,6 +834,20 @@ void testDisplacement()
 	d.scale[0] = d.scale[1] = 1;
 	d.format = SPK_TEXTURE_RGBA32F;
 	d.wrap = SPK_WRAP_CLAMP;
+	{
+		// Only the shared diagonal fits. Its midpoint must sample the peak once.
+		std::array<float, 3 * 3 * 4> peak{};
+		std::fill_n(peak.begin() + 16, 4, 1.0f);
+		d.pixels = peak.data();
+		d.width = d.height = 3;
+		d.height3d = 1;
+		d.levelOfDetail = 4;
+		uint32_t limited = 0;
+		const MeshData grid = displace(makeQuad({ -1, 0, 1 }, { 2, 0, 0 }, { 0, 0, -2 }), d, 4, &limited);
+		expect(limited && grid.indices.size() == 12 && grid.positions.size() == 15 && openEdges(grid) == 4,
+			"limited grid shares its diagonal", double(grid.indices.size() / 3), 4);
+		expectNear("height on the diagonal", grid.positions[grid.positions.size() - 2], 1, 1e-6);
+	}
 	{
 		// Constant grey lifts a plane by an exact distance.
 		const std::vector<float> grey(4 * 4 * 4, 0.75f);

@@ -114,7 +114,7 @@ How the values are meant was measured: eight scenes of several artists were rend
 | What | Rule |
 | --- | --- |
 | Colours | stored linear, whatever the document does |
-| Picture gamma | the exponent up to 2.2; above that `2.2² / gamma`, so pictures get brighter |
+| Picture gamma | the exponent that turns the values of the file into light |
 | Normal maps | read as directions; gamma does not matter, power is the strength |
 | Displacement | black stays in place; an inverted picture pushes inwards |
 | Rough reflections | between GGX and the strength of a smooth surface (`SPK_MATERIAL_CLEAR_GRAZING`), so brighter at grazing angles |

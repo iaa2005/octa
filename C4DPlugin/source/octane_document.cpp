@@ -531,9 +531,7 @@ private:
 				const Bool own = shader->GetType() == Xbitmap;
 				// Any gamma but the usual one is applied to the values as they are in the file.
 				// Directions are not colours: their gamma does not matter and their power is a strength.
-				Float gamma = own ? 2.2 : _plain ? 1.0 : maxon::Max(data.GetFloat(1102, 2.2), 0.01);
-				if (gamma > 2.2)
-					gamma = 2.2 * 2.2 / gamma;  // measured: beyond the usual value pictures get brighter
+				const Float gamma = own ? 2.2 : _plain ? 1.0 : maxon::Max(data.GetFloat(1102, 2.2), 0.01);
 				const Bool usual = Abs(gamma - 2.2) < 0.05, linear = !usual;
 				const UInt32 picture = _sync.GetPicture(own ? GetFilename(shader, BITMAPSHADER_FILENAME) : GetPictureName(data), isData && (own || linear) ? true : linear, SPK_WRAP_REPEAT) iferr_return;
 				if (picture == SPK_NONE)
@@ -552,7 +550,9 @@ private:
 				{
 					node = _build.Add(SPK_NODE_IMAGE) iferr_return;
 					Place(place, _build.nodes[node].inputs[1].value);
-					_build.SetInput(node, 2, place.turn);
+					// Average the shaded samples, not the directions or gamma-encoded values.
+					const Bool perRay = !own && (_plain || (!usual && Abs(gamma - 1.0) >= 1e-3));
+					_build.Assign(node, 2, place.turn, perRay ? 1.0 : 0.0, 0.0, 0.0);
 				}
 				_build.nodes[node].texture = picture;
 				if (usual || Abs(gamma - 1.0) < 1e-3)
@@ -692,14 +692,30 @@ private:
 				_build.nodes[node].variant = marble ? 5u : turbulence ? 2u : kNoiseTypes[maxon::ClampValue(data.GetInt32(1226), Int32(0), Int32(3))];
 				_build.nodes[node].space = solid ? 0u : 2u;
 				_build.SetInput(node, 0, Vector(1.0 / size.x, 1.0 / size.y, 1.0 / size.z));
-				_build.SetInput(node, 1, Float(maxon::ClampValue(data.GetInt32(marble ? 1123 : turbulence ? 1235 : 1225, 5), Int32(1), Int32(16))));
+				const Int32 octaves = maxon::ClampValue(data.GetInt32(marble ? 1123 : turbulence ? 1235 : 1225, 5), Int32(1), Int32(16));
+				const Float gain = maxon::ClampValue(data.GetFloat(marble ? 1133 : turbulence ? 1234 : 1230, 0.5), 0.0, 1.0);
+				_build.SetInput(node, 1, Float(octaves));
 				_build.SetInput(node, 2, marble ? 1.99 : 2.0);
-				_build.SetInput(node, 3, maxon::ClampValue(data.GetFloat(marble ? 1133 : turbulence ? 1234 : 1230, 0.5), 0.0, 1.0));
+				_build.SetInput(node, 3, gain);
 				_build.SetInput(node, 4, Vector(0.0, marble ? data.GetFloat(1132) : 0.0, 0.0));
 				if (marble)
 					_build.SetInput(node, 5, data.GetFloat(1134, 0.2));
 				const Bool plain = marble || turbulence;
-				return Correct(node, data.GetFloat(marble ? 1131 : turbulence ? 1232 : 1228, 1.0), plain ? 1.0 : data.GetFloat(1231, 1.0),
+				UInt32 source = node;
+				if (_build.nodes[node].variant == 1u && octaves > 1 && gain > 0.0)
+				{
+					// The engine divides the signed sum by the total weight. For
+					// independent octaves the variance scales with the sum of squares.
+					// Keep the contrast of a single octave before applying gamma.
+					Float weight = 1.0, squares = 1.0;
+					for (Int32 i = 1; i < octaves; ++i)
+					{
+						weight = 1.0 + gain * weight;
+						squares = 1.0 + gain * gain * squares;
+					}
+					source = Contrast(node, weight / Sqrt(squares)) iferr_return;
+				}
+				return Correct(source, data.GetFloat(marble ? 1131 : turbulence ? 1232 : 1228, 1.0), plain ? 1.0 : data.GetFloat(1231, 1.0),
 					plain ? 1.0 : 1.0 + maxon::Max(data.GetFloat(1232), 0.0), !plain && data.GetBool(1227));
 			}
 			case OCT_RANDOM_COLOR:
@@ -899,6 +915,7 @@ Bool ReadOctaneDaylight(BaseObject* op, OctaneDaylight& daylight)
 		return false;
 	daylight.turbidity = maxon::Max(data->GetFloat(1230, 2.2), 0.1) / 2.2;
 	daylight.power = maxon::Max(data->GetFloat(1231, 1.0), 0.0);
+	daylight.northOffset = data->GetFloat(1232) * PI;
 	daylight.sunSize = maxon::Max(data->GetFloat(1236, 1.0), 0.1);
 	daylight.mix = data->GetBool(1237);
 	daylight.physical = data->GetInt32(1233, 1) != 1;

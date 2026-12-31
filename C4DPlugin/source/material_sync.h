@@ -135,9 +135,9 @@ private:
 	// Adds nodes for a channel shader; SPK_NONE without one.
 	maxon::Result<UInt32> AddShader(BaseMaterial* material, Int32 shaderId, const TextureTag* tag, Bool data, const Vector& multiplier, MaterialBuild& build);
 	// Evaluates a shader over the unit square; false when it cannot be evaluated.
-	maxon::Result<Bool> SampleShader(BaseShader* shader, Bool data, maxon::BaseArray<float>& pixels);
+	maxon::Result<Bool> SampleShader(BaseShader* shader, Bool data, Int32 size, maxon::BaseArray<float>& pixels);
 	maxon::Result<void> TranslateDisplacement(BaseMaterial* material, const TextureTag* tag, MaterialBuild& build);
-	maxon::Result<UInt32> RecordBaked(const maxon::BaseArray<float>& pixels, Bool data);
+	maxon::Result<UInt32> RecordBaked(const maxon::BaseArray<float>& pixels, Bool data, Int32 size);
 	maxon::Result<Filename> SaveBaked(const maxon::BaseArray<float>& pixels, Int32 width, Int32 height);
 	maxon::Result<UInt32> Upload(UInt64 key, const spkTextureDesc& desc, const Picture& source);
 

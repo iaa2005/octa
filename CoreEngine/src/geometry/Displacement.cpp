@@ -141,21 +141,53 @@ Corner middle(const Corner& a, const Corner& b, uint32_t vertex)
 // neighbours always agree and no gaps can open.
 bool refine(std::vector<Vec3>& points, std::vector<Triangle>& triangles, const spkDisplacement* const* slots, uint32_t slotCount, uint32_t maxTriangles)
 {
+	auto lengths = [&](const Triangle& t) {
+		std::array<float, 3> result{};
+		const spkDisplacement* d = t.slot < slotCount ? slots[t.slot] : nullptr;
+		if (d && d->levelOfDetail)
+			for (int i = 0; i < 3; ++i)
+			{
+				const Corner &a = t.c[i], &b = t.c[(i + 1) % 3];
+				if (a.vertex == b.vertex)
+					continue;       // no edge, as at the poles of a sphere
+				const float du = (a.u - b.u) * d->scale[0], dv = (a.v - b.v) * d->scale[1];
+				result[i] = std::sqrt(du * du + dv * dv) * float(d->levelOfDetail);
+			}
+		return result;
+	};
 	for (int pass = 0; pass < 16; ++pass)
 	{
+		// Count requests before building a potentially huge edge table. Each
+		// requested side costs at least one triangle, including shared edges.
+		const size_t remaining = maxTriangles - triangles.size();
+		bool longestOnly = false;
+		if (remaining < 3 * triangles.size())
+		{
+			size_t sides = 0, faces = 0;
+			for (const Triangle& t : triangles)
+			{
+				const auto l = lengths(t);
+				const int count = int(l[0] > 1) + int(l[1] > 1) + int(l[2] > 1);
+				sides += count;
+				faces += count != 0;
+				if (faces > remaining)
+					return true;
+			}
+			// A full pass would exceed the cap. On regular grids both triangles
+			// nominate the same diagonal, adding the missing height at each cell centre.
+			longestOnly = sides > remaining;
+		}
 		std::unordered_map<uint64_t, uint32_t> split;           // edge -> middle point
 		split.reserve(triangles.size());
 		size_t added = 0;
 		for (const Triangle& t : triangles)
 		{
-			const spkDisplacement* d = t.slot < slotCount ? slots[t.slot] : nullptr;
-			if (!d || d->levelOfDetail == 0)
-				continue;
+			const auto l = lengths(t);
+			const int longest = int(std::max_element(l.begin(), l.end()) - l.begin());
 			for (int i = 0; i < 3; ++i)
 			{
 				const Corner &a = t.c[i], &b = t.c[(i + 1) % 3];
-				const float du = (a.u - b.u) * d->scale[0], dv = (a.v - b.v) * d->scale[1];
-				if (std::sqrt(du * du + dv * dv) * float(d->levelOfDetail) > 1.0f && a.vertex != b.vertex)
+				if (l[i] > 1.0f && (!longestOnly || i == longest))
 					split.emplace(edgeKey(a.vertex, b.vertex), 0u);
 			}
 		}
@@ -227,6 +259,8 @@ bool refine(std::vector<Vec3>& points, std::vector<Triangle>& triangles, const s
 			}
 		}
 		triangles = std::move(next);
+		if (longestOnly)
+			return true;
 	}
 	return false;
 }

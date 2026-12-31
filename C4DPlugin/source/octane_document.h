@@ -21,6 +21,7 @@ struct OctaneLight
 struct OctaneDaylight
 {
 	Float turbidity = 1.0, power = 1.0, sunSize = 1.0;
+	Float northOffset = 0.0;       // heading about world Y, radians
 	Vector skyColor, sunsetColor, groundColor;  // linear
 	Bool physical = false;          // one of the models without colours of its own
 	Bool mix = false;               // added to the picture of the sky

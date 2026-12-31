@@ -99,7 +99,10 @@ float4 nodeImage(GraphContext c, uint texture, float4 multiplier, float4 scaleOf
 	float2 uv = float2(k * centered.x - s * centered.y, s * centered.x + k * centered.y) * scaleOffset.xy + 0.5 + scaleOffset.zw;
 	float2 dx = float2(k * c.dx.x - s * c.dx.y, s * c.dx.x + k * c.dx.y) * scaleOffset.xy;
 	float2 dy = float2(k * c.dy.x - s * c.dy.y, s * c.dy.x + k * c.dy.y) * scaleOffset.xy;
-	float4 value = sampleTexture(texture, uv, dx, dy);
+	// A scalar angle can be splatted. An explicit (angle, 1, 0, 0) asks for
+	// bilinear sampling per ray before a nonlinear operation such as normal mapping.
+	bool perRay = rotation.y == 1.0 && rotation.z == 0.0;
+	float4 value = perRay ? sampleTextureTop(texture, uv) : sampleTexture(texture, uv, dx, dy);
 	if (invert)
 		value.xyz = 1.0 - value.xyz;
 	return value * multiplier;

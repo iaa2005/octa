@@ -1487,7 +1487,13 @@ maxon::Result<void> SceneSync::SendEnvironment()
 	iferr_scope;
 	spkDaylight d;
 	spkInitDaylight(&d);
-	const Vector sun = _hasSun ? _sunDirection : _options.sunDirection;
+	Vector sun = _hasSun ? _sunDirection : _options.sunDirection;
+	if (_hasOctaneDaylight)
+	{
+		// The tag turns the compass independently of the light's pitch and heading.
+		const Float c = Cos(_octaneDaylight.northOffset), s = Sin(_octaneDaylight.northOffset);
+		sun = Vector(c * sun.x - s * sun.z, sun.y, s * sun.x + c * sun.z);
+	}
 	if (sun.GetSquaredLength() > 1e-12)
 		Store(!sun, 1.0, d.sunDirection);
 	d.turbidity = float(_options.turbidity);
@@ -1497,8 +1503,9 @@ maxon::Result<void> SceneSync::SendEnvironment()
 	if (_hasOctaneDaylight)
 	{
 		// Measured on finished pictures: next to the sun, the sky of Octane is far brighter than a real one.
-		d.sunIntensity = float(_options.sunPower * (_octaneDaylight.physical ? 3.0 : 0.45));
-		d.skyIntensity = _octaneDaylight.physical ? 5.0f : 3.2f;
+		// The physical models follow the shadows and the grazing highlights of a rocky ground.
+		d.sunIntensity = float(_options.sunPower * (_octaneDaylight.physical ? 3.3 : 0.45));
+		d.skyIntensity = _octaneDaylight.physical ? 8.3f : 3.2f;
 		d.turbidity = float(_octaneDaylight.turbidity);
 		d.power = float(_octaneDaylight.power);
 		d.sunSize = float(_octaneDaylight.sunSize);
