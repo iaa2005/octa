@@ -69,14 +69,24 @@ public class Settings
 	public void Save()
 	{
 		lock (this)
-		{
-			var fresh = file + ".new";
-			File.WriteAllText(fresh, Json.Serialize(this));
-			if (File.Exists(file))
-				File.Replace(fresh, file, null);
-			else
-				File.Move(fresh, file);
-		}
+			// Scanners of viruses like to look at files that have just been written, and another thread may add an address.
+			for (int i = 0; i < 20; ++i)
+				try
+				{
+					var fresh = file + ".new";
+					File.WriteAllText(fresh, Json.Serialize(this));
+					if (File.Exists(file))
+						File.Replace(fresh, file, null);
+					else
+						File.Move(fresh, file);
+					return;
+				}
+				catch (Exception e)
+				{
+					if (i == 19)
+						Log.Write("the settings cannot be saved: " + e.Message);
+					Thread.Sleep(25);
+				}
 	}
 
 	// A certificate of this computer, made once.
@@ -619,12 +629,13 @@ public static class Code
 		return text.ToString();
 	}
 
-	public static string Proof(string code, string role, string client, string server)
+	// typing, showing: the certificates of the computer where the code is typed and of the one that shows it.
+	public static string Proof(string code, string role, string typing, string showing)
 	{
 		var plain = new string(code.ToUpperInvariant().Where(c => Letters.IndexOf(c) >= 0).ToArray());
-		using (var slow = new Rfc2898DeriveBytes(Encoding.ASCII.GetBytes(plain), Encoding.ASCII.GetBytes("octa-pair:" + client + server), 300000, HashAlgorithmName.SHA256))
+		using (var slow = new Rfc2898DeriveBytes(Encoding.ASCII.GetBytes(plain), Encoding.ASCII.GetBytes("octa-pair:" + typing + showing), 300000, HashAlgorithmName.SHA256))
 		using (var mac = new HMACSHA256(slow.GetBytes(32)))
-			return BitConverter.ToString(mac.ComputeHash(Encoding.ASCII.GetBytes(role + client + server))).Replace("-", "");
+			return BitConverter.ToString(mac.ComputeHash(Encoding.ASCII.GetBytes(role + typing + showing))).Replace("-", "");
 	}
 
 	public static bool Same(string a, string b)
@@ -1142,6 +1153,7 @@ public class Service
 		this.port = port;
 		Directory.CreateDirectory(folder);
 		Log.Open(folder);
+		AppDomain.CurrentDomain.UnhandledException += (s, e) => Log.Write("ended by an error: " + e.ExceptionObject);
 		Settings = Settings.Load(folder);
 		certificate = Settings.Certificate();
 		print = Link.Print(certificate);
@@ -1223,6 +1235,7 @@ public class Service
 			{
 				Call();
 				Reach();
+				Invite();
 			}
 			if (second % 10 == 0)
 			{
@@ -1308,8 +1321,17 @@ public class Service
 		var text = Encoding.UTF8.GetString(caller.Receive(ref from));
 		var words = text.Split(new[] { ' ' }, 5);
 		int there;
-		if (words.Length == 5 && words[0] == "OCTA" && words[1] == "1" && words[2] != Settings.Id && words[2].Length == 32 && int.TryParse(words[3], out there))
+		bool call = words[0] == "OCTA";
+		if (words.Length == 5 && (call || words[0] == "OCTB") && words[1] == "1" && words[2] != Settings.Id && words[2].Length == 32 && int.TryParse(words[3], out there))
+		{
 			Seen(words[2], words[4], from.Address.ToString(), there, "nearby");
+			// A firewall that lets no calls in still lets in the answer to its own.
+			if (call)
+			{
+				var answer = Encoding.UTF8.GetBytes("OCTB 1 " + Settings.Id + " " + port + " " + Settings.Name);
+				caller.Send(answer, answer.Length, from);
+			}
+		}
 	}
 
 	void Seen(string id, string name, string address, int there, string way)
@@ -1402,6 +1424,26 @@ public class Service
 				}
 				lock (gate)
 					trying.Remove(entry.Item1.Id);
+			});
+	}
+
+	// While a code is shown, connects to the computers around, so that it can be typed there even when a firewall keeps
+	// them out here.
+	void Invite()
+	{
+		List<Found> around;
+		lock (gate)
+		{
+			if (code == null || DateTime.UtcNow > codeUntil)
+				return;
+			around = found.Values.Where(f => !Settings.Peers.Any(p => p.Id == f.Id) && !links.Any(l => l.Id == f.Id && !l.Closed) && trying.Add(f.Id)).ToList();
+		}
+		foreach (var f in around)
+			ThreadPool.QueueUserWorkItem(_ =>
+			{
+				Try(() => Begin(Link.Connect(f.Address, f.Port, certificate, 4000), "pair"));
+				lock (gate)
+					trying.Remove(f.Id);
 			});
 	}
 
@@ -1587,16 +1629,23 @@ public class Service
 		var parts = address.Trim().Split(':');
 		if (parts.Length == 2 && !int.TryParse(parts[1], out there) || parts.Length > 2 || parts[0].Length == 0)
 			return "This is no address.";
-		Link link;
+		Link link = null;
 		try
 		{
 			link = Link.Connect(parts[0], there, certificate, 6000);
+			Begin(link, "pair");
 		}
-		catch (Exception)
+		catch (Exception) { }
+		// A firewall may keep us out there. A computer that shows a code also connects to others by itself.
+		for (int i = 0; i < 80 && link == null; ++i)
 		{
-			return "There is no answer from this address. Is Octa Network running there, and does the firewall let it through?";
+			lock (gate)
+				link = links.FirstOrDefault(l => !l.Outgoing && !l.Trusted && !l.Closed && l.Id != null && l.Address == parts[0]);
+			if (link == null)
+				Thread.Sleep(100);
 		}
-		Begin(link, "pair");
+		if (link == null)
+			return "There is no answer from this address. Is Octa Network running there, and does the firewall let it through?";
 		for (int i = 0; i < 50 && link.Id == null && !link.Closed; ++i)
 			Thread.Sleep(100);
 		if (link.Id == null)
@@ -1605,7 +1654,8 @@ public class Service
 			return "The other computer runs another version of Octa Network.";
 		}
 		pending[link] = typed;
-		link.Send("pair " + Code.Proof(typed, "client", print, link.Remote));
+		link.Doing = "";
+		link.Send("pair " + Code.Proof(typed, "typed", print, link.Remote));
 		for (int i = 0; i < 100 && !link.Trusted && !link.Closed && link.Doing != "refused"; ++i)
 			Thread.Sleep(100);
 		string unused;
@@ -1623,7 +1673,7 @@ public class Service
 		lock (gate)
 			if (code != null && DateTime.UtcNow < codeUntil && ++codeTries <= 5)
 				now = code;
-		if (now == null || link.Id == null || link.Outgoing || !Code.Same(m.Head[1], Code.Proof(now, "client", link.Remote, print)))
+		if (now == null || link.Id == null || !Code.Same(m.Head[1], Code.Proof(now, "typed", link.Remote, print)))
 		{
 			Thread.Sleep(500);
 			link.Send("refused");
@@ -1631,14 +1681,14 @@ public class Service
 		}
 		lock (gate)
 			code = null;        // good for one computer
-		link.Send("paired " + Code.Proof(now, "server", link.Remote, print));
+		link.Send("paired " + Code.Proof(now, "shown", link.Remote, print));
 		Welcome(link);
 	}
 
 	void Paired(Link link, Message m)
 	{
 		string typed;
-		if (!link.Outgoing || !pending.TryGetValue(link, out typed) || !Code.Same(m.Head[1], Code.Proof(typed, "server", print, link.Remote)))
+		if (!pending.TryGetValue(link, out typed) || !Code.Same(m.Head[1], Code.Proof(typed, "shown", print, link.Remote)))
 			throw new InvalidDataException("the other computer does not know the code");
 		Welcome(link);
 	}

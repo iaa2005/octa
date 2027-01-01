@@ -246,10 +246,10 @@ void ShareEngine(spkEngine engine, const maxon::String& job)
 {
 	iferr_scope_handler { return; };
 	// Octa Network says there how it can be reached. Where it never ran nothing is written at all.
-	const wchar_t* folder = _wgetenv(L"LOCALAPPDATA");
-	if (!folder)
+	const wchar_t *folder = _wgetenv(L"LOCALAPPDATA"), *other = _wgetenv(L"OCTA_NETWORK");      // the other one is for tests
+	if (!folder && !other)
 		return;
-	const std::filesystem::path network = std::filesystem::path(folder) / L"Octa" / L"network";
+	const std::filesystem::path network = other ? std::filesystem::path(other) : std::filesystem::path(folder) / L"Octa" / L"network";
 	std::error_code error;
 	if (!std::filesystem::exists(network / L"service.txt", error))
 		return;

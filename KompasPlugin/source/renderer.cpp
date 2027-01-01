@@ -48,9 +48,13 @@ std::string cacheFile()
 void shareEngine(spkEngine engine)
 {
 	wchar_t folder[MAX_PATH];
-	if (!GetEnvironmentVariableW(L"LOCALAPPDATA", folder, MAX_PATH))
+	std::wstring network;
+	if (const DWORD length = GetEnvironmentVariableW(L"OCTA_NETWORK", folder, MAX_PATH); length && length < MAX_PATH)
+		network = folder;       // for tests
+	else if (GetEnvironmentVariableW(L"LOCALAPPDATA", folder, MAX_PATH))
+		network = std::wstring(folder) + L"\\Octa\\network";
+	else
 		return;
-	const std::wstring network = std::wstring(folder) + L"\\Octa\\network";
 	if (GetFileAttributesW((network + L"\\service.txt").c_str()) == INVALID_FILE_ATTRIBUTES)
 		return;
 	if (spkSetNetwork(engine, narrow(network).c_str(), "KOMPAS-3D") != SPK_OK)

@@ -443,6 +443,7 @@ class MainWindow : Window
 		WindowStyle = WindowStyle.None;
 		ResizeMode = ResizeMode.CanMinimize;
 		WindowStartupLocation = WindowStartupLocation.CenterScreen;
+		Resources = Look.Load();
 		Background = Ink;
 		Foreground = Paper;
 		FontFamily = Text;
@@ -599,7 +600,7 @@ class MainWindow : Window
 		{
 			var t = target;
 			var box = new CheckBox { IsChecked = t.Usable && chosen.Contains(t.Id), IsEnabled = t.Usable, Foreground = t.Usable ? Paper : Quiet, Margin = new Thickness(0, 5, 0, 5), VerticalContentAlignment = VerticalAlignment.Center,
-				Content = new TextBlock { Text = t.Name + (t.Note == null ? "" : ", " + t.Note), Margin = new Thickness(6, 0, 0, 0) } };
+				Content = new TextBlock { Text = t.Name + (t.Note == null ? "" : ", " + t.Note), Margin = new Thickness(0) } };
 			box.Checked += (s, e) => chosen.Add(t.Id);
 			box.Unchecked += (s, e) => chosen.Remove(t.Id);
 			list.Children.Add(box);
@@ -686,7 +687,7 @@ class MainWindow : Window
 			return;
 		}
 		Begin("Uninstall Octa", "Octa leaves all programs it was connected with. Scenes and models are not touched.");
-		var keep = new CheckBox { Content = "Keep my library, textures and log", IsChecked = true, Foreground = Paper, Margin = new Thickness(0, 18, 0, 0), VerticalContentAlignment = VerticalAlignment.Center };
+		var keep = new CheckBox { Content = "Keep my library, textures and log", IsChecked = true, Margin = new Thickness(0, 18, 0, 0) };
 		page.Children.Add(keep);
 		Buttons(Primary("Uninstall", () => { bool k = keep.IsChecked == true; Run("Removing", p => Setup.Remove(installed, k, p), () => ShowRemoved(k, installed)); }),
 			Second(removing ? "Cancel" : "Back", () => { if (removing) Close(); else ShowStart(); }));

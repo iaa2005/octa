@@ -203,6 +203,17 @@ Known gaps: material layers and layered materials, fog from textures, particles 
 - Falloff Map follows Octane's formula: the angle 0–90° becomes 0–1 and is raised to the power Skew.
 - Rough glass and metal lose some energy: scattering between microfacets is not modelled.
 
+## Several computers
+
+`spkSetNetwork` gives an engine the folder of Octa Network. From then on every call that changes the scene also goes into a `SceneLog`: the scene as parts (a mesh, a picture, the materials ..), each a file named by the SHA-256 of its content, and a list of them. Numbers of meshes and pictures are those of the engine; the reader translates them. Corner normals and UVs are stored once per vertex where they agree.
+
+- `Cluster` (in the engine) tells the Octa Network of the same computer about a new list, over loopback and with a word from `service.txt`. While something is being edited it waits for a short rest. It adds the films that come back and tells when nobody asks for samples any more.
+- `Network/Service.cs` offers the list to the paired computers. They ask for the files they do not have. Files are split into blocks, each packed with the filter that suits it best (bytes of equal significance together, differences to an earlier number). Small messages overtake files.
+- `octa_worker.exe` loads the scene with `spkReadScene`, renders with a seed of its own and writes the sum of its samples as half floats (`Film.cpp`): at first often, later less often. Each film replaces the one before, so a lost one does no harm.
+- `Renderer::setRemoteFilm` holds the sum of all films. Every output divides by the samples of all.
+
+Trust: each computer has a certificate of its own. Connections are TLS 1.2 with both certificates; whom they belong to is known from pairing. For that one side shows a code of eight characters, valid for ten minutes, five attempts and one computer. Both prove that they know it with an HMAC over both certificates, so nobody can sit in between. Before that, a stranger can only send a few words. Whoever is paired can have scenes rendered, and can read only the files of scenes that are offered to them. Everything read from a file of another computer is checked for its bounds and its hash.
+
 ## Moving to CUDA/OptiX
 
 The `PathTracer.slang` of stage 2 was translated by `slangc -target cuda`; this has not been repeated after stages 3–5. `ReportHit` is in the way in `HitPrograms.slang`: Slang 2026.1 does not support it for CUDA, so the curve and volume intersection programs need a wrapper around `optixReportIntersection`.
@@ -213,9 +224,9 @@ The `PathTracer.slang` of stage 2 was translated by `slangc -target cuda`; this 
 |---|---|
 | Kernels | Nested Dielectrics; kernels from `.orbx` are imported as path tracing |
 | Materials | vertex displacement, metals by index of refraction; OSL without time, recursion and arrays as inputs |
-| Network | network rendering is postponed until it is discussed; Cloud is an OTOY service |
+| Network | Cryptomatte, deep images and adaptive sampling use the samples of the own computer only; Cloud is an OTOY service |
 | Nodes | colour filter of images |
 | Volumes | sparse grids (dense now) |
-| Cinema 4D | particles, Team Render, macOS |
+| Cinema 4D | Team Render, macOS, frames of movie files as textures |
 | Cryptomatte | EXR metadata: the layers are there, the manifest has to be given by hand |
 | GPU | pooling memory of several cards (NVLink); several cards were tested only as two logical devices on one |

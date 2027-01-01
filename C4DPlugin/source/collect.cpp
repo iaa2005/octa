@@ -75,7 +75,8 @@ private:
 			return maxon::OK;
 		// Whatever lies below the scene goes with it already.
 		String folder = _folder.GetString().ToLower(), path = file.GetString().ToLower();
-		if (path.SubStr(0, folder.GetLength()) == folder)
+		const Int length = folder.GetLength();
+		if (path.GetLength() > length && path.SubStr(0, length) == folder && (path[length] == '\\' || path[length] == '/' || folder[length - 1] == '\\'))
 			return maxon::OK;
 		for (const Filename& known : _files)
 			if (known == file)

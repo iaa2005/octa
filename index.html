@@ -117,6 +117,10 @@
 		<div class="lead"><h3>KOMPAS-3D</h3><p>A live view of the open part or assembly, inside KOMPAS-3D v24.</p></div>
 		<dl><div><dt>Live view</dt><dd>Reads the open model directly and follows its changes. No export</dd></div><div><dt>Parts</dt><dd>The tree of the assembly, with materials and colors from the model. A finish for every part or a whole subassembly: roughness, metal, coat, relief, transparency, glow</dd></div><div><dt>Light</dt><dd>Studio, overcast, space or your own HDR picture. Sun direction, soft shadows, ground, backdrop</dd></div><div><dt>Camera</dt><dd>Standard views or the view of KOMPAS, parallel or with perspective. 18 to 200 mm, depth of field. Mouse buttons as in KOMPAS</dd></div><div><dt>Picture</dt><dd>Exposure, contrast, color, size up to 4K</dd></div><div><dt>Settings</dt><dd>In a file next to the model, which goes where the model goes. KOMPAS files are never changed</dd></div></dl>
 	</article>
+	<article class="block" id="network">
+		<div class="lead"><h3>Octa Network</h3><p>Several computers render one picture together.</p></div>
+		<dl><div><dt>Connecting</dt><dd>Computers find each other in the local network and through Tailscale. A code connects two of them</dd></div><div><dt>Sharing</dt><dd>Final renders, the Live Viewer and KOMPAS-3D get the samples of all computers. Each of them can help the others</dd></div><div><dt>Limits</dt><dd>Every computer decides when it helps and with how much of its graphics card</dd></div><div><dt>Scenes</dt><dd>Sent with all files, packed and encrypted. Later only what has changed</dd></div></dl>
+	</article>
 </section>
 
 <section id="renders" aria-labelledby="renders-title">
@@ -141,7 +145,7 @@
 	<table>
 		<thead><tr><td></td><th scope="col">Octa</th><th scope="col">Redshift</th><th scope="col">Octane</th></tr></thead>
 		<tbody>
-			<tr><th scope="row">Version compared</th><td><b>0.4.2</b></td><td><b>2027.1</b></td><td><b>2026.4</b></td></tr>
+			<tr><th scope="row">Version compared</th><td><b>0.6.0</b></td><td><b>2027.1</b></td><td><b>2026.4</b></td></tr>
 			<tr><th scope="row">Price</th><td><b>Free</b></td><td><b>$49 / month</b>$289 / year. Included with Cinema 4D subscriptions</td><td><b>€23.95 / month</b>Studio+. Prime edition is free, one GPU</td></tr>
 			<tr><th scope="row">License</th><td><b>MIT</b>Open source</td><td><b>Proprietary</b></td><td><b>Proprietary</b></td></tr>
 			<tr><th scope="row">Light transport</th><td><b>Spectral, unbiased</b></td><td><b>Biased</b></td><td><b>Spectral, unbiased</b></td></tr>
@@ -155,7 +159,7 @@
 			<tr><th scope="row">Deep output</th><td><b>Yes</b></td><td><b>Yes</b></td><td><b>Yes</b></td></tr>
 			<tr><th scope="row">Vectron</th><td><b>Yes</b>Built-in shapes, operators and OSL</td><td><b>No</b></td><td><b>Yes</b></td></tr>
 			<tr><th scope="row">.orbx</th><td><b>Import, export</b></td><td><b>No</b></td><td><b>Native</b></td></tr>
-			<tr><th scope="row">Network rendering</th><td><b>No</b></td><td><b>Render farm support</b></td><td><b>Yes</b></td></tr>
+			<tr><th scope="row">Network rendering</th><td><b>Yes</b>Octa Network, any number of computers</td><td><b>Render farm support</b></td><td><b>Yes</b></td></tr>
 		</tbody>
 	</table>
 	</div>
@@ -167,8 +171,7 @@
 	<div class="owe">
 		<div><h3>Planned</h3><ul>
 			<li><b>CUDA / OptiX backend</b></li>
-			<li><b>UDIM, sparse volumes</b></li>
-			<li><b>Network rendering</b> under discussion</li>
+			<li><b>Sparse volumes</b></li>
 		</ul></div>
 		<div><h3>Not available</h3><ul>
 			<li><b>Linux, macOS</b></li>

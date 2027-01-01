@@ -60,7 +60,7 @@ $font.Close()
 $references = 'WPF\PresentationFramework.dll', 'WPF\PresentationCore.dll', 'WPF\WindowsBase.dll', 'System.Xaml.dll', 'System.dll', 'System.Core.dll', 'System.Xml.dll',
 	'System.Windows.Forms.dll', 'System.IO.Compression.dll', 'System.IO.Compression.FileSystem.dll' | ForEach-Object { '/reference:' + (Join-Path $framework $_) }
 & $compiler /nologo /target:winexe /platform:x64 /optimize+ /langversion:latest "/out:$Out" "/win32icon:$(Join-Path $PSScriptRoot 'octa.ico')" "/win32manifest:$(Join-Path $PSScriptRoot 'setup.manifest')" `
-	"/resource:$payload,payload.zip" "/resource:$faces" $references $product (Join-Path $PSScriptRoot 'Setup.cs') (Join-Path $PSScriptRoot 'Targets.cs')
+	"/resource:$payload,payload.zip" "/resource:$faces" $references $product (Join-Path $PSScriptRoot 'Setup.cs') (Join-Path $PSScriptRoot 'Targets.cs') (Join-Path $PSScriptRoot 'Style.cs')
 if ($LASTEXITCODE -ne 0) { throw 'The setup program could not be compiled.' }
 Remove-Item $work -Recurse -Force
 '{0}  {1:N1} MB  version {2}' -f (Resolve-Path $Out), ((Get-Item $Out).Length / 1MB), $version

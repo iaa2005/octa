@@ -18,6 +18,42 @@ using Forms = System.Windows.Forms;
 namespace Octa
 {
 
+// The menu next to the clock.
+class MenuLook : Forms.ToolStripProfessionalRenderer
+{
+	class Colors : Forms.ProfessionalColorTable
+	{
+		static readonly System.Drawing.Color Card = System.Drawing.Color.FromArgb(0x17, 0x17, 0x17), Edge = System.Drawing.Color.FromArgb(0x3a, 0x3a, 0x38), Hot = System.Drawing.Color.FromArgb(0xff, 0x4d, 0x00);
+		public override System.Drawing.Color ToolStripDropDownBackground { get { return Card; } }
+		public override System.Drawing.Color ImageMarginGradientBegin { get { return Card; } }
+		public override System.Drawing.Color ImageMarginGradientMiddle { get { return Card; } }
+		public override System.Drawing.Color ImageMarginGradientEnd { get { return Card; } }
+		public override System.Drawing.Color MenuBorder { get { return Edge; } }
+		public override System.Drawing.Color MenuItemBorder { get { return Hot; } }
+		public override System.Drawing.Color MenuItemSelected { get { return Hot; } }
+		public override System.Drawing.Color SeparatorDark { get { return Edge; } }
+		public override System.Drawing.Color SeparatorLight { get { return Card; } }
+	}
+
+	public MenuLook() : base(new Colors()) { RoundedEdges = false; }
+
+	protected override void OnRenderItemText(Forms.ToolStripItemTextRenderEventArgs e)
+	{
+		e.TextColor = System.Drawing.Color.White;
+		base.OnRenderItemText(e);
+	}
+
+	protected override void OnRenderItemCheck(Forms.ToolStripItemImageRenderEventArgs e)
+	{
+		var r = e.ImageRectangle;
+		using (var hot = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(0xff, 0x4d, 0x00)))
+			e.Graphics.FillRectangle(hot, r);
+		e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+		using (var pen = new System.Drawing.Pen(System.Drawing.Color.White, r.Width / 9f))
+			e.Graphics.DrawLines(pen, new[] { new System.Drawing.PointF(r.X + r.Width * 0.22f, r.Y + r.Height * 0.52f), new System.Drawing.PointF(r.X + r.Width * 0.42f, r.Y + r.Height * 0.72f), new System.Drawing.PointF(r.X + r.Width * 0.78f, r.Y + r.Height * 0.28f) });
+	}
+}
+
 class MainWindow : Window
 {
 	static readonly Brush Ink = Solid(0x0b, 0x0b, 0x0b), Hot = Solid(0xff, 0x4d, 0x00), Paper = Brushes.White, Quiet = Solid(0xb4, 0xb4, 0xb0), Edge = Solid(0x3a, 0x3a, 0x38), Card = Solid(0x17, 0x17, 0x17);
@@ -31,6 +67,8 @@ class MainWindow : Window
 	readonly TextBlock own = Line("", 14, Quiet), reach = Line("", 13, Hot);
 	readonly TextBlock power = Line("", 13, Paper);
 	string shown = "";
+
+	[System.Runtime.InteropServices.DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
 
 	static Brush Solid(byte r, byte g, byte b)
 	{
@@ -48,6 +86,7 @@ class MainWindow : Window
 		Height = 760;
 		MinWidth = 480;
 		MinHeight = 420;
+		Resources = Look.Load();
 		Background = Ink;
 		Foreground = Paper;
 		FontFamily = Plain;
@@ -67,6 +106,12 @@ class MainWindow : Window
 		page.Children.Add(strangers);
 		Content = new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
 		ShowPairing();
+		SourceInitialized += (s, e) =>
+		{
+			// A dark title, where Windows knows it.
+			int dark = 1;
+			DwmSetWindowAttribute(new System.Windows.Interop.WindowInteropHelper(this).Handle, 20, ref dark, 4);
+		};
 
 		symbol = new Forms.NotifyIcon { Icon = icon, Text = "Octa Network", Visible = true };
 		symbol.MouseClick += (s, e) =>
@@ -74,7 +119,7 @@ class MainWindow : Window
 			if (e.Button == Forms.MouseButtons.Left)
 				Appear();
 		};
-		var menu = new Forms.ContextMenuStrip();
+		var menu = new Forms.ContextMenuStrip { Renderer = new MenuLook(), ForeColor = System.Drawing.Color.White, BackColor = System.Drawing.Color.FromArgb(0x17, 0x17, 0x17), ShowImageMargin = false, ShowCheckMargin = true };
 		menu.Items.Add("Open", null, (s, e) => Appear());
 		var sharing = new Forms.ToolStripMenuItem("Share this computer") { Checked = service.Settings.Share };
 		sharing.Click += (s, e) =>
@@ -152,14 +197,14 @@ class MainWindow : Window
 
 	static CheckBox Tick(string text, bool value, Action<bool> changed)
 	{
-		var box = new CheckBox { Content = text, IsChecked = value, Foreground = Paper, VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 5, 0, 5), Cursor = Cursors.Hand };
+		var box = new CheckBox { Content = text, IsChecked = value, Margin = new Thickness(0, 5, 0, 5) };
 		box.Click += (s, e) => changed(box.IsChecked == true);
 		return box;
 	}
 
 	static TextBox Field(string text, double width)
 	{
-		return new TextBox { Text = text, Width = width, Background = Ink, Foreground = Paper, CaretBrush = Paper, BorderBrush = Edge, Padding = new Thickness(8, 5, 8, 5), VerticalAlignment = VerticalAlignment.Center };
+		return new TextBox { Text = text, Width = width, VerticalAlignment = VerticalAlignment.Center };
 	}
 
 	static StackPanel Across(params UIElement[] parts)
@@ -226,7 +271,7 @@ class MainWindow : Window
 
 	static ComboBox Hours(int chosen)
 	{
-		var box = new ComboBox { Width = 76, Margin = new Thickness(8, 0, 8, 0), Foreground = Ink };
+		var box = new ComboBox { Width = 84, Margin = new Thickness(10, 0, 10, 0) };
 		for (int i = 0; i < 24; ++i)
 			box.Items.Add(i.ToString("00") + ":00");
 		box.SelectedIndex = Math.Max(0, Math.Min(chosen, 23));
@@ -275,7 +320,7 @@ class MainWindow : Window
 		pairing.Children.Clear();
 		var all = new StackPanel();
 		all.Children.Add(Line("Type this on the other computer within ten minutes:", 14, Quiet));
-		all.Children.Add(new TextBlock { Text = code, FontFamily = Display, FontWeight = FontWeights.Medium, FontSize = 54, Foreground = Hot, Margin = new Thickness(0, 4, 0, 8) });
+		all.Children.Add(new TextBlock { Text = code, FontFamily = new FontFamily("Consolas"), FontWeight = FontWeights.Bold, FontSize = 48, Foreground = Hot, Margin = new Thickness(0, 4, 0, 8) });
 		var close = Press("Done", () =>
 		{
 			service.NoCode();
@@ -366,8 +411,30 @@ class MainWindow : Window
 		}
 	}
 
+	string removing;        // the computer that waits for a second click
+
 	UIElement Computer(Service.Row r)
 	{
+		if (removing == r.Id)
+		{
+			var ask = new StackPanel();
+			ask.Children.Add(Line("Remove " + r.Name + "? To render together again both computers need a new code.", 14, Paper));
+			var answers = Across(Press("Remove", () =>
+			{
+				removing = null;
+				service.Unpair(r.Id);
+				Refresh(true);
+			}, true), Press("Keep", () =>
+			{
+				removing = null;
+				shown = "";
+				Refresh(true);
+			}));
+			((FrameworkElement)answers.Children[1]).Margin = new Thickness(8, 0, 0, 0);
+			answers.Margin = new Thickness(0, 10, 0, 2);
+			ask.Children.Add(answers);
+			return Box(ask);
+		}
 		var row = new DockPanel();
 		var buttons = Across(Press(r.Enabled ? "Switch off" : "Switch on", () =>
 		{
@@ -375,9 +442,8 @@ class MainWindow : Window
 			Refresh(true);
 		}), Press("Remove", () =>
 		{
-			if (MessageBox.Show(this, "Remove " + r.Name + "? To render together again both computers need a new code.", "Octa Network", MessageBoxButton.OKCancel) != MessageBoxResult.OK)
-				return;
-			service.Unpair(r.Id);
+			removing = r.Id;
+			shown = "";
 			Refresh(true);
 		}));
 		((FrameworkElement)buttons.Children[1]).Margin = new Thickness(8, 0, 0, 0);

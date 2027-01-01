@@ -64,6 +64,18 @@ Without the setup: the finished plugin folder is `build/plugin/Release/spektra`.
 - **Scenes made with OctaneRender for Cinema 4D:** open the `.c4d` file as usual. Octane materials, lights, sky, daylight and the camera with its film response, bloom and glare render directly, even if Octane is not installed. The page Octane of the settings window changes them where Octane keeps them. [How close it gets](docs/ARCHITECTURE.md#octane-data-in-c4d-files) was measured against pictures made with Octane.
 - **Tags:** an Object tag (visibility, layers, curves, volumes) and a Camera tag (bokeh, imager, 50 measured film responses, LUT, bloom, glow, glare).
 
+## Rendering with several computers
+
+Octa Network lets any number of computers render one picture. Tick it in the setup on each of them; a computer without Cinema 4D and KOMPAS-3D can help as well.
+
+1. Start Octa Network on both computers. If Windows asks whether it may use the network, allow it.
+2. On one of them press Show a code. On the other one choose the computer from the list and type the code. Computers in the same network and in your Tailscale network appear by themselves, for others type an address.
+3. Render as usual. The final render and the Live Viewer in Cinema 4D and the window in KOMPAS-3D get the samples of all computers; the Live Viewer shows them as Network.
+
+Each computer decides for itself when it helps: always, only when nobody uses it, between certain hours, and with how much of its graphics card. It stops when it renders a picture of its own. Scenes travel with everything they need, packed and encrypted, and only between computers that were connected with a code. What the other one already has is not sent again. All computers need the same version of Octa. The port is 47377 (TCP, and UDP for finding each other).
+
+Passes of Cryptomatte, deep images and adaptive sampling use the samples of the own computer only.
+
 ## Tests
 
 | Command | What it checks |
@@ -73,6 +85,7 @@ Without the setup: the finished plugin folder is `build/plugin/Release/spektra`.
 | `Tests/c4d/run.ps1 -Tests viewer` | Live Viewer and incremental synchronisation |
 | `Tests/c4d/run.ps1 -Tests octane_layers,octane_volumes,octane_objects` | layers, fog, hair and particles of Octane documents; need scenes in `Library/octane_scenes` |
 | `Tests/c4d/run.ps1 -Tests octane_editing,collecting` | editing Octane data in place, files next to the scene |
+| `Tests/c4d/run.ps1 -Tests network` | a second computer, played by the same one, helps with a render and with the Live Viewer |
 | `Tests/c4d/run.ps1 -Tests responsive` | Cinema 4D stays free while relief is built for the Live Viewer |
 | `Tests/c4d/run.ps1 -Tests controls` | Live Viewer menus, tools and navigation |
 | `Tests/c4d/run.ps1 -Tests editor,library` | node editor and material library |
