@@ -82,6 +82,17 @@ class NetworkTarget : Target
 			return;
 		using (var asked = Process.Start(new ProcessStartInfo(program, "/quit") { UseShellExecute = false }))
 			asked.WaitForExit(15000);
+		// Their files are free only when they are really gone.
+		foreach (var name in new[] { "OctaNetwork", "octa_worker" })
+			foreach (var process in Process.GetProcessesByName(name))
+				using (process)
+					try
+					{
+						if (process.MainModule.FileName.StartsWith(folder.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))
+							process.WaitForExit(10000);
+					}
+					catch (System.ComponentModel.Win32Exception) { }        // of another user
+					catch (InvalidOperationException) { }       // gone meanwhile
 	}
 
 	public static void Start(string folder)
