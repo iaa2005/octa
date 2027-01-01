@@ -407,6 +407,13 @@ void spkInitNode(spkNode* node, spkNodeType type)
 		case SPK_NODE_INSTANCE_HIGHLIGHT: splat(0, 1.0f); break;
 		case SPK_NODE_VORONOI: splat(0, 12); break;
 		case SPK_NODE_C4D_NOISE: splat(0, 1); set(1, 5, 2.1f, 0.25f, 0); splat(4, 1); break;
+		case SPK_NODE_COSINE_MIX: splat(0, 0.5f); splat(2, 1); break;
+		case SPK_NODE_RAY_SWITCH: for (int i = 0; i < 7; ++i) splat(i, 1); break;
+		case SPK_NODE_CURVATURE: splat(0, 1); set(1, 1, 1, 1, 2); set(2, 0.5f, 0.005f, 0, 0); break;
+		case SPK_NODE_SINE_WAVE: set(1, 1, 1, 0, 0); break;
+		case SPK_NODE_IMAGE_ADJUSTMENT: splat(1, 1); set(2, 1, 0.4f, 0.3f, 1); set(3, 1, 0, 0, 10); set(4, 1, 1, 0, 0.5f); set(5, 1, 0, 100, 0); set(6, 0, 1, 2, 10); set(7, 0, 1, 0, 0); node->flags = 10; break;
+		case SPK_NODE_RIDGED_FRACTAL: splat(0, 1); splat(1, 0.8f); splat(2, 0.5f); set(3, 1, 1, 0, 0); set(4, 5, 0.5f, 0, 0); break;
+		case SPK_NODE_OUTPUT_TINT: splat(2, 0.2f); splat(3, 1); splat(4, 0.2f); splat(5, 1); break;
 		case SPK_NODE_IMAGE_TILES: set(5, 10, 100, 1001, 4); [[fallthrough]];
 		case SPK_NODE_IMAGE: splat(0, 1.0f); set(1, 1, 1, 0, 0); break;
 		case SPK_NODE_NOISE: splat(0, 1.0f); splat(1, 5.0f); splat(2, 2.0f); splat(3, 0.5f); break;
@@ -419,7 +426,8 @@ void spkInitNode(spkNode* node, spkNodeType type)
 		case SPK_NODE_CLAMP: splat(2, 1.0f); break;
 		case SPK_NODE_INSTANCE_RANGE: splat(0, 1.0f); break;
 		case SPK_NODE_POLYGON_SIDE: splat(0, 1.0f); break;
-		case SPK_NODE_CHECKS: splat(1, 1.0f); splat(2, 8.0f); break;
+		case SPK_NODE_W_COORDINATE: splat(1, 1); break;
+		case SPK_NODE_CHECKS: splat(1, 1.0f); set(2, 8, 8, 0, 0); break;
 		default: break;
 	}
 }

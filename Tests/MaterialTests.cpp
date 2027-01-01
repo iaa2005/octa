@@ -347,6 +347,49 @@ std::vector<float> wallAlbedo(GraphBuilder& graph, uint32_t output, uint32_t sam
 	return s.read(SPK_IMAGE_ALBEDO);
 }
 
+void testPatternNodes()
+{
+	GraphBuilder g;
+	const auto merge = g.node(SPK_NODE_CHANNEL_MERGE), invert = g.node(SPK_NODE_CHANNEL_INVERT);
+	const auto pick = g.node(SPK_NODE_CHANNEL_PICK), mix = g.node(SPK_NODE_COSINE_MIX);
+	const auto ray = g.node(SPK_NODE_RAY_SWITCH), adjust = g.node(SPK_NODE_IMAGE_ADJUSTMENT);
+	g.set(merge, 0, 0.1f);
+	g.set(merge, 1, 0.2f);
+	g.set(merge, 2, 0.3f);
+	g.link(merge, invert, 0);
+	g.set(invert, 1, 0, 1, 0, 0);
+	g.link(invert, pick, 0);
+	g.set(pick, 1, 1, 0, 0);
+	g.link(pick, mix, 2);
+	g.set(mix, 0, 0.25f);
+	g.link(mix, ray, 0);
+	g.link(ray, adjust, 0);
+	g.set(adjust, 4, 2, 1, 0, 0.5f);
+	expectNear("camera ray through adjusted cosine mix and channels", mean(wallAlbedo(g, adjust), 0),
+		0.8 * (1.0 - std::cos(kPi / 4.0)), 1e-4);
+	for (spkNodeType type : { SPK_NODE_SINE_WAVE, SPK_NODE_RIDGED_FRACTAL, SPK_NODE_CHECKS })
+	{
+		GraphBuilder pattern;
+		const auto n = pattern.node(type);
+		const auto image = wallAlbedo(pattern, n);
+		float lo = 1, hi = 0;
+		for (size_t i = 0; i < image.size(); i += 4)
+		{
+			lo = std::min(lo, image[i]);
+			hi = std::max(hi, image[i]);
+		}
+		expect(hi - lo > 0.1f, "pattern varies across the wall", hi - lo, 0.5);
+	}
+	GraphBuilder tint;
+	const auto tone = tint.node(SPK_NODE_OUTPUT_TINT);
+	tint.set(tone, 0, 0.2f);
+	tint.set(tone, 2, 0.7f, 0.2f, 0.1f);
+	expectNear("midtone at the pivot", mean(wallAlbedo(tint, tone), 0), 0.7, 1e-4);
+	GraphBuilder flat;
+	const auto curvature = flat.node(SPK_NODE_CURVATURE);
+	expectNear("flat wall has no curvature", mean(wallAlbedo(flat, curvature), 0), 0, 1e-5);
+}
+
 void testNodes()
 {
 	{
@@ -375,8 +418,14 @@ void testNodes()
 		g.nodes[n].variant = kind;
 		g.set(n, 0, 5);
 		g.set(n, 2, 33, 0, 1, 0);
-		const double average = mean(wallAlbedo(g, n), 0);
-		expect(average > 0 && average < 1, "Cinema noise is nonconstant across the wall", average, 0.5);
+		const auto image = wallAlbedo(g, n);
+		float lo = 1, hi = 0;
+		for (size_t i = 0; i < image.size(); i += 4)
+		{
+			lo = std::min(lo, image[i]);
+			hi = std::max(hi, image[i]);
+		}
+		expect(hi - lo > 0.1f, "Cinema noise varies across the wall", hi - lo, 0.5);
 	}
 	for (uint32_t kind = 0; kind < 9; ++kind)
 	{
@@ -1041,7 +1090,7 @@ void testDisplacement()
 void addMaterialTests(TestList& tests)
 {
 	tests.insert(tests.end(), { { "mix", testMix }, { "displacement", testDisplacement }, { "layers", testUniversalLayers }, { "nested transmission", testNestedTransmission }, { "thin film", testThinFilmColour }, { "subsurface", testSubsurface },
-		{ "textures", testTextureFiltering }, { "nodes", testNodes }, { "instance nodes", testInstanceNodes },
+		{ "textures", testTextureFiltering }, { "patterns", testPatternNodes }, { "nodes", testNodes }, { "instance nodes", testInstanceNodes },
 		{ "strand", testStrandCoordinate }, { "bump", testBumpAndNormal }, { "dirt", testDirt }, { "graph compiler", testGraphCompiler },
 		{ "graph alpha", testGraphOpacity }, { "graph check", testGraphValidation } });
 }

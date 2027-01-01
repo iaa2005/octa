@@ -375,6 +375,84 @@ void testUniversalRoundTrip()
 		texture.variant = 29;
 		checkTextureRoundTrip({ texture }, SPK_NODE_C4D_NOISE, 29);
 	}
+	{
+		spkNode texture;
+		spkInitNode(&texture, SPK_NODE_COSINE_MIX);
+		texture.variant = 0;
+		checkTextureRoundTrip({ texture }, SPK_NODE_COSINE_MIX, 0);
+	}
+	{
+		spkNode texture;
+		spkInitNode(&texture, SPK_NODE_RAY_SWITCH);
+		texture.variant = 0;
+		checkTextureRoundTrip({ texture }, SPK_NODE_RAY_SWITCH, 0);
+	}
+	{
+		spkNode texture;
+		spkInitNode(&texture, SPK_NODE_CHANNEL_PICK);
+		texture.variant = 0;
+		checkTextureRoundTrip({ texture }, SPK_NODE_CHANNEL_PICK, 0);
+	}
+	{
+		spkNode texture;
+		spkInitNode(&texture, SPK_NODE_CHANNEL_MERGE);
+		texture.variant = 0;
+		checkTextureRoundTrip({ texture }, SPK_NODE_CHANNEL_MERGE, 0);
+	}
+	{
+		spkNode texture;
+		spkInitNode(&texture, SPK_NODE_CHANNEL_INVERT);
+		texture.variant = 0;
+		checkTextureRoundTrip({ texture }, SPK_NODE_CHANNEL_INVERT, 0);
+	}
+	{
+		spkNode texture;
+		spkInitNode(&texture, SPK_NODE_CURVATURE);
+		texture.variant = 0;
+		checkTextureRoundTrip({ texture }, SPK_NODE_CURVATURE, 0);
+	}
+	{
+		spkNode texture;
+		spkInitNode(&texture, SPK_NODE_SINE_WAVE);
+		texture.variant = 0;
+		checkTextureRoundTrip({ texture }, SPK_NODE_SINE_WAVE, 0);
+	}
+	{
+		spkNode texture;
+		spkInitNode(&texture, SPK_NODE_IMAGE_ADJUSTMENT);
+		texture.variant = 0;
+		checkTextureRoundTrip({ texture }, SPK_NODE_IMAGE_ADJUSTMENT, 0);
+	}
+	{
+		spkNode texture;
+		spkInitNode(&texture, SPK_NODE_RIDGED_FRACTAL);
+		texture.variant = 0;
+		checkTextureRoundTrip({ texture }, SPK_NODE_RIDGED_FRACTAL, 0);
+	}
+	{
+		spkNode texture;
+		spkInitNode(&texture, SPK_NODE_CHECKS);
+		texture.variant = 0;
+		checkTextureRoundTrip({ texture }, SPK_NODE_CHECKS, 0);
+	}
+	{
+		spkNode texture;
+		spkInitNode(&texture, SPK_NODE_POLYGON_SIDE);
+		texture.variant = 0;
+		checkTextureRoundTrip({ texture }, SPK_NODE_POLYGON_SIDE, 0);
+	}
+	{
+		spkNode texture;
+		spkInitNode(&texture, SPK_NODE_W_COORDINATE);
+		texture.variant = 0;
+		checkTextureRoundTrip({ texture }, SPK_NODE_W_COORDINATE, 0);
+	}
+	{
+		spkNode texture;
+		spkInitNode(&texture, SPK_NODE_OUTPUT_TINT);
+		texture.variant = 0;
+		checkTextureRoundTrip({ texture }, SPK_NODE_OUTPUT_TINT, 0);
+	}
 	spkNode grid, tile;
 	spkInitNode(&grid, SPK_NODE_IMAGE_TILES);
 	spkInitNode(&tile, SPK_NODE_IMAGE);

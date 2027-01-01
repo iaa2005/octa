@@ -371,7 +371,8 @@ const NodePortInfo g_image[] = {
 };
 const NodeOption g_imagetiles_colorspace[] = { { "srgb", "sRGB" }, { "linear", "Linear" } };
 const NodePortInfo g_imagetiles[] = {
-	{ "file", "File or <UDIM> pattern", NodePort::FILE, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "file", "File or Directory", NodePort::FILE, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "pattern", "Pattern (%i, %u, %v or <UDIM>)", NodePort::TEXT, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
 	{ "files", "Files (semicolon separated)", NodePort::TEXT, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
 	{ "columns", "Columns", NodePort::INTEGER, { 10.0, 10.0, 10.0 }, 1.0, 4096.0, 1.0, nullptr, nullptr, 0 },
 	{ "rows", "Rows", NodePort::INTEGER, { 100.0, 100.0, 100.0 }, 1.0, 4096.0, 1.0, nullptr, nullptr, 0 },
@@ -392,6 +393,34 @@ const NodePortInfo g_rgb[] = {
 };
 const NodePortInfo g_float[] = {
 	{ "value", "Value", NodePort::NUMBER, { 0.5, 0.5, 0.5 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
+};
+const NodePortInfo g_wcoordinate[] = {
+	{ "translation", "Translation", NodePort::NUMBER, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
+	{ "scale", "Scale", NodePort::NUMBER, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
+	{ "border", "Border Mode", NodePort::INTEGER, { 0.0, 0.0, 0.0 }, 0.0, 3.0, 1.0, nullptr, nullptr, 0 },
+	{ "invert", "Invert", NodePort::FLAG, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+};
+const NodePortInfo g_ridgedfractal[] = {
+	{ "power", "Power", NodePort::COLOR, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "ridge", "Ridge", NodePort::COLOR, { 0.8, 0.8, 0.8 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "lacunarity", "Lacunarity", NodePort::COLOR, { 0.5, 0.5, 0.5 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "scaleX", "Scale U", NodePort::NUMBER, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 0.01, "Transform", nullptr, 0 },
+	{ "scaleY", "Scale V", NodePort::NUMBER, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 0.01, "Transform", nullptr, 0 },
+	{ "offsetX", "Offset U", NodePort::NUMBER, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 0.01, "Transform", nullptr, 0 },
+	{ "offsetY", "Offset V", NodePort::NUMBER, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 0.01, "Transform", nullptr, 0 },
+	{ "octaves", "Octaves", NodePort::NUMBER, { 5.0, 5.0, 5.0 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
+	{ "omega", "Omega", NodePort::NUMBER, { 0.5, 0.5, 0.5 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
+	{ "angle", "Rotation", NodePort::NUMBER, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
+};
+const NodePortInfo g_sinewave[] = {
+	{ "phase", "Phase", NodePort::COLOR, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "scaleX", "Scale U", NodePort::NUMBER, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 0.01, "Transform", nullptr, 0 },
+	{ "scaleY", "Scale V", NodePort::NUMBER, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 0.01, "Transform", nullptr, 0 },
+	{ "offsetX", "Offset U", NodePort::NUMBER, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 0.01, "Transform", nullptr, 0 },
+	{ "offsetY", "Offset V", NodePort::NUMBER, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 0.01, "Transform", nullptr, 0 },
+	{ "circular", "Circular", NodePort::FLAG, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "wave", "Wave (0 Sine, 1 Triangle, 2 Saw)", NodePort::INTEGER, { 0.0, 0.0, 0.0 }, 0.0, 2.0, 1.0, nullptr, nullptr, 0 },
+	{ "angle", "Rotation", NodePort::NUMBER, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
 };
 const NodeOption g_cinemanoise_type[] = { { "noise0", "Box" }, { "noise1", "Blistered Turbulence" }, { "noise2", "Buya" }, { "noise3", "Cell Noise" }, { "noise4", "Cranal" }, { "noise5", "Dents" }, { "noise6", "Displaced Turbulence" }, { "noise7", "FBM" }, { "noise8", "Hama" }, { "noise9", "Luka" }, { "noise10", "Mod Noise" }, { "noise11", "Naki" }, { "noise12", "Noise" }, { "noise13", "Nutous" }, { "noise14", "Ober" }, { "noise15", "Pezo" }, { "noise16", "Poxo" }, { "noise17", "Sema" }, { "noise18", "Stupl" }, { "noise19", "Turbulence" }, { "noise20", "VL Noise" }, { "noise21", "Wavy Turbulence" }, { "noise22", "Cell Voronoi" }, { "noise23", "Displaced Voronoi" }, { "noise24", "Voronoi 1" }, { "noise25", "Voronoi 2" }, { "noise26", "Voronoi 3" }, { "noise27", "Zada" }, { "noise28", "Fire" }, { "noise29", "Electric" }, { "noise30", "Gaseous" }, { "noise31", "Ridged Multi Fractal" }, { "noise32", "Sparse Convolution" } };
 const NodePortInfo g_cinemanoise[] = {
@@ -433,6 +462,9 @@ const NodePortInfo g_checks[] = {
 	{ "color2", "Color 2", NodePort::COLOR, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
 	{ "scaleX", "Tiles U", NodePort::NUMBER, { 8.0, 8.0, 8.0 }, 0.0, 1e9, 0.01, nullptr, nullptr, 0 },
 	{ "scaleY", "Tiles V", NodePort::NUMBER, { 8.0, 8.0, 8.0 }, 0.0, 1e9, 0.01, nullptr, nullptr, 0 },
+	{ "offsetX", "Offset U", NodePort::NUMBER, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
+	{ "offsetY", "Offset V", NodePort::NUMBER, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
+	{ "angle", "Rotation", NodePort::NUMBER, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
 };
 const NodePortInfo g_dirt[] = {
 	{ "strength", "Strength", NodePort::NUMBER, { 1.0, 1.0, 1.0 }, 0.0, 1e9, 0.01, nullptr, nullptr, 0 },
@@ -494,6 +526,86 @@ const NodePortInfo g_random[] = {
 const NodePortInfo g_side[] = {
 	{ "front", "Front", NodePort::COLOR, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
 	{ "back", "Back", NodePort::COLOR, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+};
+const NodePortInfo g_outputtint[] = {
+	{ "input", "Input", NodePort::COLOR, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "shadows", "Shadows", NodePort::COLOR, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "midtones", "Midtones", NodePort::COLOR, { 0.2, 0.2, 0.2 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "highlights", "Highlights", NodePort::COLOR, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "level", "Midtone Level", NodePort::NUMBER, { 0.2, 0.2, 0.2 }, 0.0, 1.0, 0.01, nullptr, nullptr, 0 },
+	{ "strength", "Strength", NodePort::NUMBER, { 1.0, 1.0, 1.0 }, 0.0, 1.0, 0.01, nullptr, nullptr, 0 },
+};
+const NodePortInfo g_imageadjustment[] = {
+	{ "input", "Input", NodePort::COLOR, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "tint", "Tint", NodePort::COLOR, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "center", "Center", NodePort::COLOR, { 1.0, 0.4, 0.3 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "strength", "Strength", NodePort::NUMBER, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
+	{ "bypass", "Bypass", NodePort::FLAG, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "limitHue", "Limit Hue", NodePort::FLAG, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "width", "Hue Width", NodePort::NUMBER, { 10.0, 10.0, 10.0 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
+	{ "brightness", "Brightness", NodePort::NUMBER, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
+	{ "contrast", "Contrast", NodePort::NUMBER, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
+	{ "lift", "Lift", NodePort::NUMBER, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
+	{ "pivot", "Pivot", NodePort::NUMBER, { 0.5, 0.5, 0.5 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
+	{ "gamma", "Gamma", NodePort::NUMBER, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
+	{ "shift", "Hue Shift", NodePort::NUMBER, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
+	{ "saturation", "Saturation", NodePort::NUMBER, { 100.0, 100.0, 100.0 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
+	{ "tintStrength", "Tint Strength", NodePort::NUMBER, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
+	{ "mapR", "Map Red", NodePort::INTEGER, { 0.0, 0.0, 0.0 }, 0.0, 9.0, 1.0, nullptr, nullptr, 0 },
+	{ "mapG", "Map Green", NodePort::INTEGER, { 1.0, 1.0, 1.0 }, 0.0, 9.0, 1.0, nullptr, nullptr, 0 },
+	{ "mapB", "Map Blue", NodePort::INTEGER, { 2.0, 2.0, 2.0 }, 0.0, 9.0, 1.0, nullptr, nullptr, 0 },
+	{ "softness", "Hue Softness", NodePort::NUMBER, { 10.0, 10.0, 10.0 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
+	{ "low", "Clamp Low", NodePort::NUMBER, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
+	{ "high", "Clamp High", NodePort::NUMBER, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
+	{ "inverse", "Inverse Gamma", NodePort::FLAG, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "remap", "Channel Mapping", NodePort::FLAG, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "levels", "Brightness Adjustment", NodePort::FLAG, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "colorize", "Color Adjustment", NodePort::FLAG, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "clamp", "Clamp", NodePort::FLAG, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "negative", "Invert", NodePort::FLAG, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+};
+const NodePortInfo g_curvature[] = {
+	{ "map", "Map", NodePort::COLOR, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "radius", "Radius", NodePort::NUMBER, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
+	{ "strength", "Strength", NodePort::NUMBER, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
+	{ "spread", "Spread", NodePort::NUMBER, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
+	{ "mode", "Mode (1 Concave, 2 Convex, 3 Both)", NodePort::INTEGER, { 2.0, 2.0, 2.0 }, 1.0, 3.0, 1.0, nullptr, nullptr, 0 },
+	{ "tolerance", "Tolerance", NodePort::NUMBER, { 0.5, 0.5, 0.5 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
+	{ "offset", "Offset", NodePort::NUMBER, { 0.005, 0.005, 0.005 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
+	{ "flip", "Invert Normal", NodePort::FLAG, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+};
+const NodePortInfo g_channelinvert[] = {
+	{ "input", "Input", NodePort::COLOR, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "red", "Red", NodePort::FLAG, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "green", "Green", NodePort::FLAG, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "blue", "Blue", NodePort::FLAG, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+};
+const NodeOption g_channelmerge_conversion[] = { { "none", "No Conversion" }, { "tohsv", "RGB to HSV" }, { "fromhsv", "HSV to RGB" }, { "tohsl", "RGB to HSL" }, { "fromhsl", "HSL to RGB" }, { "tosrgb", "Linear to sRGB" }, { "fromsrgb", "sRGB to Linear" }, { "toxyy", "RGB to xyY" }, { "fromxyy", "xyY to RGB" }, { "toxyz", "RGB to XYZ" }, { "fromxyz", "XYZ to RGB" } };
+const NodePortInfo g_channelmerge[] = {
+	{ "red", "Red", NodePort::COLOR, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "green", "Green", NodePort::COLOR, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "blue", "Blue", NodePort::COLOR, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "conversion", "Conversion", NodePort::CHOICE, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, g_channelmerge_conversion, 11 },
+};
+const NodeOption g_channelpick_conversion[] = { { "none", "No Conversion" }, { "tohsv", "RGB to HSV" }, { "fromhsv", "HSV to RGB" }, { "tohsl", "RGB to HSL" }, { "fromhsl", "HSL to RGB" }, { "tosrgb", "Linear to sRGB" }, { "fromsrgb", "sRGB to Linear" }, { "toxyy", "RGB to xyY" }, { "fromxyy", "xyY to RGB" }, { "toxyz", "RGB to XYZ" }, { "fromxyz", "XYZ to RGB" } };
+const NodePortInfo g_channelpick[] = {
+	{ "input", "Input", NodePort::COLOR, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "channel", "Channel (0-2)", NodePort::INTEGER, { 0.0, 0.0, 0.0 }, 0.0, 2.0, 1.0, nullptr, nullptr, 0 },
+	{ "conversion", "Conversion", NodePort::CHOICE, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, g_channelpick_conversion, 11 },
+};
+const NodePortInfo g_rayswitch[] = {
+	{ "camera", "Camera", NodePort::COLOR, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "shadow", "Shadow", NodePort::COLOR, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "diffuse", "Diffuse", NodePort::COLOR, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "reflection", "Reflection", NodePort::COLOR, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "refraction", "Refraction", NodePort::COLOR, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "ao", "AO", NodePort::COLOR, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "photon", "Photon", NodePort::COLOR, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+};
+const NodePortInfo g_cosinemix[] = {
+	{ "amount", "Amount", NodePort::COLOR, { 0.5, 0.5, 0.5 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "first", "First", NodePort::COLOR, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "second", "Second", NodePort::COLOR, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
 };
 const NodePortInfo g_add[] = {
 	{ "input1", "Texture 1", NodePort::COLOR, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
@@ -569,15 +681,17 @@ const NodeInfo g_nodes[] = {
 	{ "net.spektra.node.portal", "Portal Material", NodeCategory::MATERIAL, g_portal, 1 },
 	{ "net.spektra.node.shadowcatcher", "Shadow Catcher Material", NodeCategory::MATERIAL, g_shadowcatcher, 2 },
 	{ "net.spektra.node.image", "Image Texture", NodeCategory::TEXTURE, g_image, 10 },
-	{ "net.spektra.node.imagetiles", "Image Tiles", NodeCategory::TEXTURE, g_imagetiles, 15 },
+	{ "net.spektra.node.imagetiles", "Image Tiles", NodeCategory::TEXTURE, g_imagetiles, 16 },
 	{ "net.spektra.node.rgb", "RGB Spectrum", NodeCategory::TEXTURE, g_rgb, 1 },
 	{ "net.spektra.node.float", "Float Texture", NodeCategory::TEXTURE, g_float, 1 },
-	{ "net.spektra.node.wcoordinate", "W Coordinate", NodeCategory::TEXTURE, nullptr, 0 },
+	{ "net.spektra.node.wcoordinate", "W Coordinate", NodeCategory::TEXTURE, g_wcoordinate, 4 },
 	{ "net.spektra.node.uv", "UV Coordinates", NodeCategory::TEXTURE, nullptr, 0 },
+	{ "net.spektra.node.ridgedfractal", "Ridged Fractal", NodeCategory::GENERATOR, g_ridgedfractal, 10 },
+	{ "net.spektra.node.sinewave", "Sine Wave", NodeCategory::GENERATOR, g_sinewave, 8 },
 	{ "net.spektra.node.cinemanoise", "Cinema 4D Noise", NodeCategory::GENERATOR, g_cinemanoise, 18 },
 	{ "net.spektra.node.voronoi", "Voronoi", NodeCategory::GENERATOR, g_voronoi, 5 },
 	{ "net.spektra.node.instancehighlight", "Instance Highlight", NodeCategory::GENERATOR, g_instancehighlight, 4 },
-	{ "net.spektra.node.checks", "Checks", NodeCategory::GENERATOR, g_checks, 4 },
+	{ "net.spektra.node.checks", "Checks", NodeCategory::GENERATOR, g_checks, 7 },
 	{ "net.spektra.node.dirt", "Dirt", NodeCategory::GENERATOR, g_dirt, 4 },
 	{ "net.spektra.node.falloff", "Falloff Map", NodeCategory::GENERATOR, g_falloff, 7 },
 	{ "net.spektra.node.instancecolor", "Instance Color", NodeCategory::GENERATOR, nullptr, 0 },
@@ -587,6 +701,14 @@ const NodeInfo g_nodes[] = {
 	{ "net.spektra.node.osl", "OSL Texture", NodeCategory::GENERATOR, g_osl, 19 },
 	{ "net.spektra.node.random", "Random Color", NodeCategory::GENERATOR, g_random, 1 },
 	{ "net.spektra.node.side", "Polygon Side", NodeCategory::GENERATOR, g_side, 2 },
+	{ "net.spektra.node.outputtint", "Output Tint", NodeCategory::MAPPING, g_outputtint, 6 },
+	{ "net.spektra.node.imageadjustment", "Image Adjustment", NodeCategory::MAPPING, g_imageadjustment, 27 },
+	{ "net.spektra.node.curvature", "Curvature", NodeCategory::MAPPING, g_curvature, 8 },
+	{ "net.spektra.node.channelinvert", "Channel Invert", NodeCategory::MAPPING, g_channelinvert, 4 },
+	{ "net.spektra.node.channelmerge", "Channel Merge", NodeCategory::MAPPING, g_channelmerge, 4 },
+	{ "net.spektra.node.channelpick", "Channel Pick", NodeCategory::MAPPING, g_channelpick, 3 },
+	{ "net.spektra.node.rayswitch", "Ray Switch", NodeCategory::MAPPING, g_rayswitch, 7 },
+	{ "net.spektra.node.cosinemix", "Cosine Mix", NodeCategory::MAPPING, g_cosinemix, 3 },
 	{ "net.spektra.node.add", "Add Texture", NodeCategory::MAPPING, g_add, 2 },
 	{ "net.spektra.node.clamp", "Clamp Texture", NodeCategory::MAPPING, g_clamp, 3 },
 	{ "net.spektra.node.colorcorrection", "Color Correction", NodeCategory::MAPPING, g_colorcorrection, 8 },

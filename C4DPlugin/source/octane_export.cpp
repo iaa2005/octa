@@ -213,6 +213,8 @@ private:
 			{
 				if (node.type == SPK_NODE_DIRT)
 					node.inputs[0].value[0] *= kScale;
+				else if (node.type == SPK_NODE_CURVATURE)
+					node.inputs[1].value[0] /= kScale;
 				else if ((node.type == SPK_NODE_NOISE || node.type == SPK_NODE_C4D_NOISE || node.type == SPK_NODE_VORONOI) && node.space != 2)
 					for (float& v : node.inputs[0].value)
 						v /= kScale;
@@ -230,7 +232,7 @@ private:
 					node.type = SPK_NODE_CONSTANT;
 			}
 			for (const spkNode& node : build.nodes)
-				if (node.type == SPK_NODE_TRIPLANAR || (node.type > SPK_NODE_RANDOM_COLOR && node.type < SPK_NODE_IMAGE_TILES))
+				if (node.type == SPK_NODE_TRIPLANAR || (node.type > SPK_NODE_RANDOM_COLOR && node.type < SPK_NODE_W_COORDINATE) || node.type == SPK_NODE_UV || node.type == SPK_NODE_OSL)
 				{
 					Note(FormatString("@: some of its texture nodes were replaced by grey", _materialNames[i])) iferr_return;
 					break;

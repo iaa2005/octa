@@ -378,10 +378,173 @@ float4 nodeRandomColor(GraphContext c, float4 seed)
 	return float4(hash3(int3(int(c.objectId), int(seed.x), 77)), 1.0);
 }
 
-float4 nodeChecks(GraphContext c, float4 a, float4 b, float4 scale)
+float4 nodeRaySwitch(GraphContext c, float4 camera, float4 shadow, float4 diffuse, float4 reflection,
+	float4 refraction, float4 ao, float4 photon)
 {
-	int2 p = int2(floor(c.uv * scale.xy));
+	switch (c.rayKind)
+	{
+		case 1: return shadow;
+		case 2: return diffuse;
+		case 3: return reflection;
+		case 4: return refraction;
+		case 5: return ao;
+		case 6: return photon;
+		default: return camera;
+	}
+}
+
+float3 channelConvert(float3 v, int mode)
+{
+	if (mode == 1 || mode == 3)
+	{
+		float hi = max(v.x, max(v.y, v.z)), lo = min(v.x, min(v.y, v.z)), range = hi - lo;
+		float h = hi == v.x ? v.y - v.z : hi == v.y ? v.z - v.x + 2.0 * range : v.x - v.y + 4.0 * range;
+		float l = (hi + lo) * 0.5;
+		return float3(frac(h / max(6.0 * range, 1e-8)), range / max(mode == 1 ? hi : 1.0 - abs(2.0 * l - 1.0), 1e-8), mode == 1 ? hi : l);
+	}
+	if (mode == 2 || mode == 4)
+	{
+		float3 hue = saturate(abs(frac(v.x + float3(0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0);
+		return mode == 2 ? lerp(float3(1), hue, v.y) * v.z : v.z + (hue - 0.5) * (1.0 - abs(2.0 * v.z - 1.0)) * v.y;
+	}
+	if (mode == 5 || mode == 6)
+	{
+		for (int i = 0; i < 3; ++i)
+		{
+			float x = v[i];
+			v[i] = mode == 5 ? (x <= 0.0031308 ? 12.92 * x : 1.055 * pow(x, 1.0 / 2.4) - 0.055)
+				: (x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4));
+		}
+	}
+	if (mode == 7 || mode == 9)
+	{
+		float3 xyz = mul(float3x3(0.412456, 0.357576, 0.180438, 0.212673, 0.715152, 0.072175, 0.019334, 0.119192, 0.950304), v);
+		return mode == 9 ? xyz : float3(xyz.xy / max(xyz.x + xyz.y + xyz.z, 1e-8), xyz.y);
+	}
+	if (mode == 8 || mode == 10)
+	{
+		if (mode == 8)
+			v = float3(v.x, v.y, 1.0 - v.x - v.y) * v.z / max(v.y, 1e-8);
+		return mul(float3x3(3.240454, -1.537138, -0.498531, -0.969266, 1.876011, 0.041556, 0.055643, -0.204026, 1.057225), v);
+	}
+	return v;
+}
+
+float channelMap(float3 value, int channel)
+{
+	if (channel < 3) return value[max(channel, 0)];
+	if (channel < 6) return 1.0 - value[channel - 3];
+	if (channel == 6) return luminance(value);
+	if (channel == 7) return 1.0 - luminance(value);
+	return channel == 9 ? 1.0 : 0.0;
+}
+
+float4 nodeOutputTint(float4 source, float4 shadows, float4 midtones, float4 highlights, float4 level, float4 strength)
+{
+	float pivot = clamp(level.x, 1e-5, 1.0 - 1e-5);
+	float y = saturate(luminance(source.xyz));
+	float4 mapped = y < pivot ? lerp(shadows, midtones, y / pivot) : lerp(midtones, highlights, (y - pivot) / (1.0 - pivot));
+	return lerp(source, mapped, saturate(strength.x));
+}
+
+float4 nodeAdjust(uint flags, float4 source, float4 tint, float4 centre, float4 options, float4 levels,
+	float4 colour, float4 mapping, float4 limits)
+{
+	if (options.y > 0.5)
+		return source;
+	float3 v = source.xyz;
+	float amount = options.x;
+	if (options.z > 0.5)
+	{
+		float d = abs(frac(channelConvert(v, 1).x - channelConvert(centre.xyz, 1).x + 0.5) - 0.5) * 360.0;
+		amount *= 1.0 - smoothstep(options.w, options.w + max(mapping.w, 1e-5), d);
+	}
+	if ((flags & 1u) != 0u)
+		v = float3(channelMap(v, int(mapping.x)), channelMap(v, int(mapping.y)), channelMap(v, int(mapping.z)));
+	if ((flags & 2u) != 0u)
+	{
+		if (limits.w > 0.5) v = 1.0 - v;
+		v = (v * levels.x - levels.w) * levels.y + levels.w + levels.z;
+		v = pow(max(v, 0.0), limits.z > 0.5 ? colour.x : 1.0 / max(colour.x, 1e-5));
+	}
+	if ((flags & 4u) != 0u)
+	{
+		float3 hsv = channelConvert(v, 1);
+		hsv.x += colour.y / 360.0;
+		hsv.y *= colour.z * 0.01;
+		v = channelConvert(hsv, 2) * lerp(float3(1), tint.xyz, colour.w);
+	}
+	if ((flags & 8u) != 0u)
+		v = clamp(v, limits.x, limits.y);
+	return float4(lerp(source.xyz, v, saturate(amount)), source.w);
+}
+
+float4 nodeChannelPick(float4 input, float4 options)
+{
+	return float4(channelConvert(input.xyz, int(options.y))[clamp(int(options.x), 0, 2)]);
+}
+
+float4 nodeChannelMerge(float4 r, float4 g, float4 b, float4 conversion)
+{
+	return float4(channelConvert(float3(r.x, g.x, b.x), int(conversion.x)), 1.0);
+}
+
+float4 nodeCurvature(GraphContext c, float4 map, float4 params, float4 options)
+{
+	// Sample both sides of the tangent plane for concave and convex features.
+	float radius = max(params.x * map.x, 1e-6);
+	float4 reach = float4(radius);
+	float4 spread = float4(params.z);
+	bool flip = options.z > 0.5;
+	c.position += c.geometricNormal * options.y * radius * (flip ? -1.0 : 1.0);
+	float concave = params.w == 2.0 ? 0.0 : 1.0 - nodeDirt(c, reach, 1.0, spread, flip).x;
+	c.position -= c.geometricNormal * 2.0 * options.y * radius * (flip ? -1.0 : 1.0);
+	float convex = params.w == 1.0 ? 0.0 : 1.0 - nodeDirt(c, reach, 1.0, spread, !flip).x;
+	return float4(saturate(params.y * max(concave, convex) / max(1.0 - options.x, 0.001)));
+}
+
+float2 patternUV(GraphContext c, float4 placement, float angle, float4 projection, float4 origin)
+{
+	float2 p = projection.w > 0.0 ? projectPoint(c, projection, origin).xy : c.uv - 0.5;
+	float sn = sin(angle), cs = cos(angle);
+	return float2(cs * p.x - sn * p.y, sn * p.x + cs * p.y) * placement.xy + placement.zw + 0.5;
+}
+
+float4 nodeRidged(GraphContext c, float4 power, float4 offset, float4 lacunarity, float4 placement,
+	float4 params, float4 projection, float4 origin)
+{
+	float3 p = float3(patternUV(c, placement, params.z, projection, origin), 0);
+	float sum = 0, total = 0, weight = 1;
+	for (int i = 0; i < clamp(int(params.x), 1, 16); ++i)
+	{
+		sum += weight * square(offset.x - abs(perlin(p)));
+		total += weight;
+		weight *= params.y;
+		p *= 1.0 / max(lacunarity.x, 0.01);
+	}
+	return power * (sum / max(total, 1e-6));
+}
+
+float4 nodeWave(GraphContext c, float4 phase, float4 placement, float4 options, float4 projection, float4 origin)
+{
+	float2 uv = patternUV(c, placement, options.z, projection, origin);
+	float u = (options.x > 0.5 ? length(uv - 0.5) : uv.x) + phase.x;
+	return float4(options.y == 1.0 ? 1.0 - abs(2.0 * frac(u) - 1.0) : options.y == 2.0 ? frac(u) : 0.5 + 0.5 * sin(u * kTwoPi));
+}
+
+float4 nodeChecks(GraphContext c, float4 a, float4 b, float4 scale, float4 angle, float4 projection, float4 origin)
+{
+	int2 p = int2(floor(patternUV(c, float4(1, 1, scale.zw), angle.x, projection, origin) * scale.xy));
 	return ((p.x ^ p.y) & 1) != 0 ? b : a;
+}
+
+float4 nodeStrand(GraphContext c, float4 translation, float4 scale, float4 border, bool invert)
+{
+	float w = c.strand * scale.x + translation.x;
+	if (border.x == 1) w = frac(w);
+	if (border.x == 2) w = 1.0 - abs(frac(w * 0.5) * 2.0 - 1.0);
+	if (border.x == 3) w = saturate(w);
+	return float4(invert ? 1.0 - w : w);
 }
 
 float4 nodeSide(GraphContext c, float4 front, float4 back) { return c.front != 0u ? front : back; }

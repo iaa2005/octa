@@ -27,6 +27,23 @@ namespace
 
 using maxon::GraphNode;
 
+// The order matches Octane's colorSpaceConversion pin.
+const maxon::Id* ConversionIds()
+{
+	static const maxon::Id ids[] = { maxon::Id("none"), maxon::Id("tohsv"), maxon::Id("fromhsv"), maxon::Id("tohsl"),
+		maxon::Id("fromhsl"), maxon::Id("tosrgb"), maxon::Id("fromsrgb"), maxon::Id("toxyy"), maxon::Id("fromxyy"),
+		maxon::Id("toxyz"), maxon::Id("fromxyz") };
+	return ids;
+}
+
+Int32 Conversion(const maxon::Id& id)
+{
+	for (Int32 i = 0; i <= 10; ++i)
+		if (ConversionIds()[i] == id)
+			return i;
+	return 0;
+}
+
 // ---- Reading -----------------------------------------------------------------------------------
 
 // Node ports hold linear colours, unlike the parameters of standard materials.
@@ -856,6 +873,16 @@ private:
 			{ maxon::Id("net.spektra.node.instancehighlight"), SPK_NODE_INSTANCE_HIGHLIGHT },
 			{ maxon::Id("net.spektra.node.voronoi"), SPK_NODE_VORONOI },
 			{ maxon::Id("net.spektra.node.cinemanoise"), SPK_NODE_C4D_NOISE },
+			{ maxon::Id("net.spektra.node.cosinemix"), SPK_NODE_COSINE_MIX },
+			{ maxon::Id("net.spektra.node.rayswitch"), SPK_NODE_RAY_SWITCH },
+			{ maxon::Id("net.spektra.node.channelpick"), SPK_NODE_CHANNEL_PICK },
+			{ maxon::Id("net.spektra.node.channelmerge"), SPK_NODE_CHANNEL_MERGE },
+			{ maxon::Id("net.spektra.node.channelinvert"), SPK_NODE_CHANNEL_INVERT },
+			{ maxon::Id("net.spektra.node.curvature"), SPK_NODE_CURVATURE },
+			{ maxon::Id("net.spektra.node.sinewave"), SPK_NODE_SINE_WAVE },
+			{ maxon::Id("net.spektra.node.imageadjustment"), SPK_NODE_IMAGE_ADJUSTMENT },
+			{ maxon::Id("net.spektra.node.ridgedfractal"), SPK_NODE_RIDGED_FRACTAL },
+			{ maxon::Id("net.spektra.node.outputtint"), SPK_NODE_OUTPUT_TINT },
 			{ maxon::Id("net.spektra.node.imagetiles"), SPK_NODE_IMAGE_TILES },
 			{ maxon::Id("net.spektra.node.image"), SPK_NODE_IMAGE }, { maxon::Id("net.spektra.node.triplanar"), SPK_NODE_TRIPLANAR },
 			{ maxon::Id("net.spektra.node.noise"), SPK_NODE_NOISE }, { maxon::Id("net.spektra.node.checks"), SPK_NODE_CHECKS },
@@ -900,18 +927,22 @@ private:
 					_build.nodes[n].type = SPK_NODE_IMAGE_TILES;
 					_build.Assign(n, 5, constant(maxon::Id("columns"), 10), constant(maxon::Id("rows"), 100),
 						constant(maxon::Id("first"), 1001), constant(maxon::Id("digits"), 4));
-					maxon::String files;
+					maxon::String files, pattern;
 					if (type == SPK_NODE_IMAGE_TILES)
 					{
 						Set(node, maxon::Id("empty"), true, n, 6) iferr_return;
-						const GraphNode port = FindInput(node, maxon::Id("files")) iferr_return;
-						const auto value = port.GetValue(maxon::EffectivePortValue, maxon::DataType::DefaultValue()) iferr_return;
-						if (value.GetType().Is<maxon::String>())
+						for (const auto& id : { maxon::Id("files"), maxon::Id("pattern") })
 						{
-							files = value.Get<maxon::String>() iferr_return;
+							const GraphNode port = FindInput(node, id) iferr_return;
+							const auto value = port.GetValue(maxon::EffectivePortValue, maxon::DataType::DefaultValue()) iferr_return;
+							if (value.GetType().Is<maxon::String>())
+							{
+								auto& target = id == maxon::Id("files") ? files : pattern;
+								target = value.Get<maxon::String>() iferr_return;
+							}
 						}
 					}
-					_sync.LoadTiles(_build, n, file, String(), files, data) iferr_return;
+					_sync.LoadTiles(_build, n, file, pattern, files, data) iferr_return;
 				}
 				else
 				{
@@ -1001,7 +1032,9 @@ private:
 			case SPK_NODE_CHECKS:
 				Set(node, maxon::Id("color1"), true, n, 0) iferr_return;
 				Set(node, maxon::Id("color2"), true, n, 1) iferr_return;
-				_build.Assign(n, 2, constant(maxon::Id("scaleX"), 8.0), constant(maxon::Id("scaleY"), 8.0), 0.0, 0.0);
+				_build.Assign(n, 2, constant(maxon::Id("scaleX"), 8.0), constant(maxon::Id("scaleY"), 8.0),
+					constant(maxon::Id("offsetX"), 0), constant(maxon::Id("offsetY"), 0));
+				_build.SetInput(n, 3, constant(maxon::Id("angle"), 0));
 				break;
 			case SPK_NODE_GRADIENT:
 			{
@@ -1082,12 +1115,14 @@ private:
 				_build.SetInput(n, 2, constant(maxon::Id("glossy"), 0));
 				break;
 			case SPK_NODE_C4D_NOISE:
+			{
+				const auto noise = Choice(node, maxon::Id("type"));
 				Set(node, maxon::Id("power"), true, n, 4) iferr_return;
 				_build.nodes[n].space = constant(maxon::Id("uv"), 0) > 0.5 ? 2u : 0u;
 				for (UInt32 i = 0; i <= 32; ++i)
 				{
 					const auto id = maxon::Id::Create(FormatString("noise@"_s, i)) iferr_return;
-					if (Choice(node, maxon::Id("type")) == id)
+					if (noise == id)
 						_build.nodes[n].variant = i == 32 ? 2026 : i;
 				}
 				_build.nodes[n].inputs[0].value[0] = float(constant(maxon::Id("scaleX"), 1));
@@ -1105,6 +1140,113 @@ private:
 				_build.nodes[n].inputs[3].value[1] = float(constant(maxon::Id("offsetY"), 0));
 				_build.nodes[n].inputs[3].value[2] = float(constant(maxon::Id("offsetZ"), 0));
 				_build.nodes[n].inputs[3].value[3] = float(constant(maxon::Id("rotation"), 0));
+				break;
+			}
+			case SPK_NODE_COSINE_MIX:
+				Set(node, maxon::Id("amount"), true, n, 0) iferr_return;
+				Set(node, maxon::Id("first"), true, n, 1) iferr_return;
+				Set(node, maxon::Id("second"), true, n, 2) iferr_return;
+				break;
+			case SPK_NODE_RAY_SWITCH:
+				Set(node, maxon::Id("camera"), true, n, 0) iferr_return;
+				Set(node, maxon::Id("shadow"), true, n, 1) iferr_return;
+				Set(node, maxon::Id("diffuse"), true, n, 2) iferr_return;
+				Set(node, maxon::Id("reflection"), true, n, 3) iferr_return;
+				Set(node, maxon::Id("refraction"), true, n, 4) iferr_return;
+				Set(node, maxon::Id("ao"), true, n, 5) iferr_return;
+				Set(node, maxon::Id("photon"), true, n, 6) iferr_return;
+				break;
+			case SPK_NODE_CHANNEL_PICK:
+				Set(node, maxon::Id("input"), true, n, 0) iferr_return;
+				_build.nodes[n].inputs[1].value[0] = float(constant(maxon::Id("channel"), 0));
+				_build.nodes[n].inputs[1].value[1] = float(Conversion(Choice(node, maxon::Id("conversion"))));
+				break;
+			case SPK_NODE_CHANNEL_MERGE:
+				Set(node, maxon::Id("red"), true, n, 0) iferr_return;
+				Set(node, maxon::Id("green"), true, n, 1) iferr_return;
+				Set(node, maxon::Id("blue"), true, n, 2) iferr_return;
+				_build.nodes[n].inputs[3].value[0] = float(Conversion(Choice(node, maxon::Id("conversion"))));
+				break;
+			case SPK_NODE_CHANNEL_INVERT:
+				Set(node, maxon::Id("input"), true, n, 0) iferr_return;
+				_build.nodes[n].inputs[1].value[0] = float(constant(maxon::Id("red"), 0));
+				_build.nodes[n].inputs[1].value[1] = float(constant(maxon::Id("green"), 0));
+				_build.nodes[n].inputs[1].value[2] = float(constant(maxon::Id("blue"), 0));
+				break;
+			case SPK_NODE_CURVATURE:
+				Set(node, maxon::Id("map"), true, n, 0) iferr_return;
+				_build.nodes[n].inputs[1].value[0] = float(constant(maxon::Id("radius"), 1));
+				_build.nodes[n].inputs[1].value[1] = float(constant(maxon::Id("strength"), 1));
+				_build.nodes[n].inputs[1].value[2] = float(constant(maxon::Id("spread"), 1));
+				_build.nodes[n].inputs[1].value[3] = float(constant(maxon::Id("mode"), 2));
+				_build.nodes[n].inputs[2].value[0] = float(constant(maxon::Id("tolerance"), 0.5));
+				_build.nodes[n].inputs[2].value[1] = float(constant(maxon::Id("offset"), 0.005));
+				_build.nodes[n].inputs[2].value[2] = float(constant(maxon::Id("flip"), 0));
+				break;
+			case SPK_NODE_SINE_WAVE:
+				Set(node, maxon::Id("phase"), true, n, 0) iferr_return;
+				_build.nodes[n].inputs[1].value[0] = float(constant(maxon::Id("scaleX"), 1));
+				_build.nodes[n].inputs[1].value[1] = float(constant(maxon::Id("scaleY"), 1));
+				_build.nodes[n].inputs[1].value[2] = float(constant(maxon::Id("offsetX"), 0));
+				_build.nodes[n].inputs[1].value[3] = float(constant(maxon::Id("offsetY"), 0));
+				_build.nodes[n].inputs[2].value[0] = float(constant(maxon::Id("circular"), 0));
+				_build.nodes[n].inputs[2].value[1] = float(constant(maxon::Id("wave"), 0));
+				_build.nodes[n].inputs[2].value[2] = float(constant(maxon::Id("angle"), 0));
+				break;
+			case SPK_NODE_IMAGE_ADJUSTMENT:
+				_build.nodes[n].flags = 0;
+				Set(node, maxon::Id("input"), true, n, 0) iferr_return;
+				Set(node, maxon::Id("tint"), true, n, 1) iferr_return;
+				Set(node, maxon::Id("center"), true, n, 2) iferr_return;
+				_build.nodes[n].inputs[3].value[0] = float(constant(maxon::Id("strength"), 1));
+				_build.nodes[n].inputs[3].value[1] = float(constant(maxon::Id("bypass"), 0));
+				_build.nodes[n].inputs[3].value[2] = float(constant(maxon::Id("limitHue"), 0));
+				_build.nodes[n].inputs[3].value[3] = float(constant(maxon::Id("width"), 10));
+				_build.nodes[n].inputs[4].value[0] = float(constant(maxon::Id("brightness"), 1));
+				_build.nodes[n].inputs[4].value[1] = float(constant(maxon::Id("contrast"), 1));
+				_build.nodes[n].inputs[4].value[2] = float(constant(maxon::Id("lift"), 0));
+				_build.nodes[n].inputs[4].value[3] = float(constant(maxon::Id("pivot"), 0.5));
+				_build.nodes[n].inputs[5].value[0] = float(constant(maxon::Id("gamma"), 1));
+				_build.nodes[n].inputs[5].value[1] = float(constant(maxon::Id("shift"), 0));
+				_build.nodes[n].inputs[5].value[2] = float(constant(maxon::Id("saturation"), 100));
+				_build.nodes[n].inputs[5].value[3] = float(constant(maxon::Id("tintStrength"), 0));
+				_build.nodes[n].inputs[6].value[0] = float(constant(maxon::Id("mapR"), 0));
+				_build.nodes[n].inputs[6].value[1] = float(constant(maxon::Id("mapG"), 1));
+				_build.nodes[n].inputs[6].value[2] = float(constant(maxon::Id("mapB"), 2));
+				_build.nodes[n].inputs[6].value[3] = float(constant(maxon::Id("softness"), 10));
+				_build.nodes[n].inputs[7].value[0] = float(constant(maxon::Id("low"), 0));
+				_build.nodes[n].inputs[7].value[1] = float(constant(maxon::Id("high"), 1));
+				_build.nodes[n].inputs[7].value[2] = float(constant(maxon::Id("inverse"), 0));
+				if (constant(maxon::Id("remap"), 0) > 0.5) _build.nodes[n].flags |= 1u;
+				if (constant(maxon::Id("levels"), 1) > 0.5) _build.nodes[n].flags |= 2u;
+				if (constant(maxon::Id("colorize"), 0) > 0.5) _build.nodes[n].flags |= 4u;
+				if (constant(maxon::Id("clamp"), 1) > 0.5) _build.nodes[n].flags |= 8u;
+				_build.nodes[n].inputs[7].value[3] = float(constant(maxon::Id("negative"), 0));
+				break;
+			case SPK_NODE_RIDGED_FRACTAL:
+				Set(node, maxon::Id("power"), true, n, 0) iferr_return;
+				Set(node, maxon::Id("ridge"), true, n, 1) iferr_return;
+				Set(node, maxon::Id("lacunarity"), true, n, 2) iferr_return;
+				_build.nodes[n].inputs[3].value[0] = float(constant(maxon::Id("scaleX"), 1));
+				_build.nodes[n].inputs[3].value[1] = float(constant(maxon::Id("scaleY"), 1));
+				_build.nodes[n].inputs[3].value[2] = float(constant(maxon::Id("offsetX"), 0));
+				_build.nodes[n].inputs[3].value[3] = float(constant(maxon::Id("offsetY"), 0));
+				_build.nodes[n].inputs[4].value[0] = float(constant(maxon::Id("octaves"), 5));
+				_build.nodes[n].inputs[4].value[1] = float(constant(maxon::Id("omega"), 0.5));
+				_build.nodes[n].inputs[4].value[2] = float(constant(maxon::Id("angle"), 0));
+				break;
+			case SPK_NODE_W_COORDINATE:
+				_build.SetInput(n, 0, constant(maxon::Id("translation"), 0));
+				_build.SetInput(n, 1, constant(maxon::Id("scale"), 1));
+				_build.SetInput(n, 2, constant(maxon::Id("border"), 0));
+				break;
+			case SPK_NODE_OUTPUT_TINT:
+				Set(node, maxon::Id("input"), true, n, 0) iferr_return;
+				Set(node, maxon::Id("shadows"), true, n, 1) iferr_return;
+				Set(node, maxon::Id("midtones"), true, n, 2) iferr_return;
+				Set(node, maxon::Id("highlights"), true, n, 3) iferr_return;
+				_build.SetInput(n, 4, constant(maxon::Id("level"), 0.2));
+				_build.SetInput(n, 5, constant(maxon::Id("strength"), 1));
 				break;
 			case SPK_NODE_INSTANCE_RANGE: _build.SetInput(n, 0, constant(maxon::Id("maximum"), 100.0)); break;
 			case SPK_NODE_POLYGON_SIDE:
@@ -1582,6 +1724,138 @@ private:
 				SetFloat(node, maxon::Id("offsetY"), n.inputs[3].value[1]) iferr_return;
 				SetFloat(node, maxon::Id("offsetZ"), n.inputs[3].value[2]) iferr_return;
 				SetFloat(node, maxon::Id("rotation"), n.inputs[3].value[3]) iferr_return;
+				break;
+			case SPK_NODE_COSINE_MIX:
+				node = AddNode(maxon::Id("net.spektra.node.cosinemix"), name) iferr_return;
+				WriteInput(node, maxon::Id("amount"), index, 0, true) iferr_return;
+				WriteInput(node, maxon::Id("first"), index, 1, true) iferr_return;
+				WriteInput(node, maxon::Id("second"), index, 2, true) iferr_return;
+				break;
+			case SPK_NODE_RAY_SWITCH:
+				node = AddNode(maxon::Id("net.spektra.node.rayswitch"), name) iferr_return;
+				WriteInput(node, maxon::Id("camera"), index, 0, true) iferr_return;
+				WriteInput(node, maxon::Id("shadow"), index, 1, true) iferr_return;
+				WriteInput(node, maxon::Id("diffuse"), index, 2, true) iferr_return;
+				WriteInput(node, maxon::Id("reflection"), index, 3, true) iferr_return;
+				WriteInput(node, maxon::Id("refraction"), index, 4, true) iferr_return;
+				WriteInput(node, maxon::Id("ao"), index, 5, true) iferr_return;
+				WriteInput(node, maxon::Id("photon"), index, 6, true) iferr_return;
+				break;
+			case SPK_NODE_CHANNEL_PICK:
+				node = AddNode(maxon::Id("net.spektra.node.channelpick"), name) iferr_return;
+				WriteInput(node, maxon::Id("input"), index, 0, true) iferr_return;
+				SetValue(node, maxon::Id("channel"), maxon::Int(n.inputs[1].value[0])) iferr_return;
+				SetChoice(node, maxon::Id("conversion"), ConversionIds()[maxon::ClampValue(Int32(n.inputs[1].value[1]), 0, 10)]) iferr_return;
+				break;
+			case SPK_NODE_CHANNEL_MERGE:
+				node = AddNode(maxon::Id("net.spektra.node.channelmerge"), name) iferr_return;
+				WriteInput(node, maxon::Id("red"), index, 0, true) iferr_return;
+				WriteInput(node, maxon::Id("green"), index, 1, true) iferr_return;
+				WriteInput(node, maxon::Id("blue"), index, 2, true) iferr_return;
+				SetChoice(node, maxon::Id("conversion"), ConversionIds()[maxon::ClampValue(Int32(n.inputs[3].value[0]), 0, 10)]) iferr_return;
+				break;
+			case SPK_NODE_CHANNEL_INVERT:
+				node = AddNode(maxon::Id("net.spektra.node.channelinvert"), name) iferr_return;
+				WriteInput(node, maxon::Id("input"), index, 0, true) iferr_return;
+				SetValue(node, maxon::Id("red"), n.inputs[1].value[0] > 0.5f) iferr_return;
+				SetValue(node, maxon::Id("green"), n.inputs[1].value[1] > 0.5f) iferr_return;
+				SetValue(node, maxon::Id("blue"), n.inputs[1].value[2] > 0.5f) iferr_return;
+				break;
+			case SPK_NODE_CURVATURE:
+				node = AddNode(maxon::Id("net.spektra.node.curvature"), name) iferr_return;
+				WriteInput(node, maxon::Id("map"), index, 0, true) iferr_return;
+				SetFloat(node, maxon::Id("radius"), n.inputs[1].value[0]) iferr_return;
+				SetFloat(node, maxon::Id("strength"), n.inputs[1].value[1]) iferr_return;
+				SetFloat(node, maxon::Id("spread"), n.inputs[1].value[2]) iferr_return;
+				SetValue(node, maxon::Id("mode"), maxon::Int(n.inputs[1].value[3])) iferr_return;
+				SetFloat(node, maxon::Id("tolerance"), n.inputs[2].value[0]) iferr_return;
+				SetFloat(node, maxon::Id("offset"), n.inputs[2].value[1]) iferr_return;
+				SetValue(node, maxon::Id("flip"), n.inputs[2].value[2] > 0.5f) iferr_return;
+				break;
+			case SPK_NODE_SINE_WAVE:
+				node = AddNode(maxon::Id("net.spektra.node.sinewave"), name) iferr_return;
+				WriteInput(node, maxon::Id("phase"), index, 0, true) iferr_return;
+				SetFloat(node, maxon::Id("scaleX"), n.inputs[1].value[0]) iferr_return;
+				SetFloat(node, maxon::Id("scaleY"), n.inputs[1].value[1]) iferr_return;
+				SetFloat(node, maxon::Id("offsetX"), n.inputs[1].value[2]) iferr_return;
+				SetFloat(node, maxon::Id("offsetY"), n.inputs[1].value[3]) iferr_return;
+				SetValue(node, maxon::Id("circular"), n.inputs[2].value[0] > 0.5f) iferr_return;
+				SetValue(node, maxon::Id("wave"), maxon::Int(n.inputs[2].value[1])) iferr_return;
+				SetFloat(node, maxon::Id("angle"), n.inputs[2].value[2]) iferr_return;
+				break;
+			case SPK_NODE_IMAGE_ADJUSTMENT:
+				node = AddNode(maxon::Id("net.spektra.node.imageadjustment"), name) iferr_return;
+				WriteInput(node, maxon::Id("input"), index, 0, true) iferr_return;
+				WriteInput(node, maxon::Id("tint"), index, 1, true) iferr_return;
+				WriteInput(node, maxon::Id("center"), index, 2, true) iferr_return;
+				SetFloat(node, maxon::Id("strength"), n.inputs[3].value[0]) iferr_return;
+				SetValue(node, maxon::Id("bypass"), n.inputs[3].value[1] > 0.5f) iferr_return;
+				SetValue(node, maxon::Id("limitHue"), n.inputs[3].value[2] > 0.5f) iferr_return;
+				SetFloat(node, maxon::Id("width"), n.inputs[3].value[3]) iferr_return;
+				SetFloat(node, maxon::Id("brightness"), n.inputs[4].value[0]) iferr_return;
+				SetFloat(node, maxon::Id("contrast"), n.inputs[4].value[1]) iferr_return;
+				SetFloat(node, maxon::Id("lift"), n.inputs[4].value[2]) iferr_return;
+				SetFloat(node, maxon::Id("pivot"), n.inputs[4].value[3]) iferr_return;
+				SetFloat(node, maxon::Id("gamma"), n.inputs[5].value[0]) iferr_return;
+				SetFloat(node, maxon::Id("shift"), n.inputs[5].value[1]) iferr_return;
+				SetFloat(node, maxon::Id("saturation"), n.inputs[5].value[2]) iferr_return;
+				SetFloat(node, maxon::Id("tintStrength"), n.inputs[5].value[3]) iferr_return;
+				SetValue(node, maxon::Id("mapR"), maxon::Int(n.inputs[6].value[0])) iferr_return;
+				SetValue(node, maxon::Id("mapG"), maxon::Int(n.inputs[6].value[1])) iferr_return;
+				SetValue(node, maxon::Id("mapB"), maxon::Int(n.inputs[6].value[2])) iferr_return;
+				SetFloat(node, maxon::Id("softness"), n.inputs[6].value[3]) iferr_return;
+				SetFloat(node, maxon::Id("low"), n.inputs[7].value[0]) iferr_return;
+				SetFloat(node, maxon::Id("high"), n.inputs[7].value[1]) iferr_return;
+				SetValue(node, maxon::Id("inverse"), n.inputs[7].value[2] > 0.5f) iferr_return;
+				SetValue(node, maxon::Id("remap"), (n.flags & 1u) != 0) iferr_return;
+				SetValue(node, maxon::Id("levels"), (n.flags & 2u) != 0) iferr_return;
+				SetValue(node, maxon::Id("colorize"), (n.flags & 4u) != 0) iferr_return;
+				SetValue(node, maxon::Id("clamp"), (n.flags & 8u) != 0) iferr_return;
+				SetValue(node, maxon::Id("negative"), n.inputs[7].value[3] > 0.5f) iferr_return;
+				break;
+			case SPK_NODE_RIDGED_FRACTAL:
+				node = AddNode(maxon::Id("net.spektra.node.ridgedfractal"), name) iferr_return;
+				WriteInput(node, maxon::Id("power"), index, 0, true) iferr_return;
+				WriteInput(node, maxon::Id("ridge"), index, 1, true) iferr_return;
+				WriteInput(node, maxon::Id("lacunarity"), index, 2, true) iferr_return;
+				SetFloat(node, maxon::Id("scaleX"), n.inputs[3].value[0]) iferr_return;
+				SetFloat(node, maxon::Id("scaleY"), n.inputs[3].value[1]) iferr_return;
+				SetFloat(node, maxon::Id("offsetX"), n.inputs[3].value[2]) iferr_return;
+				SetFloat(node, maxon::Id("offsetY"), n.inputs[3].value[3]) iferr_return;
+				SetFloat(node, maxon::Id("octaves"), n.inputs[4].value[0]) iferr_return;
+				SetFloat(node, maxon::Id("omega"), n.inputs[4].value[1]) iferr_return;
+				SetFloat(node, maxon::Id("angle"), n.inputs[4].value[2]) iferr_return;
+				break;
+			case SPK_NODE_W_COORDINATE:
+				node = AddNode(maxon::Id("net.spektra.node.wcoordinate"), name) iferr_return;
+				SetFloat(node, maxon::Id("translation"), n.inputs[0].value[0]) iferr_return;
+				SetFloat(node, maxon::Id("scale"), n.inputs[1].value[0]) iferr_return;
+				SetValue(node, maxon::Id("border"), maxon::Int(n.inputs[2].value[0])) iferr_return;
+				SetFlag(node, n) iferr_return;
+				break;
+			case SPK_NODE_POLYGON_SIDE:
+				node = AddNode(maxon::Id("net.spektra.node.side"), name) iferr_return;
+				WriteInput(node, maxon::Id("front"), index, 0, true) iferr_return;
+				WriteInput(node, maxon::Id("back"), index, 1, true) iferr_return;
+				break;
+			case SPK_NODE_CHECKS:
+				node = AddNode(maxon::Id("net.spektra.node.checks"), name) iferr_return;
+				WriteInput(node, maxon::Id("color1"), index, 0, true) iferr_return;
+				WriteInput(node, maxon::Id("color2"), index, 1, true) iferr_return;
+				SetFloat(node, maxon::Id("scaleX"), n.inputs[2].value[0]) iferr_return;
+				SetFloat(node, maxon::Id("scaleY"), n.inputs[2].value[1]) iferr_return;
+				SetFloat(node, maxon::Id("offsetX"), n.inputs[2].value[2]) iferr_return;
+				SetFloat(node, maxon::Id("offsetY"), n.inputs[2].value[3]) iferr_return;
+				SetFloat(node, maxon::Id("angle"), n.inputs[3].value[0]) iferr_return;
+				break;
+			case SPK_NODE_OUTPUT_TINT:
+				node = AddNode(maxon::Id("net.spektra.node.outputtint"), name) iferr_return;
+				WriteInput(node, maxon::Id("input"), index, 0, true) iferr_return;
+				WriteInput(node, maxon::Id("shadows"), index, 1, true) iferr_return;
+				WriteInput(node, maxon::Id("midtones"), index, 2, true) iferr_return;
+				WriteInput(node, maxon::Id("highlights"), index, 3, true) iferr_return;
+				SetFloat(node, maxon::Id("level"), n.inputs[4].value[0]) iferr_return;
+				SetFloat(node, maxon::Id("strength"), n.inputs[5].value[0]) iferr_return;
 				break;
 			case SPK_NODE_RANDOM_COLOR:
 				node = AddNode(maxon::Id("net.spektra.node.random"), name) iferr_return;

@@ -320,6 +320,14 @@ maxon::Result<void> MaterialSync::LoadTiles(MaterialBuild& build, UInt32 node, c
 	const float* grid = build.nodes[node].inputs[5].value;
 	const Int32 columns = maxon::ClampValue(Int32(grid[0]), 1, 4096), rows = maxon::ClampValue(Int32(grid[1]), 1, 4096);
 	const Int32 first = Int32(grid[2]), digits = maxon::ClampValue(Int32(grid[3]), 1, 12);
+	const Bool indexed = name.find("%i") != std::string::npos || name.find("%u") != std::string::npos || name.find("%v") != std::string::npos;
+	const Filename directory = GeFExist(file, true) ? file : file.GetDirectory();
+	auto padded = [digits](Int64 value) {
+		std::string number = std::to_string(value);
+		if (number.size() < size_t(digits))
+			number.insert(0, size_t(digits) - number.size(), '0');
+		return number;
+	};
 	size_t pos = name.find("<UDIM>"), width = 6;
 	if (pos == std::string::npos)
 	{
@@ -351,13 +359,18 @@ maxon::Result<void> MaterialSync::LoadTiles(MaterialBuild& build, UInt32 node, c
 			if (!path.empty() && path.back() == '\r')
 				path.pop_back();
 		}
-		else if (pos != std::string::npos)
+		else if (indexed)
 		{
-			std::string number = std::to_string(Int64(first) + i);
-			if (number.size() < size_t(digits))
-				number.insert(0, size_t(digits) - number.size(), '0');
-			path = std::string(name).replace(pos, width, number);
+			path = name;
+			for (const char* token : { "%i", "%u", "%v" })
+			{
+				const Int32 index = token[1] == 'u' ? i % columns : token[1] == 'v' ? i / columns : i;
+				for (size_t j = path.find(token); j != std::string::npos; j = path.find(token, j + 1))
+					path.replace(j, 2, padded(Int64(first) + index));
+			}
 		}
+		else if (pos != std::string::npos)
+			path = std::string(name).replace(pos, width, padded(Int64(first) + i));
 		else if (i == 0)
 			path = name;
 		else
@@ -366,7 +379,7 @@ maxon::Result<void> MaterialSync::LoadTiles(MaterialBuild& build, UInt32 node, c
 			continue;
 		Filename candidate(String(path.c_str(), STRINGENCODING::UTF8)), resolved;
 		if (!candidate.GetDirectory().IsPopulated())
-			candidate = file.GetDirectory() + candidate;
+			candidate = directory + candidate;
 		if (!GeFExist(candidate))
 		{
 			if (!GenerateTexturePath(_doc ? _doc->GetDocumentPath() : Filename(), candidate.GetFile(), Filename(), &resolved) || !GeFExist(resolved))

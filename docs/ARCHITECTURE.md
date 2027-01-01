@@ -100,7 +100,7 @@ Reconstructed from `benchmark.orbx` of OctaneBench 2025.2.1. Type numbers and in
 - Export writes Diffuse, Glossy, Specular and Mix Material as long as they can hold everything, otherwise Universal Material.
 - The colour of metal is `albedo`; `specular` affects the dielectric only, and the engine does the same. In RGB IOR mode the colour is computed from n and k. IOR + color mode takes the colour only, Edge Tint is not supported.
 - Diffuse reflection and transmission add up in Octane, while the engine divides light between them: `setBody()` converts one into the other.
-- Import replaces these with a constant colour: Tile Patterns, Checks, Sine Wave, Baking Texture, Gaussian Spectrum, UVW Transform. Cinema 4D noises are drawn with ordinary fractal noise. Displacement understands pictures only.
+- Import replaces these with a constant colour: Tile Patterns, Baking Texture, Gaussian Spectrum, UVW Transform. Cinema 4D noise and Voronoi use independent procedural approximations. Displacement understands pictures only.
 - Object layers carry visibility for camera and shadows. Scatter is read only with embedded matrices, not from a file.
 - Without a counterpart in the file, and therefore grey: Triplanar, Checks, UV, Polygon Side, Instance Color, Range and Weight, W Coordinate.
 - Point lights are exported as small glowing spheres, spots and IES lose their direction. Curves and volumes are skipped. The console reports every loss.

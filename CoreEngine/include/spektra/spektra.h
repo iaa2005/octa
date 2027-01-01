@@ -201,16 +201,29 @@ typedef enum spkNodeType
 	SPK_NODE_INSTANCE_COLOR = 15,
 	SPK_NODE_INSTANCE_RANGE = 16,   /* in0 maximum id */
 	SPK_NODE_INSTANCE_WEIGHT = 17,
-	SPK_NODE_W_COORDINATE = 18,     /* 0..1 from root to tip of a curve */
+	SPK_NODE_W_COORDINATE = 18,     /* root to tip, in0 translation, in1 scale, in2 border, INVERT */
 	SPK_NODE_POLYGON_SIDE = 19,     /* in0 front, in1 back */
-	SPK_NODE_CHECKS = 20,           /* in0, in1, in2 scale xy */
+	SPK_NODE_CHECKS = 20,           /* colours, scale xy + offset zw, angle, projection, origin */
 	SPK_NODE_UV = 21,
 	SPK_NODE_OSL = 22,
 	SPK_NODE_IMAGE_TILES = 23,       /* image inputs plus in5 columns, rows, first number, digits and in6 empty colour */
 	SPK_NODE_INSTANCE_HIGHLIGHT = 24,  /* variant: instance ID, in0 match, in1 other, INVERT swaps */
 	SPK_NODE_VORONOI = 25,  /* 0 distance, 1 cell colour, 2 contours. Scale, time, glossy, offset, projection, origin */
 	SPK_NODE_C4D_NOISE = 26,  /* scale, (octaves,lacunarity,gain,time), (seed,absolute,4D,radius), offset/angle, power, projection, origin */
-	SPK_NODE_TYPE_COUNT = 27
+	SPK_NODE_COSINE_MIX = 27,  /* amount, first, second */
+	SPK_NODE_RAY_SWITCH = 28,  /* camera, shadow, diffuse, reflection, refraction, AO, photon */
+	SPK_NODE_CHANNEL_PICK = 29,  /* input, (channel, conversion) */
+	SPK_NODE_CHANNEL_MERGE = 30,  /* red, green, blue, conversion */
+	SPK_NODE_CHANNEL_INVERT = 31,  /* input, RGB mask */
+	SPK_NODE_CURVATURE = 32,  /* radius map, (radius, strength, spread, mode), (tolerance, offset, invert) */
+	SPK_NODE_SINE_WAVE = 33,  /* phase, scale/offset, (circular, waveform, angle), projection, origin */
+	SPK_NODE_IMAGE_ADJUSTMENT = 34,  /* source, tint, hue centre, (strength,bypass,limit hue,width),
+	                                    (brightness,contrast,lift,pivot), (gamma,hue,saturation,tint),
+	                                    (map R,G,B,softness), (low,high,inverse gamma,invert).
+	                                    Flags 1 mapping, 2 levels, 4 colour, 8 clamp. */
+	SPK_NODE_RIDGED_FRACTAL = 35,  /* power, ridge offset, lacunarity, scale/offset, octaves/gain/angle, projection, origin */
+	SPK_NODE_OUTPUT_TINT = 36,  /* source, shadows, midtones, highlights, midtone level, strength */
+	SPK_NODE_TYPE_COUNT = 37
 } spkNodeType;
 
 #define SPK_NODE_INVERT_FLAG 1u
