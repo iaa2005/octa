@@ -116,9 +116,10 @@ How the values are meant was measured: eight scenes of several artists were rend
 | Colours | stored linear, whatever the document does |
 | Picture gamma | the exponent that turns the values of the file into light |
 | Channels of a material | each has a switch; one that is off counts as black, the transmission of glass as clear |
+| Film width | micrometres in the document, nanometres in the spectral BSDF |
 | Normal maps | read as directions; gamma does not matter, power is the strength; the slopes of a bump map are added |
 | Bump maps | a white picture stands for a centimetre, procedural patterns for a tenth of that |
-| Noise | contrast around one half, then gamma; as relief nothing is cut off, or flat places appear between the waves |
+| Noise | bounded S-curve around one half (approximate), then gamma. For bump the contrast scales slopes without clipping |
 | Turbulence as relief | without a projection, 16 waves across the mesh and about 8 cm high (fitted to one scene) |
 | White of old documents | a flat spectrum: lamps given by temperature turn bluish, (0.80, 1.05, 1.10) at 6500 K |
 | Fake Shadows | light samples and paths from matte surfaces go straight through, tinted by the transmission at every surface |
@@ -147,7 +148,7 @@ Known gaps: volumes from VDB files, hair and standard surface materials, the coa
 ## Mix Material and relief
 
 - A ray chooses one of the two materials at random, with the probability Amount. Up to eight levels can be nested.
-- Displacement subdivides the mesh before rendering and moves points along the normals, up to 8 million triangles per object. Edges are split until they are as short as a texel or as a pixel of the picture, and out of the picture eight pixels. The Live Viewer does it again when the camera comes or goes by about a half. With motion blur only texels count. It needs UVs. Procedural nodes are first drawn into a 1024² map. Relief of materials inside a Mix is ignored, the relief of the Mix itself is used.
+- Displacement subdivides the mesh before rendering and moves points along the normals, up to 8 million triangles per object. Edges are split until they are as short as a texel or as a pixel of the picture, and out of the picture eight pixels. The Live Viewer does it again when the camera comes or goes by about a half. With motion blur only texels count. It needs UVs. Cinema 4D shader height maps are sampled over unit UVs at the specified detail, between 512 and 4096 per side. Relief of materials inside a Mix is ignored, the relief of the Mix itself is used.
 - Falloff Map follows Octane's formula: the angle 0–90° becomes 0–1 and is raised to the power Skew.
 - Rough glass and metal lose some energy: scattering between microfacets is not modelled.
 
