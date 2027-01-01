@@ -24,7 +24,7 @@ struct GraphContext
 	float3 objectBitangent;
 	uint primitive;
 	float3 view;
-	float pad0;
+	uint rayKind;           // camera, shadow, diffuse, reflection, refraction, AO, photon
 	float3 instanceColor;
 	float pad1;
 	float3 gradientU;

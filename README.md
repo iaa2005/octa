@@ -61,7 +61,7 @@ Without the setup: the finished plugin folder is `build/plugin/Release/spektra`.
 - **Vectron:** shapes, operators, displacement by noise or a texture, and scripts: OSL code with an output of type `_sdf`.
 - **Special materials:** Standard Surface, Hair, Toon, Composite, Layered, Clipping, Null, Portal, Shadow Catcher. The Objects menu creates light sources for Toon.
 - **Octane:** File → Open reads `.orbx` and `.ocs`. If a file has several render targets, the plugin asks which one to take. Textures of a package are unpacked next to it. File → Export → Octane Package writes the scene to `.orbx`; the console lists whatever could not be carried over.
-- **Scenes made with OctaneRender for Cinema 4D:** open the `.c4d` file as usual. Octane materials, lights, sky, daylight and the camera with its film response, bloom and glare render directly, even if Octane is not installed. [How close it gets](docs/ARCHITECTURE.md#octane-data-in-c4d-files) was measured against pictures made with Octane.
+- **Scenes made with OctaneRender for Cinema 4D:** open the `.c4d` file as usual. Octane materials, lights, sky, daylight and the camera with its film response, bloom and glare render directly, even if Octane is not installed. The page Octane of the settings window changes them where Octane keeps them. [How close it gets](docs/ARCHITECTURE.md#octane-data-in-c4d-files) was measured against pictures made with Octane.
 - **Tags:** an Object tag (visibility, layers, curves, volumes) and a Camera tag (bokeh, imager, 50 measured film responses, LUT, bloom, glow, glare).
 
 ## Tests
@@ -71,6 +71,8 @@ Without the setup: the finished plugin folder is `build/plugin/Release/spektra`.
 | `build/bin/Release/spektra_tests.exe [filter]` | the engine against analytic solutions and references |
 | `Tests/c4d/run.ps1 -Tests basics,scene,passes,nodes` | final rendering inside Cinema 4D |
 | `Tests/c4d/run.ps1 -Tests viewer` | Live Viewer and incremental synchronisation |
+| `Tests/c4d/run.ps1 -Tests octane_layers,octane_volumes,octane_objects` | layers, fog, hair and particles of Octane documents; need scenes in `Library/octane_scenes` |
+| `Tests/c4d/run.ps1 -Tests octane_editing,collecting` | editing Octane data in place, files next to the scene |
 | `Tests/c4d/run.ps1 -Tests responsive` | Cinema 4D stays free while relief is built for the Live Viewer |
 | `Tests/c4d/run.ps1 -Tests controls` | Live Viewer menus, tools and navigation |
 | `Tests/c4d/run.ps1 -Tests editor,library` | node editor and material library |

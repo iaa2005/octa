@@ -50,11 +50,25 @@ const NodeTraits& traits(spkNodeType type)
 		{ 0, false, false },    // instance colour
 		{ 1, false, false },    // instance range
 		{ 0, false, false },    // instance weight
-		{ 0, false, false },    // w coordinate
+		{ 3, false, false },    // w coordinate
 		{ 2, false, false },    // polygon side
-		{ 3, false, false },    // checks
+		{ 6, false, false },    // checks
 		{ 0, false, false },    // uv
 		{ 8, true, false },      // OSL
+		{ 7, false, false },    // image tiles
+		{ 2, false, false },    // instance highlight
+		{ 6, false, false },    // voronoi
+		{ 7, false, false },    // c4d noise
+		{ 3, false, false },    // cosine mix
+		{ 7, false, false },    // ray switch
+		{ 2, false, false },    // channel pick
+		{ 4, false, false },    // channel merge
+		{ 2, false, false },    // channel invert
+		{ 3, false, false },    // curvature
+		{ 5, false, false },    // sine wave
+		{ 8, false, false },    // image adjustment
+		{ 7, false, false },    // ridged fractal
+		{ 6, false, false },    // output tint
 	};
 	return kTraits[type];
 }
@@ -72,6 +86,7 @@ std::vector<uint32_t> parameterOffsets(const GraphData& graph)
 		for (uint32_t i = 0; i < t.inputs; ++i)
 			next += node.inputs[i].node == SPK_NONE;
 		next += (t.usesTexture || t.usesStops) ? 1u : 0u;
+		next += node.tileCount;
 		next += t.usesStops ? node.stopCount : 0u;
 	}
 	return offsets;
@@ -216,6 +231,10 @@ private:
 		{
 			case SPK_NODE_CONSTANT: value = in[0]; break;
 			case SPK_NODE_IMAGE: value = call("nodeImage", { "c", extra, in[0], in[1], in[2], in[3], in[4], invert }); break;
+			case SPK_NODE_IMAGE_TILES:
+				value = call("nodeTiles", { "c", "p + " + std::to_string(row), std::to_string(node.tileCount) + "u",
+					in[0], in[1], in[2], in[3], in[4], in[5], in[6], invert });
+				break;
 			case SPK_NODE_NOISE: value = call("nodeNoise", { "c", variant, std::to_string(node.space) + "u", in[0], in[1], in[2], in[3], in[4], in[5], in[6], in[7] }); break;
 			case SPK_NODE_FALLOFF: value = call("nodeFalloff", { "c", variant, in[0], in[1], in[2], in[3] }); break;
 			case SPK_NODE_DIRT: value = call("nodeDirt", { "c", in[0], in[1], in[2], invert }); break;
@@ -234,9 +253,9 @@ private:
 			case SPK_NODE_INSTANCE_COLOR: value = "float4(c.instanceColor, 1.0)"; break;
 			case SPK_NODE_INSTANCE_RANGE: value = call("nodeInstanceRange", { "c", in[0] }); break;
 			case SPK_NODE_INSTANCE_WEIGHT: value = "float4(c.weight)"; break;
-			case SPK_NODE_W_COORDINATE: value = "float4(c.strand)"; break;
+			case SPK_NODE_W_COORDINATE: value = call("nodeStrand", { "c", in[0], in[1], in[2], invert }); break;
 			case SPK_NODE_POLYGON_SIDE: value = call("nodeSide", { "c", in[0], in[1] }); break;
-			case SPK_NODE_CHECKS: value = call("nodeChecks", { "c", in[0], in[1], in[2] }); break;
+			case SPK_NODE_CHECKS: value = call("nodeChecks", { "c", in[0], in[1], in[2], in[3], in[4], in[5] }); break;
 			case SPK_NODE_UV: value = "float4(c.uv, 0.0, 1.0)"; break;
 			case SPK_NODE_OSL:
 			{
@@ -251,6 +270,21 @@ private:
 					value = "float4(" + value + ")";
 				break;
 			}
+			case SPK_NODE_INSTANCE_HIGHLIGHT:
+				value = "(c.instanceIndex " + std::string(node.flags & SPK_NODE_INVERT_FLAG ? "!=" : "==") + " " + variant + " ? " + in[0] + " : " + in[1] + ")";
+				break;
+			case SPK_NODE_VORONOI: value = call("nodeVoronoi", { "c", variant, std::to_string(node.space) + "u", in[0], in[1], in[2], in[3], in[4], in[5] }); break;
+			case SPK_NODE_C4D_NOISE: value = call("nodeCinemaNoise", { "c", variant, std::to_string(node.space) + "u", in[0], in[1], in[2], in[3], in[4], in[5], in[6] }); break;
+			case SPK_NODE_COSINE_MIX: value = "lerp(" + in[1] + ", " + in[2] + ", 0.5 - 0.5 * cos(kPi * saturate(" + in[0] + ".x)))"; break;
+			case SPK_NODE_RAY_SWITCH: value = call("nodeRaySwitch", { "c", in[0], in[1], in[2], in[3], in[4], in[5], in[6] }); break;
+			case SPK_NODE_CHANNEL_PICK: value = call("nodeChannelPick", { in[0], in[1] }); break;
+			case SPK_NODE_CHANNEL_MERGE: value = call("nodeChannelMerge", { in[0], in[1], in[2], in[3] }); break;
+			case SPK_NODE_CHANNEL_INVERT: value = "lerp(" + in[0] + ", 1.0 - " + in[0] + ", " + in[1] + ")"; break;
+			case SPK_NODE_CURVATURE: value = call("nodeCurvature", { "c", in[0], in[1], in[2] }); break;
+			case SPK_NODE_SINE_WAVE: value = call("nodeWave", { "c", in[0], in[1], in[2], in[3], in[4] }); break;
+			case SPK_NODE_IMAGE_ADJUSTMENT: value = call("nodeAdjust", { std::to_string(node.flags) + "u", in[0], in[1], in[2], in[3], in[4], in[5], in[6], in[7] }); break;
+			case SPK_NODE_RIDGED_FRACTAL: value = call("nodeRidged", { "c", in[0], in[1], in[2], in[3], in[4], in[5], in[6] }); break;
+			case SPK_NODE_OUTPUT_TINT: value = call("nodeOutputTint", { in[0], in[1], in[2], in[3], in[4], in[5] }); break;
 			case SPK_NODE_TYPE_COUNT: break;
 		}
 		body += "\tfloat4 n" + std::to_string(index) + " = " + value + ";\n";
@@ -314,6 +348,17 @@ GraphData copyGraph(const spkGraph& source)
 		const NodeTraits& t = traits(node.type);
 		for (uint32_t k = 0; k < t.inputs; ++k)
 			require(node.inputs[k].node == SPK_NONE || node.inputs[k].node < source.nodeCount, "a node input is out of range");
+		if (node.type != SPK_NODE_IMAGE_TILES)
+			node.tileCount = 0;
+		if (node.tileCount)
+		{
+			require(node.firstTile < source.nodeCount && node.tileCount <= source.nodeCount - node.firstTile, "invalid image tile range");
+			for (uint32_t j = 0; j < node.tileCount; ++j)
+			{
+				const auto& tile = graph.nodes[node.firstTile + j];
+				require(tile.type == SPK_NODE_IMAGE && (!j || tile.variant > graph.nodes[node.firstTile + j - 1].variant), "expected sorted image tiles");
+			}
+		}
 		if (node.type == SPK_NODE_OSL)
 		{
 			require(node.code, "missing OSL code");
@@ -382,6 +427,7 @@ std::string graphKey(const GraphData& graph)
 		add(node.variant);
 		add(node.space);
 		add(node.flags);
+		add(node.tileCount);
 		add(node.stopCount);
 		for (uint32_t k = 0; k < traits(node.type).inputs; ++k)
 			add(node.inputs[k].node);
@@ -412,6 +458,14 @@ void appendGraphParameters(const GraphData& graph, std::vector<gpu::float4>& par
 			gpu::float4 row{};
 			std::memcpy(&row.x, &node.texture, sizeof(uint32_t));
 			std::memcpy(&row.y, &node.stopCount, sizeof(uint32_t));
+			parameters.push_back(row);
+		}
+		for (uint32_t j = 0; j < node.tileCount; ++j)
+		{
+			const auto& tile = graph.nodes[node.firstTile + j];
+			gpu::float4 row{};
+			std::memcpy(&row.x, &tile.variant, sizeof(uint32_t));
+			std::memcpy(&row.y, &tile.texture, sizeof(uint32_t));
 			parameters.push_back(row);
 		}
 		const std::vector<float>& stops = graph.stopData[i];
@@ -468,12 +522,14 @@ GraphProgram ShaderGraphCompiler::compileOpacity(const std::map<uint32_t, const 
 		+ "\t\tdefault: return fallback;\n\t}\n}\n";
 	code += "float graphOpacity(uint graph, GraphContext c, float4* p)\n{\n\tswitch (graph)\n\t{\n" + opacity
 		+ "\t\tdefault: return 1.0;\n\t}\n}\n" R"(
-bool isCutOut(float2 attribute, uint seed, out float3 through)
+bool isCutOut(float2 attribute, uint seed, uint rayKind, out float3 through)
 {
 	InstanceRecord instance = gDispatch.frame.instances[InstanceID()];
 	GeometryRecord g = gDispatch.frame.geometries[instance.geometry];
 	MaterialRecord m = gDispatch.frame.materials[resolveMaterial(instance, g, PrimitiveIndex())];
 	float3 bary = float3(1.0 - attribute.x - attribute.y, attribute.x, attribute.y);
+	GraphContext context = anyHitContext(instance, g, PrimitiveIndex(), bary, seed);
+	context.rayKind = rayKind;
 	for (uint level = 0u; (m.flags & kMaterialMix) != 0u && level < kMaxMixDepth; ++level)
 	{
 		if (m.mixLayer != kLayerNone)
@@ -484,13 +540,13 @@ bool isCutOut(float2 attribute, uint seed, out float3 through)
 		}
 		float amount = m.mixAmount;
 		if (m.graph != kInvalidIndex)
-			amount = graphMix(m.graph, anyHitContext(instance, g, PrimitiveIndex(), bary, seed), gDispatch.frame.graphParameters + m.graphParameters, amount);
+			amount = graphMix(m.graph, context, gDispatch.frame.graphParameters + m.graphParameters, amount);
 		m = gDispatch.frame.materials[chooseMix(m, amount, PrimitiveIndex(), InstanceID(), seed, level)];
 	}
 	through = (m.flags & kMaterialFakeShadow) != 0u ? m.baseColor : float3(0.0);
 	float opacity = materialOpacity(m, triangleUv(g, PrimitiveIndex(), bary));
 	if ((m.flags & kMaterialGraphOpacity) != 0u)
-		opacity *= graphOpacity(m.graph, anyHitContext(instance, g, PrimitiveIndex(), bary, seed),
+		opacity *= graphOpacity(m.graph, context,
 			gDispatch.frame.graphParameters + m.graphParameters);
 	return rejectsHit(opacity, seed);
 }
@@ -499,7 +555,7 @@ bool isCutOut(float2 attribute, uint seed, out float3 through)
 void graphAnyHit(inout SurfacePayload payload, in BuiltInTriangleIntersectionAttributes a)
 {
 	float3 through;
-	if (isCutOut(a.barycentrics, payload.seed, through))
+	if (isCutOut(a.barycentrics, payload.seed, 0u, through))
 		IgnoreHit();
 }
 
@@ -507,7 +563,7 @@ void graphAnyHit(inout SurfacePayload payload, in BuiltInTriangleIntersectionAtt
 void graphShadowAnyHit(inout ShadowPayload payload, in BuiltInTriangleIntersectionAttributes a)
 {
 	float3 through;
-	if (isCutOut(a.barycentrics, payload.seed, through))
+	if (isCutOut(a.barycentrics, payload.seed, 1u, through))
 		IgnoreHit();
 	if (any(through > 0.0))
 	{

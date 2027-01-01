@@ -20,8 +20,23 @@ enum : Int32
 	OCT_MATERIAL = 1029501, OCT_MIX_MATERIAL = 1029622, OCT_PORTAL = 1029623, OCT_COMPOSITE = 1040075, OCT_CLIPPING = 1056989, OCT_SHADOW_CATCHER = 1057003,
 	OCT_STANDARD_SURFACE = 1058763, OCT_HAIR = 1054119,
 	OCT_MIX = 1029505, OCT_CLAMP = 1029511, OCT_INVERT = 1029514, OCT_ADD = 1038877, OCT_SUBTRACT = 1038878, OCT_TRIPLANAR = 1038882,
+	OCT_INSTANCE_HIGHLIGHT = 1060155,
+	OCT_CUSTOM_PATTERN = 1057007,
+	OCT_C4D_NOISE = 1058853,
+	OCT_COSINE_MIX = 1029515,
+	OCT_RAY_SWITCH = 1056193,
+	OCT_CHANNEL_PICK = 1056190,
+	OCT_CHANNEL_MERGE = 1056189,
+	OCT_CHANNEL_INVERT = 1056191,
+	OCT_CURVATURE = 1057004,
+	OCT_SINE_WAVE = 1029520,
+	OCT_IMAGE_ADJUSTMENT = 1059770,
+	OCT_RIDGED_FRACTAL = 1029518,
+	OCT_CHECKS = 1029517,
+	OCT_SIDE = 1034143,
+	OCT_W_COORDINATE = 1038090,
 	OCT_INSTANCE_RANGE = 1039376, OCT_INSTANCE_COLOR = 1039377, OCT_RANDOM_COLOR = 1032069, OCT_TURBULENCE = 1029522,
-	OCT_FALLOFF = 1029503, OCT_RGB = 1029504, OCT_FLOAT = 1029506, OCT_IMAGE = 1029508, OCT_SCATTERING = 1029509, OCT_COLOR_CORRECTION = 1029512, OCT_GRADIENT = 1029513,
+	OCT_FALLOFF = 1029503, OCT_RGB = 1029504, OCT_FLOAT = 1029506, OCT_IMAGE = 1029508, OCT_IMAGE_TILES = 1051204, OCT_SCATTERING = 1029509, OCT_COLOR_CORRECTION = 1029512, OCT_GRADIENT = 1029513,
 	OCT_MULTIPLY = 1029516, OCT_MARBLE = 1029523, OCT_BLACK_BODY = 1029641, OCT_TEXTURE_EMISSION = 1029642, OCT_DIRT = 1029975, OCT_TRANSFORM = 1030961,
 	OCT_PROJECTION = 1031460, OCT_DISPLACEMENT = 1031901, OCT_NOISE = 1033698,
 	OCT_ABSORPTION = 1029510, OCT_RANDOM_WALK = 1054109, OCT_VOLUME_MEDIUM = 1036940, OCT_STANDARD_VOLUME = 1058798, OCT_VOLUME = 1035792,
@@ -461,10 +476,10 @@ private:
 				// The colour is what comes back after many turns. What one turn leaves follows from the fit of Kulla and Conty (2017).
 				if (color.node != SPK_NONE)
 				{
-					// The same curve as a power of the complement, good to a few hundredths.
+					// Roughly the same as a power of the complement.
 					const UInt32 rest = _build.Add(SPK_NODE_INVERT) iferr_return;
 					_build.Connect(color.node, rest, 0);
-					const UInt32 power = Correct(rest, 1.0, 3.3, 1.0, false) iferr_return;
+					const UInt32 power = Correct(rest, 1.0, 5.0, 1.0, false) iferr_return;
 					const UInt32 albedo = _build.Add(SPK_NODE_INVERT) iferr_return;
 					_build.Connect(power, albedo, 0);
 					_build.Link(SPK_PIN_MEDIUM_ALBEDO, albedo) iferr_return;
@@ -472,7 +487,10 @@ private:
 				else
 					for (Int32 k = 0; k < 3; ++k)
 					{
-						const Float a = maxon::Clamp01(color.constant[k]);
+						// The surface throws part of the light back inside, which the fit does not know.
+						const Float n = maxon::ClampValue(Float(m.ior), 1.0, 3.0), inside = n > 1.001 ? 0.6681 + 0.0636 * n + 0.7099 / n - 1.4399 / (n * n) : 0.0;
+						const Float through = n * n * (1.0 - inside) * (1.0 - inside), c = maxon::Clamp01(color.constant[k]);
+						const Float a = maxon::Clamp01(c / maxon::Max(through + inside * c, 1e-3));
 						m.mediumAlbedo[k] = float(1.0 - Exp(-5.09406 * a + 2.61188 * a * a - 4.31805 * a * a * a));
 					}
 				const Vector r = (radius.node != SPK_NONE ? Vector(1.0) : radius.constant) * scale;
@@ -925,6 +943,7 @@ private:
 		{
 			case OCT_RGB: return Constant(Linear(data.GetVector(1200)));
 			case OCT_FLOAT: return Constant(Vector(data.GetFloat(1080)));
+			case OCT_IMAGE_TILES:
 			case OCT_IMAGE:
 			case Xbitmap:
 			{
@@ -933,15 +952,30 @@ private:
 				// Directions are not colours: their gamma does not matter and their power is a strength.
 				const Float gamma = _plain ? 1.0 : own ? 2.2 : maxon::Max(data.GetFloat(1102, 2.2), 0.01);
 				const Bool usual = Abs(gamma - 2.2) < 0.05, linear = !usual;
-				const UInt32 picture = _sync.GetPicture(own ? GetFilename(shader, BITMAPSHADER_FILENAME) : GetPictureName(data), isData && (own || linear) ? true : linear, SPK_WRAP_REPEAT) iferr_return;
-				if (picture == SPK_NONE)
+				const Filename file = own ? GetFilename(shader, BITMAPSHADER_FILENAME) : GetPictureName(data);
+				const Bool grid = shader->GetType() == OCT_IMAGE_TILES, tiled = grid || file.GetString().Find("<UDIM>"_s, nullptr);
+				UInt32 picture = SPK_NONE;
+				if (!tiled)
+				{
+					picture = _sync.GetPicture(file, isData && (own || linear) ? true : linear, SPK_WRAP_REPEAT) iferr_return;
+				}
+				if (!tiled && picture == SPK_NONE)
 					return Constant(Vector(0.5));
 				const Float power = own || _plain ? 1.0 : data.GetFloat(1109, 1.0);
 				const BaseShader* projection = own ? nullptr : Link(data, 1111);
 				const Placement place = GetPlacement(data, 1110);
 				UInt32 node = SPK_NONE;
 				{
-					node = _build.Add(SPK_NODE_IMAGE) iferr_return;
+					node = _build.Add(tiled ? SPK_NODE_IMAGE_TILES : SPK_NODE_IMAGE) iferr_return;
+					if (tiled)
+					{
+						if (grid)
+						{
+							_build.Assign(node, 5, data.GetInt32(1114, 10), data.GetInt32(1115, 100), data.GetInt32(1117, 1001), data.GetInt32(1118, 4));
+							_build.SetInput(node, 6, Linear(data.GetVector(1122)));
+						}
+						_sync.LoadTiles(_build, node, file, grid ? data.GetString(1116) : String(), grid ? data.GetString(1119) : String(), linear) iferr_return;
+					}
 					Place(place, _build.nodes[node].inputs[1].value);
 					// Average the shaded samples, not the directions or gamma-encoded values.
 					const Bool perRay = _plain || (!usual && Abs(gamma - 1.0) >= 1e-3);
@@ -952,6 +986,10 @@ private:
 				if (usual || Abs(gamma - 1.0) < 1e-3)
 				{
 					_build.SetInput(node, 0, power);
+					if (grid && !_plain)
+					{
+						Input(data, 1101, node, 0, true, depth) iferr_return;
+					}
 					if (!own && data.GetBool(1104))
 						_build.nodes[node].flags |= SPK_NODE_INVERT_FLAG;
 					return node;
@@ -1000,6 +1038,220 @@ private:
 					_build.SetInput(node, 2, 1.0);
 				}
 				return node;
+			}
+			case OCT_INSTANCE_HIGHLIGHT:
+			{
+				const UInt32 node = _build.Add(SPK_NODE_INSTANCE_HIGHLIGHT) iferr_return;
+				_build.nodes[node].variant = UInt32(data.GetInt32(1204));
+				_build.SetInput(node, 0, Linear(data.GetVector(1200, Vector(1.0))));
+				_build.SetInput(node, 1, Linear(data.GetVector(1202)));
+				Input(data, 1201, node, 0, isData, depth) iferr_return;
+				Input(data, 1203, node, 1, isData, depth) iferr_return;
+				if (data.GetBool(1205))
+					_build.nodes[node].flags |= SPK_NODE_INVERT_FLAG;
+				return node;
+			}
+			case OCT_CUSTOM_PATTERN:
+			{
+				if (data.GetInt32(1200) != 11)
+					goto bakeTexture;
+				const UInt32 node = _build.Add(SPK_NODE_VORONOI) iferr_return;
+				_build.nodes[node].variant = 2;
+				_build.nodes[node].space = 2;
+				float uv[4];
+				Place(GetPlacement(data, 1202), uv);
+				const Float frequency = data.GetFloat(1227, 12);
+				_build.SetInput(node, 0, Vector(uv[0], uv[1], 1) * frequency);
+				_build.SetInput(node, 1, data.GetFloat(1228));
+				_build.SetInput(node, 2, data.GetBool(1229) ? 1.0 : 0.0);
+				_build.SetInput(node, 3, Vector(uv[2], uv[3], 0) * frequency);
+				Project(Link(data, 1203), node, 4);
+				return node;
+			}
+			case OCT_C4D_NOISE:
+			{
+				const UInt32 node = _build.Add(SPK_NODE_C4D_NOISE) iferr_return;
+				const Int32 type = data.GetInt32(2002), seed = data.GetInt32(2014);
+				_build.nodes[node].variant = type == 1111 ? UInt32(seed) % 31u : UInt32(type);
+				_build.nodes[node].space = 2;
+				const Placement place = GetPlacement(data, 2008);
+				float uv[4];
+				Place(place, uv);
+				const Vector size = data.GetVector(2007, Vector(1)) * data.GetFloat(2006, 1);
+				_build.SetInput(node, 0, Vector(uv[0] / maxon::Max(size.x, 1e-6), uv[1] / maxon::Max(size.y, 1e-6), 1.0 / maxon::Max(size.z, 1e-6)));
+				_build.Assign(node, 1, data.GetFloat(2003, 5), data.GetFloat(2004, 2.1), data.GetFloat(2005, 0.25), data.GetFloat(2010));
+				_build.Assign(node, 2, seed, data.GetBool(2011), data.GetBool(2012), data.GetFloat(2013));
+				_build.Assign(node, 3, uv[2], uv[3], 0, place.turn);
+				_build.SetInput(node, 4, data.GetFloat(2000, 1));
+				Input(data, 2001, node, 4, isData, depth) iferr_return;
+				Project(Link(data, 2009), node, 5);
+				return node;
+			}
+			case OCT_COSINE_MIX:
+			{
+				const UInt32 node = _build.Add(SPK_NODE_COSINE_MIX) iferr_return;
+				_build.SetInput(node, 0, data.GetFloat(1063, 0.5));
+				Input(data, 1060, node, 0, isData, depth) iferr_return;
+				Input(data, 1061, node, 1, isData, depth) iferr_return;
+				Input(data, 1062, node, 2, isData, depth) iferr_return;
+				return node;
+			}
+			case OCT_RAY_SWITCH:
+			{
+				const UInt32 node = _build.Add(SPK_NODE_RAY_SWITCH) iferr_return;
+				_build.SetInput(node, 0, data.GetFloat(2001, 1));
+				Input(data, 2000, node, 0, isData, depth) iferr_return;
+				_build.SetInput(node, 1, data.GetFloat(2003, 1));
+				Input(data, 2002, node, 1, isData, depth) iferr_return;
+				_build.SetInput(node, 2, data.GetFloat(2005, 1));
+				Input(data, 2004, node, 2, isData, depth) iferr_return;
+				_build.SetInput(node, 3, data.GetFloat(2007, 1));
+				Input(data, 2006, node, 3, isData, depth) iferr_return;
+				_build.SetInput(node, 4, data.GetFloat(2009, 1));
+				Input(data, 2008, node, 4, isData, depth) iferr_return;
+				_build.SetInput(node, 5, data.GetFloat(2011, 1));
+				Input(data, 2010, node, 5, isData, depth) iferr_return;
+				_build.SetInput(node, 6, data.GetFloat(2013, 1));
+				Input(data, 2012, node, 6, isData, depth) iferr_return;
+				return node;
+			}
+			case OCT_CHANNEL_PICK:
+			{
+				const UInt32 node = _build.Add(SPK_NODE_CHANNEL_PICK) iferr_return;
+				Input(data, 1200, node, 0, isData, depth) iferr_return;
+				_build.nodes[node].inputs[1].value[0] = float(data.GetInt32(1201, 0));
+				_build.nodes[node].inputs[1].value[1] = float(data.GetInt32(1202, 0));
+				return node;
+			}
+			case OCT_CHANNEL_MERGE:
+			{
+				const UInt32 node = _build.Add(SPK_NODE_CHANNEL_MERGE) iferr_return;
+				Input(data, 1230, node, 0, isData, depth) iferr_return;
+				Input(data, 1231, node, 1, isData, depth) iferr_return;
+				Input(data, 1232, node, 2, isData, depth) iferr_return;
+				_build.nodes[node].inputs[3].value[0] = float(data.GetInt32(1233, 0));
+				return node;
+			}
+			case OCT_CHANNEL_INVERT:
+			{
+				const UInt32 node = _build.Add(SPK_NODE_CHANNEL_INVERT) iferr_return;
+				Input(data, 1220, node, 0, isData, depth) iferr_return;
+				_build.nodes[node].inputs[1].value[0] = float(data.GetBool(1221, 0));
+				_build.nodes[node].inputs[1].value[1] = float(data.GetBool(1222, 0));
+				_build.nodes[node].inputs[1].value[2] = float(data.GetBool(1223, 0));
+				return node;
+			}
+			case OCT_CURVATURE:
+			{
+				const UInt32 node = _build.Add(SPK_NODE_CURVATURE) iferr_return;
+				_build.SetInput(node, 0, data.GetFloat(1245, 1));
+				Input(data, 1244, node, 0, isData, depth) iferr_return;
+				_build.nodes[node].inputs[1].value[0] = float(data.GetFloat(1242, 1) * 100.0);
+				_build.nodes[node].inputs[1].value[1] = float(data.GetFloat(1240, 1));
+				_build.nodes[node].inputs[1].value[2] = float(data.GetFloat(1246, 1));
+				_build.nodes[node].inputs[1].value[3] = float(data.GetInt32(1241, 2));
+				_build.nodes[node].inputs[2].value[0] = float(data.GetFloat(1243, 0.5));
+				_build.nodes[node].inputs[2].value[1] = float(data.GetFloat(1247, 0.005));
+				_build.nodes[node].inputs[2].value[2] = float(data.GetBool(1248, 0));
+				return node;
+			}
+			case OCT_SINE_WAVE:
+			{
+				const UInt32 node = _build.Add(SPK_NODE_SINE_WAVE) iferr_return;
+				Input(data, 1250, node, 0, isData, depth) iferr_return;
+				_build.nodes[node].inputs[2].value[0] = float(data.GetBool(1251, 0));
+				_build.nodes[node].inputs[2].value[1] = float(data.GetInt32(1261, 0));
+				const Placement place = GetPlacement(data, 1262);
+				Place(place, _build.nodes[node].inputs[1].value);
+				_build.nodes[node].inputs[2].value[2] = float(place.turn);
+				Project(Link(data, 1263), node, 3);
+				return node;
+			}
+			case OCT_IMAGE_ADJUSTMENT:
+			{
+				const UInt32 node = _build.Add(SPK_NODE_IMAGE_ADJUSTMENT) iferr_return;
+				_build.nodes[node].flags = 0;
+				Input(data, 1500, node, 0, isData, depth) iferr_return;
+				_build.SetInput(node, 1, Linear(data.GetVector(1523, Vector(1))));
+				_build.SetInput(node, 2, Linear(data.GetVector(1504, Vector(1, 0.4, 0.3))));
+				Input(data, 1524, node, 1, isData, depth) iferr_return;
+				Input(data, 1505, node, 2, isData, depth) iferr_return;
+				_build.nodes[node].inputs[3].value[0] = float(data.GetFloat(1502, 1));
+				_build.nodes[node].inputs[3].value[1] = float(data.GetBool(1501, 0));
+				_build.nodes[node].inputs[3].value[2] = float(data.GetBool(1503, 0));
+				_build.nodes[node].inputs[3].value[3] = float(data.GetFloat(1506, 10));
+				_build.nodes[node].inputs[4].value[0] = float(data.GetFloat(1514, 1));
+				_build.nodes[node].inputs[4].value[1] = float(data.GetFloat(1515, 1));
+				_build.nodes[node].inputs[4].value[2] = float(data.GetFloat(1516, 0));
+				_build.nodes[node].inputs[4].value[3] = float(data.GetFloat(1517, 0.5));
+				_build.nodes[node].inputs[5].value[0] = float(data.GetFloat(1519, 1));
+				_build.nodes[node].inputs[5].value[1] = float(data.GetFloat(1521, 0));
+				_build.nodes[node].inputs[5].value[2] = float(data.GetFloat(1522, 100));
+				_build.nodes[node].inputs[5].value[3] = float(data.GetFloat(1525, 0));
+				_build.nodes[node].inputs[6].value[0] = float(data.GetInt32(1509, 0));
+				_build.nodes[node].inputs[6].value[1] = float(data.GetInt32(1510, 1));
+				_build.nodes[node].inputs[6].value[2] = float(data.GetInt32(1511, 2));
+				_build.nodes[node].inputs[6].value[3] = float(data.GetFloat(1507, 10));
+				_build.nodes[node].inputs[7].value[0] = float(data.GetFloat(1535, 0));
+				_build.nodes[node].inputs[7].value[1] = float(data.GetFloat(1536, 1));
+				_build.nodes[node].inputs[7].value[2] = float(data.GetBool(1518, 0));
+				if (data.GetBool(1508, 0)) _build.nodes[node].flags |= 1u;
+				if (data.GetBool(1512, 1)) _build.nodes[node].flags |= 2u;
+				if (data.GetBool(1520, 0)) _build.nodes[node].flags |= 4u;
+				if (data.GetBool(1534, 1)) _build.nodes[node].flags |= 8u;
+				_build.nodes[node].inputs[7].value[3] = float(data.GetBool(1513, 0));
+				if (!data.GetBool(1526) || data.GetBool(1501))
+					return node;
+				const UInt32 tint = _build.Add(SPK_NODE_OUTPUT_TINT) iferr_return;
+				_build.Connect(node, tint, 0);
+				_build.SetInput(tint, 1, Linear(data.GetVector(1527)));
+				_build.SetInput(tint, 2, Linear(data.GetVector(1529, Vector(0.2))));
+				_build.SetInput(tint, 3, Linear(data.GetVector(1531, Vector(1))));
+				Input(data, 1528, tint, 1, isData, depth) iferr_return;
+				Input(data, 1530, tint, 2, isData, depth) iferr_return;
+				Input(data, 1532, tint, 3, isData, depth) iferr_return;
+				_build.SetInput(tint, 4, data.GetFloat(1533, 0.2));
+				_build.SetInput(tint, 5, data.GetFloat(1502, 1));
+				return tint;
+			}
+			case OCT_RIDGED_FRACTAL:
+			{
+				const UInt32 node = _build.Add(SPK_NODE_RIDGED_FRACTAL) iferr_return;
+				_build.SetInput(node, 0, data.GetFloat(1219, 1));
+				Input(data, 1210, node, 0, isData, depth) iferr_return;
+				_build.SetInput(node, 1, data.GetFloat(1220, 0.8));
+				Input(data, 1211, node, 1, isData, depth) iferr_return;
+				_build.SetInput(node, 2, data.GetFloat(1221, 0.5));
+				Input(data, 1214, node, 2, isData, depth) iferr_return;
+				_build.nodes[node].inputs[4].value[0] = float(data.GetFloat(1212, 5));
+				const Placement place = GetPlacement(data, 1218);
+				Place(place, _build.nodes[node].inputs[3].value);
+				_build.nodes[node].inputs[4].value[2] = float(place.turn);
+				Project(Link(data, 1222), node, 5);
+				return node;
+			}
+			case OCT_CHECKS:
+			{
+				const UInt32 node = _build.Add(SPK_NODE_CHECKS) iferr_return;
+				const Placement place = GetPlacement(data, 1033);
+				Place(place, _build.nodes[node].inputs[2].value);
+				_build.SetInput(node, 3, place.turn);
+				Project(Link(data, 1034), node, 4);
+				return node;
+			}
+			case OCT_SIDE:
+			{
+				const UInt32 node = _build.Add(SPK_NODE_POLYGON_SIDE) iferr_return;
+				if (data.GetBool(3020))
+				{
+					_build.SetInput(node, 0, 0.0);
+					_build.SetInput(node, 1, 1.0);
+				}
+				return node;
+			}
+			case OCT_W_COORDINATE:
+			{
+				return _build.Add(SPK_NODE_W_COORDINATE);
 			}
 			case OCT_INSTANCE_RANGE:
 			{
@@ -1082,7 +1334,16 @@ private:
 				const Bool waves = turbulence && !placed;
 				if (waves)
 					size /= 16.0;
-				const UInt32 node = _build.Add(SPK_NODE_NOISE) iferr_return;
+				const Bool voronoi = !marble && !turbulence && data.GetInt32(1226) == 4;
+				const UInt32 node = _build.Add(voronoi ? SPK_NODE_VORONOI : SPK_NODE_NOISE) iferr_return;
+				if (voronoi)
+				{
+					_build.nodes[node].space = solid ? 0u : 2u;
+					_build.SetInput(node, 0, Vector(uv[0], uv[1], 1.0 / place.scaleU));
+					_build.SetInput(node, 3, Vector(uv[2], uv[3], 0));
+					Project(projection, node, 4);
+					return Correct(node, data.GetFloat(1228, 1), data.GetFloat(1231, 1), 1.0 + data.GetFloat(1232), data.GetBool(1227));
+				}
 				_build.nodes[node].variant = marble ? 5u : turbulence ? 2u : kNoiseTypes[maxon::ClampValue(data.GetInt32(1226), Int32(0), Int32(3))];
 				_build.nodes[node].space = solid ? 0u : 2u;
 				_build.SetInput(node, 0, Vector(1.0 / size.x, 1.0 / size.y, 1.0 / size.z));
@@ -1155,6 +1416,7 @@ private:
 			}
 			default:
 			{
+			bakeTexture:
 				// Shaders of Cinema 4D become pictures.
 				const UInt32 baked = _sync.Bake(shader, isData) iferr_return;
 				if (baked != SPK_NONE)

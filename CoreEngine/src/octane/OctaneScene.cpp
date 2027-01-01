@@ -29,7 +29,7 @@ namespace
 
 using xml::Element;
 
-// Node types seen in OTOY's sample scene.
+// Node types from the sample scene and OctaneBlender's public octaneid.py.
 enum NodeType
 {
 	kMesh = 1, kGroup = 3, kPlacement = 4, kScatter = 5, kFloat3 = 6, kInt = 9, kBool = 11, kResolution = 12, kThinLens = 13, kDaylight = 14,
@@ -38,14 +38,18 @@ enum NodeType
 	kTextureEnvironment = 37, kMixTexture = 38, kMultiplyTexture = 39, kClamp = 41, kInvert = 46, kMarble = 47, kGradient = 49, kFalloff = 50, kColorCorrection = 51, kBlackBody = 53, kTextureEmission = 54,
 	kRenderTarget = 56, kEnum = 57, kAbsorption = 58, kScattering = 59, kPhase = 60, kPostProcessing = 61, kDirt = 63, kObjectLayerMap = 64, kObjectLayer = 65,
 	kTransform = 67, kSphericalProjection = 77, kMeshUv = 78, kNoise = 87, kDisplacement = 80, kRandomColor = 81, kVertexDisplacement = 97, kFilmSettings = 100, kAdd = 106, kSubtract = 108,
-	kMetallic = 120, kToon = 121, kUniversal = 130, kComposite = 138, kSpecularLayer = 139, kDiffuseLayer = 140,
+	kMetallic = 120, kToon = 121, kUniversal = 130, kImageTiles = 131, kComposite = 138, kSpecularLayer = 139, kDiffuseLayer = 140,
 	kMetallicLayer = 141, kSheenLayer = 142, kLayered = 143, kShadowCatcher = 145, kRandomWalk = 146, kHair = 147,
-	kNull = 159, kNoise4D = 162, kClipping = 178, kStandardSurface = 277, kFirstLinker = 30000
+	kNull = 159, kClipping = 178, kStandardSurface = 277, kInstanceHighlight = 365, kContours = 260, kNoise4D = 162,
+	kCosineMix = 40, kRaySwitch = 173, kChannelPick = 171, kChannelMerge = 172, kChannelInvert = 174, kCurvature = 271,
+	kSineWave = 44, kTriangleWave = 43, kSawWave = 42, kImageAdjustment = 360, kRidgedFractal = 48, kChecks = 45, kSide = 89,
+	kWCoord = 104, kFirstLinker = 30000
 };
 
 // Attribute types.
 constexpr const char* kAttrBool = "1";
 constexpr const char* kAttrInt = "2";
+constexpr const char* kAttrInt2 = "3";
 constexpr const char* kAttrInt3 = "4";
 constexpr const char* kAttrFloat = "6";
 constexpr const char* kAttrFloat3 = "8";
@@ -320,7 +324,7 @@ private:
 	void displacement(const Element* node, MaterialData& m);
 	float dispersion(const Element* node, float ior) const;
 	Value texture(const Element* node, MaterialData& m, double fallback, int depth = 0);
-	uint32_t image(const Element* node);
+	uint32_t image(const Element* node, std::string file = {});
 	void readView(const Element& target);
 	void checkMixes();
 	void spreadEmission();
@@ -706,13 +710,15 @@ uint32_t spkOctaneSceneT::material(const Element* node)
 	return id;
 }
 
-uint32_t spkOctaneSceneT::image(const Element* node)
+uint32_t spkOctaneSceneT::image(const Element* node, std::string file)
 {
-	const std::string file = attr(node, "filename").value_or("");
+	const bool tile = !file.empty();
+	if (!tile)
+		file = attr(node, "filename").value_or("");
 	const double gamma = std::clamp(number(input(node, "gamma"), 2.2), 0.1, 10.0);
 	const bool linear = gamma < 1.3;
 	constexpr spkWrapMode modes[] = { SPK_WRAP_REPEAT, SPK_WRAP_BLACK, SPK_WRAP_BLACK, SPK_WRAP_CLAMP, SPK_WRAP_MIRROR };
-	const spkWrapMode wrap = modes[std::clamp(int(number(input(node, "borderModeU"), 0)), 0, 4)];
+	const spkWrapMode wrap = tile ? SPK_WRAP_CLAMP : modes[std::clamp(int(number(input(node, "borderModeU"), 0)), 0, 4)];
 	const std::string key = file + "|" + std::to_string(gamma) + "|" + std::to_string(wrap);
 	if (auto known = imageIds_.find(key); known != imageIds_.end())
 		return known->second;
@@ -735,7 +741,7 @@ Value spkOctaneSceneT::texture(const Element* node, MaterialData& m, double fall
 	if (!node || depth > 128)
 		return Value::constant(fallback);
 	const Vec v = vec(node, { fallback, fallback, fallback });
-	auto placement = [&](const Element* image, uint32_t target) {
+	auto placement = [&](const Element* image, uint32_t target, int slot = 1, int angle = 2, int component = 0) {
 		// Octane scales the picture on the surface, so coordinates are divided.
 		const Element* t = input(image, "transform");
 		if (!t)
@@ -748,14 +754,27 @@ Value spkOctaneSceneT::texture(const Element* node, MaterialData& m, double fall
 		// v points down in pictures and up in Octane.
 		Value scale;
 		const uint32_t n = target;
-		m.input(n, 1, scale);
-		float* s = m.nodes[n].inputs[1].value;
+		m.input(n, slot, scale);
+		float* s = m.nodes[n].inputs[slot].value;
 		s[0] = float(ix);
 		s[1] = float(iy);
 		s[2] = float((0.5 - x.m[3]) * ix - 0.5);
 		s[3] = float((0.5 + x.m[7]) * iy - 0.5);
-		m.nodes[n].inputs[2].value[0] = float(-std::atan2(x.m[4], x.m[0]));
+		m.nodes[n].inputs[angle].value[component] = float(-std::atan2(x.m[4], x.m[0]));
 	};
+	const int type = typeOf(*node);
+	const int noiseType = (type == kNoise || type == kNoise4D) ? int(number(input(node, "noiseType"), 0)) : 0;
+	if (type == kContours || (type == kNoise && noiseType == 4) || (type == kNoise4D && noiseType == 22 && !input(node, "octaves")))
+	{
+		const uint32_t n = m.add(SPK_NODE_VORONOI);
+		m.nodes[n].variant = type == kContours ? 2 : type == kNoise ? 0 : 1;
+		const Matrix x = transform(input(node, "transform"));
+		const double f = number(input(node, "frequency"), type == kContours ? 12 : 1);
+		m.input(n, 0, Value::constant(f / std::max(std::hypot(x.m[0], x.m[4], x.m[8]), 1e-9)));
+		m.input(n, 1, Value::constant(number(input(node, "time"), 0)));
+		m.input(n, 2, Value::constant(flag(input(node, "glossy"), false)));
+		return m.combine(SPK_NODE_MULTIPLY, m.result(n), texture(input(node, "power"), m, 1, depth + 1));
+	}
 	switch (typeOf(*node))
 	{
 		case kFloat3:
@@ -763,15 +782,54 @@ Value spkOctaneSceneT::texture(const Element* node, MaterialData& m, double fall
 			return Value::constant(v.x);
 		case kRgbTexture:
 			return Value::constant(v.x, v.y, v.z);
+		case kImageTiles:
 		case kImage:
 		case kAlphaImage:
 		case kGreyImage:
 		{
-			const uint32_t id = image(node);
-			if (id == SPK_NONE)
-				return Value::constant(fallback);
-			const uint32_t n = m.add(SPK_NODE_IMAGE);
-			m.nodes[n].texture = id;
+			const std::string files = attr(node, "filename").value_or("");
+			const size_t token = files.find("<UDIM>");
+			const bool tiled = typeOf(*node) == kImageTiles || token != std::string::npos;
+			const uint32_t n = m.add(tiled ? SPK_NODE_IMAGE_TILES : SPK_NODE_IMAGE);
+			if (tiled)
+			{
+				const Vec grid = parseVec(attr(node, "gridSize").value_or(token == std::string::npos ? "1 1" : "10 100"));
+				float* size = m.nodes[n].inputs[5].value;
+				size[0] = float(std::clamp(grid.x, 1.0, 4096.0));
+				size[1] = float(std::clamp(grid.y, 1.0, 4096.0));
+				const uint32_t cells = uint32_t(size[0] * size[1]);
+				m.input(n, 6, texture(input(node, "emptyTileColor"), m, 0, depth + 1));
+				m.nodes[n].firstTile = uint32_t(m.nodes.size());
+				size_t start = 0;
+				for (uint32_t i = 0; i < cells && start <= files.size(); ++i)
+				{
+					std::string file;
+					if (token != std::string::npos)
+					{
+						if (i >= 999)
+							break;
+						file = std::string(files).replace(token, 6, std::to_string(1001 + i));
+					}
+					else
+					{
+						const size_t end = files.find(';', start);
+						file = files.substr(start, end - start);
+						start = end == std::string::npos ? files.size() + 1 : end + 1;
+					}
+					if (file.empty() || !asset(file))
+						continue;
+					const uint32_t tile = m.add(SPK_NODE_IMAGE);
+					m.nodes[tile].texture = image(node, file);
+					m.nodes[tile].variant = i;
+					++m.nodes[n].tileCount;
+				}
+			}
+			else
+			{
+				m.nodes[n].texture = image(node);
+				if (m.nodes[n].texture == SPK_NONE)
+					return Value::constant(fallback);
+			}
 			m.nodes[n].flags = flag(input(node, "invert"), false) ? SPK_NODE_INVERT_FLAG : 0u;
 			placement(node, n);
 			const Value power = texture(input(node, "power"), m, 1.0, depth + 1);
@@ -887,17 +945,192 @@ Value spkOctaneSceneT::texture(const Element* node, MaterialData& m, double fall
 			m.nodes[n].flags = flag(input(node, "invert_normal"), false) ? SPK_NODE_INVERT_FLAG : 0u;
 			return m.result(n);
 		}
+		case kInstanceHighlight:
+		{
+			const uint32_t n = m.add(SPK_NODE_INSTANCE_HIGHLIGHT);
+			m.nodes[n].variant = uint32_t(std::clamp(number(input(node, "instanceId"), 0), 0.0, 2147483647.0));
+			m.nodes[n].flags = flag(input(node, "swapInputs"), false) ? SPK_NODE_INVERT_FLAG : 0;
+			m.input(n, 0, texture(input(node, "input1"), m, 1, depth + 1));
+			m.input(n, 1, texture(input(node, "input2"), m, 0, depth + 1));
+			return m.result(n);
+		}
+		case kCosineMix:
+		{
+			const uint32_t n = m.add(SPK_NODE_COSINE_MIX);
+			m.input(n, 0, texture(input(node, "amount"), m, 0.5, depth + 1));
+			m.input(n, 1, texture(input(node, "texture1"), m, 0, depth + 1));
+			m.input(n, 2, texture(input(node, "texture2"), m, 1, depth + 1));
+			return m.result(n);
+		}
+		case kRaySwitch:
+		{
+			const uint32_t n = m.add(SPK_NODE_RAY_SWITCH);
+			m.input(n, 0, texture(input(node, "texture"), m, 1, depth + 1));
+			m.input(n, 1, texture(input(node, "texture1"), m, 1, depth + 1));
+			m.input(n, 2, texture(input(node, "texture2"), m, 1, depth + 1));
+			m.input(n, 3, texture(input(node, "texture3"), m, 1, depth + 1));
+			m.input(n, 4, texture(input(node, "texture4"), m, 1, depth + 1));
+			m.input(n, 5, texture(input(node, "texture5"), m, 1, depth + 1));
+			m.input(n, 6, texture(input(node, "texture6"), m, 1, depth + 1));
+			return m.result(n);
+		}
+		case kChannelPick:
+		{
+			const uint32_t n = m.add(SPK_NODE_CHANNEL_PICK);
+			m.input(n, 0, texture(input(node, "texture"), m, 0, depth + 1));
+			m.nodes[n].inputs[1].value[0] = float(number(input(node, "colorChannel"), 0));
+			m.nodes[n].inputs[1].value[1] = float(number(input(node, "colorSpaceConversion"), 0));
+			return m.result(n);
+		}
+		case kChannelMerge:
+		{
+			const uint32_t n = m.add(SPK_NODE_CHANNEL_MERGE);
+			m.input(n, 0, texture(input(node, "texture1"), m, 0, depth + 1));
+			m.input(n, 1, texture(input(node, "texture2"), m, 0, depth + 1));
+			m.input(n, 2, texture(input(node, "texture3"), m, 0, depth + 1));
+			m.nodes[n].inputs[3].value[0] = float(number(input(node, "colorSpaceConversion"), 0));
+			return m.result(n);
+		}
+		case kChannelInvert:
+		{
+			const uint32_t n = m.add(SPK_NODE_CHANNEL_INVERT);
+			m.input(n, 0, texture(input(node, "texture"), m, 0, depth + 1));
+			m.nodes[n].inputs[1].value[0] = float(flag(input(node, "invert"), 0));
+			m.nodes[n].inputs[1].value[1] = float(flag(input(node, "invert1"), 0));
+			m.nodes[n].inputs[1].value[2] = float(flag(input(node, "invert2"), 0));
+			return m.result(n);
+		}
+		case kCurvature:
+		{
+			const uint32_t n = m.add(SPK_NODE_CURVATURE);
+			m.input(n, 0, texture(input(node, "dirtMap"), m, 1, depth + 1));
+			m.nodes[n].inputs[1].value[0] = float(number(input(node, "radius"), 1));
+			m.nodes[n].inputs[1].value[1] = float(number(input(node, "strength"), 1));
+			m.nodes[n].inputs[1].value[2] = float(number(input(node, "spread"), 1));
+			m.nodes[n].inputs[1].value[3] = float(number(input(node, "curvatureMode"), 2));
+			m.nodes[n].inputs[2].value[0] = float(number(input(node, "tolerance"), 0.5));
+			m.nodes[n].inputs[2].value[1] = float(number(input(node, "offset"), 0.005));
+			m.nodes[n].inputs[2].value[2] = float(flag(input(node, "invert_normal"), 0));
+			return m.result(n);
+		}
+		case kTriangleWave:
+		case kSawWave:
+		case kSineWave:
+		{
+			const uint32_t n = m.add(SPK_NODE_SINE_WAVE);
+			m.input(n, 0, texture(input(node, "offset"), m, 0, depth + 1));
+			placement(node, n, 1, 2, 2);
+			m.nodes[n].inputs[2].value[1] = type == kTriangleWave ? 1.f : type == kSawWave ? 2.f : 0.f;
+			m.nodes[n].inputs[2].value[0] = float(flag(input(node, "circular"), false));
+			return m.result(n);
+		}
+		case kImageAdjustment:
+		{
+			const uint32_t n = m.add(SPK_NODE_IMAGE_ADJUSTMENT);
+			m.nodes[n].flags = 0;
+			m.input(n, 0, texture(input(node, "input"), m, 0, depth + 1));
+			m.input(n, 1, texture(input(node, "tintColor"), m, 1, depth + 1));
+			m.input(n, 2, input(node, "hueRangeCenter") ? texture(input(node, "hueRangeCenter"), m, 1, depth + 1) : Value::constant(1, 0.4, 0.3));
+			m.nodes[n].inputs[3].value[0] = float(number(input(node, "strength"), 1));
+			m.nodes[n].inputs[3].value[1] = float(flag(input(node, "bypass"), 0));
+			m.nodes[n].inputs[3].value[2] = float(flag(input(node, "hueRangeEnabled"), 0));
+			m.nodes[n].inputs[3].value[3] = float(number(input(node, "hueRangeWidth"), 10));
+			m.nodes[n].inputs[4].value[0] = float(number(input(node, "brightness"), 1));
+			m.nodes[n].inputs[4].value[1] = float(number(input(node, "contrast"), 1));
+			m.nodes[n].inputs[4].value[2] = float(number(input(node, "lift"), 0));
+			m.nodes[n].inputs[4].value[3] = float(number(input(node, "pivot"), 0.5));
+			m.nodes[n].inputs[5].value[0] = float(number(input(node, "gamma"), 1));
+			m.nodes[n].inputs[5].value[1] = float(number(input(node, "hueShift"), 0));
+			m.nodes[n].inputs[5].value[2] = float(number(input(node, "saturation"), 100));
+			m.nodes[n].inputs[5].value[3] = float(number(input(node, "tintStrength"), 0));
+			m.nodes[n].inputs[6].value[0] = float(number(input(node, "channelMappingRed"), 0));
+			m.nodes[n].inputs[6].value[1] = float(number(input(node, "channelMappingGreen"), 1));
+			m.nodes[n].inputs[6].value[2] = float(number(input(node, "channelMappingBlue"), 2));
+			m.nodes[n].inputs[6].value[3] = float(number(input(node, "hueRangeSoftness"), 10));
+			m.nodes[n].inputs[7].value[0] = float(number(input(node, "clampLow"), 0));
+			m.nodes[n].inputs[7].value[1] = float(number(input(node, "clampHigh"), 1));
+			m.nodes[n].inputs[7].value[2] = float(flag(input(node, "inverseGamma"), 0));
+			if (flag(input(node, "channelMappingEnabled"), 0)) m.nodes[n].flags |= 1u;
+			if (flag(input(node, "brightnessAdjustmentEnabled"), 1)) m.nodes[n].flags |= 2u;
+			if (flag(input(node, "colorAdjustmentEnabled"), 0)) m.nodes[n].flags |= 4u;
+			if (flag(input(node, "clamp"), 1)) m.nodes[n].flags |= 8u;
+			m.nodes[n].inputs[7].value[3] = float(flag(input(node, "invert"), 0));
+			if (!flag(input(node, "outputTintEnabled"), false) || flag(input(node, "bypass"), false))
+				return m.result(n);
+			const uint32_t tint = m.add(SPK_NODE_OUTPUT_TINT);
+			// A standalone output tint exports as an adjustment with the other stages disabled.
+			if (m.nodes[n].flags == 0)
+				m.nodes[tint].inputs[0] = m.nodes[n].inputs[0];
+			else
+				m.input(tint, 0, m.result(n));
+			m.input(tint, 1, texture(input(node, "shadows"), m, 0, depth + 1));
+			m.input(tint, 2, texture(input(node, "midtones"), m, 0.2, depth + 1));
+			m.input(tint, 3, texture(input(node, "highlights"), m, 1, depth + 1));
+			m.input(tint, 4, Value::constant(number(input(node, "midtoneLevel"), 0.2)));
+			m.input(tint, 5, Value::constant(number(input(node, "strength"), 1)));
+			return m.result(tint);
+		}
+		case kRidgedFractal:
+		{
+			const uint32_t n = m.add(SPK_NODE_RIDGED_FRACTAL);
+			m.input(n, 0, texture(input(node, "power"), m, 1, depth + 1));
+			m.input(n, 1, texture(input(node, "offset"), m, 0.8, depth + 1));
+			m.input(n, 2, texture(input(node, "lacunarity"), m, 0.5, depth + 1));
+			m.nodes[n].inputs[4].value[0] = float(number(input(node, "octaves"), 5));
+			m.nodes[n].inputs[4].value[1] = float(number(input(node, "omega"), 0.5));
+			placement(node, n, 3, 4, 2);
+			return m.result(n);
+		}
+		case kChecks:
+		{
+			const uint32_t n = m.add(SPK_NODE_CHECKS);
+			m.nodes[n].inputs[2].value[0] = m.nodes[n].inputs[2].value[1] = 1;
+			placement(node, n, 2, 3);
+			return m.result(n);
+		}
+		case kSide:
+		{
+			const uint32_t n = m.add(SPK_NODE_POLYGON_SIDE);
+			if (flag(input(node, "invert"), false))
+			{
+				m.input(n, 0, Value::constant(0));
+				m.input(n, 1, Value::constant(1));
+			}
+			return m.result(n);
+		}
+		case kWCoord:
+		{
+			const uint32_t n = m.add(SPK_NODE_W_COORDINATE);
+			m.input(n, 0, Value::constant(number(input(node, "translation"), 0)));
+			m.input(n, 1, Value::constant(number(input(node, "scale"), 1)));
+			m.input(n, 2, Value::constant(number(input(node, "borderModeWCoord"), 0)));
+			m.nodes[n].flags = flag(input(node, "invert"), false) ? SPK_NODE_INVERT_FLAG : 0;
+			return m.result(n);
+		}
 		case kNoise4D:
 		{
-			const uint32_t n = m.add(SPK_NODE_NOISE);
-			m.nodes[n].variant = flag(input(node, "absolute"), false) ? 2u : 1u;
+			const uint32_t n = m.add(SPK_NODE_C4D_NOISE);
+			m.nodes[n].variant = noiseType == 2026 ? 2026u : uint32_t(std::clamp(noiseType, 0, 31));
 			const Matrix x = transform(input(node, "transform"));
-			m.input(n, 0, Value::constant(1.0 / std::max(std::hypot(x.m[0], x.m[4], x.m[8]), 1e-9)));
-			m.input(n, 1, Value::constant(number(input(node, "octaves"), 5)));
-			m.input(n, 2, Value::constant(number(input(node, "lacunarity"), 2.1)));
-			m.input(n, 3, Value::constant(number(input(node, "gain"), 0.5)));
-			warn("Cinema 4D noises are drawn as fractal noise");
-			return m.combine(SPK_NODE_MULTIPLY, m.result(n), texture(input(node, "power"), m, 1.0, depth + 1));
+			for (int i = 0; i < 3; ++i)
+			{
+				m.nodes[n].inputs[0].value[i] = float(1.0 / std::max(std::hypot(x.m[i], x.m[4+i], x.m[8+i]), 1e-9));
+				m.nodes[n].inputs[3].value[i] = -float(x.m[4*i+3]) * m.nodes[n].inputs[0].value[i];
+			}
+			const Element* projection = input(node, "projection");
+			m.nodes[n].space = projection && typeOf(*projection) == kMeshUv ? 2 : 0;
+			float* params = m.nodes[n].inputs[1].value;
+			params[0] = float(number(input(node, "octaves"), 5));
+			params[1] = float(number(input(node, "lacunarity"), 2.1));
+			params[2] = float(number(input(node, "gain"), 0.25));
+			params[3] = float(number(input(node, "time"), 0));
+			float* options = m.nodes[n].inputs[2].value;
+			options[0] = float(number(input(node, "randomSeed"), 0));
+			options[1] = flag(input(node, "absolute"), false) ? 1.f : 0.f;
+			options[2] = flag(input(node, "use4d"), false) ? 1.f : 0.f;
+			options[3] = float(number(input(node, "sampleRadius"), 0));
+			m.input(n, 4, texture(input(node, "power"), m, 1, depth + 1));
+			return m.result(n);
 		}
 		case kMarble:
 		{
@@ -1869,15 +2102,20 @@ private:
 		grey(e, "power", power);
 		number(e, "gamma", source.linear ? 1.0 : 2.2);
 		boolean(e, "invert", invert);
+		imageTransform(e, u, rotation);
+		if (source.wrap != SPK_WRAP_REPEAT)
+			for (const char* side : { "borderModeU", "borderModeV" })
+				choice(e, side, source.wrap == SPK_WRAP_MIRROR ? 4 : source.wrap == SPK_WRAP_CLAMP ? 3 : 1);
+	}
+
+	void imageTransform(Element& e, const float* u, float rotation)
+	{
 		Element& t = node(input(e, "transform"), kTransform);
 		const double sx = 1.0 / (std::abs(u[0]) > 1e-9 ? u[0] : 1.0f), sy = 1.0 / (std::abs(u[1]) > 1e-9 ? u[1] : 1.0f);
 		attribute(t, "rotationOrder", kAttrInt, "2");
 		attribute(t, "rotation", kAttrFloat3, "0 0 " + text(-rotation * 180 / 3.14159265));
 		attribute(t, "scale", kAttrFloat3, text(sx) + " " + text(sy) + " 1");
 		attribute(t, "translation", kAttrFloat3, text(0.5 - (u[2] + 0.5) * sx) + " " + text((u[3] + 0.5) * sy - 0.5) + " 0");
-		if (source.wrap != SPK_WRAP_REPEAT)
-			for (const char* side : { "borderModeU", "borderModeV" })
-				choice(e, side, source.wrap == SPK_WRAP_MIRROR ? 4 : source.wrap == SPK_WRAP_CLAMP ? 3 : 1);
 		node(input(e, "projection"), kMeshUv);
 	}
 
@@ -2016,6 +2254,235 @@ private:
 			case SPK_NODE_CONSTANT:
 				color(pin, n.inputs[0].value);
 				return;
+			case SPK_NODE_INSTANCE_HIGHLIGHT:
+			{
+				Element& e = node(pin, kInstanceHighlight);
+				integer(e, "instanceId", n.variant);
+				boolean(e, "swapInputs", (n.flags & SPK_NODE_INVERT_FLAG) != 0);
+				nodeInput(e, "input1", g, n, 0, depth);
+				nodeInput(e, "input2", g, n, 1, depth);
+				return;
+			}
+			case SPK_NODE_VORONOI:
+			{
+				Element& e = node(pin, n.variant == 2 ? kContours : n.variant == 1 ? kNoise4D : kNoise);
+				if (n.variant == 2)
+				{
+					number(e, "frequency", n.inputs[0].value[0]);
+					boolean(e, "glossy", n.inputs[2].value[0] > 0.5f);
+				}
+				else
+				{
+					choice(e, "noiseType", n.variant == 1 ? 22 : 4);
+					const float size = 1.0f / std::max(n.inputs[0].value[0], 1e-9f), scale[] = { size, size, size };
+					vector(node(input(e, "transform"), kScaleTransform), "scale", scale);
+				}
+				if (n.variant != 0)
+					number(e, "time", n.inputs[1].value[0]);
+				return;
+			}
+			case SPK_NODE_C4D_NOISE:
+			{
+				Element& e = node(pin, kNoise4D);
+				choice(e, "noiseType", int(n.variant));
+				nodeInput(e, "power", g, n, 4, depth);
+				const float* params = n.inputs[1].value;
+				number(e, "octaves", params[0]);
+				number(e, "lacunarity", params[1]);
+				number(e, "gain", params[2]);
+				number(e, "time", params[3]);
+				const float* options = n.inputs[2].value;
+				integer(e, "randomSeed", int64_t(options[0]));
+				boolean(e, "absolute", options[1] > 0.5f);
+				boolean(e, "use4d", options[2] > 0.5f);
+				number(e, "sampleRadius", options[3]);
+				float scale[3], translation[3];
+				for (int i = 0; i < 3; ++i)
+				{
+					scale[i] = 1.0f / std::max(n.inputs[0].value[i], 1e-9f);
+					translation[i] = -n.inputs[3].value[i] * scale[i];
+				}
+				Element& transform = node(input(e, "transform"), kTransform);
+				attribute(transform, "scale", kAttrFloat3, text(scale[0]) + " " + text(scale[1]) + " " + text(scale[2]));
+				attribute(transform, "translation", kAttrFloat3, text(translation[0]) + " " + text(translation[1]) + " " + text(translation[2]));
+				if (n.space == 2)
+					node(input(e, "projection"), kMeshUv);
+				return;
+			}
+			case SPK_NODE_COSINE_MIX:
+			{
+				Element& e = node(pin, kCosineMix);
+				nodeInput(e, "amount", g, n, 0, depth);
+				nodeInput(e, "texture1", g, n, 1, depth);
+				nodeInput(e, "texture2", g, n, 2, depth);
+				return;
+			}
+			case SPK_NODE_RAY_SWITCH:
+			{
+				Element& e = node(pin, kRaySwitch);
+				nodeInput(e, "texture", g, n, 0, depth);
+				nodeInput(e, "texture1", g, n, 1, depth);
+				nodeInput(e, "texture2", g, n, 2, depth);
+				nodeInput(e, "texture3", g, n, 3, depth);
+				nodeInput(e, "texture4", g, n, 4, depth);
+				nodeInput(e, "texture5", g, n, 5, depth);
+				nodeInput(e, "texture6", g, n, 6, depth);
+				return;
+			}
+			case SPK_NODE_CHANNEL_PICK:
+			{
+				Element& e = node(pin, kChannelPick);
+				nodeInput(e, "texture", g, n, 0, depth);
+				choice(e, "colorChannel", int(n.inputs[1].value[0]));
+				choice(e, "colorSpaceConversion", int(n.inputs[1].value[1]));
+				return;
+			}
+			case SPK_NODE_CHANNEL_MERGE:
+			{
+				Element& e = node(pin, kChannelMerge);
+				nodeInput(e, "texture1", g, n, 0, depth);
+				nodeInput(e, "texture2", g, n, 1, depth);
+				nodeInput(e, "texture3", g, n, 2, depth);
+				choice(e, "colorSpaceConversion", int(n.inputs[3].value[0]));
+				return;
+			}
+			case SPK_NODE_CHANNEL_INVERT:
+			{
+				Element& e = node(pin, kChannelInvert);
+				nodeInput(e, "texture", g, n, 0, depth);
+				boolean(e, "invert", n.inputs[1].value[0] > 0.5f);
+				boolean(e, "invert1", n.inputs[1].value[1] > 0.5f);
+				boolean(e, "invert2", n.inputs[1].value[2] > 0.5f);
+				return;
+			}
+			case SPK_NODE_CURVATURE:
+			{
+				Element& e = node(pin, kCurvature);
+				nodeInput(e, "dirtMap", g, n, 0, depth);
+				number(e, "radius", n.inputs[1].value[0]);
+				number(e, "strength", n.inputs[1].value[1]);
+				number(e, "spread", n.inputs[1].value[2]);
+				choice(e, "curvatureMode", int(n.inputs[1].value[3]));
+				number(e, "tolerance", n.inputs[2].value[0]);
+				number(e, "offset", n.inputs[2].value[1]);
+				boolean(e, "invert_normal", n.inputs[2].value[2] > 0.5f);
+				return;
+			}
+			case SPK_NODE_SINE_WAVE:
+			{
+				Element& e = node(pin, n.inputs[2].value[1] == 1 ? kTriangleWave : n.inputs[2].value[1] == 2 ? kSawWave : kSineWave);
+				nodeInput(e, "offset", g, n, 0, depth);
+				boolean(e, "circular", n.inputs[2].value[0] > 0.5f);
+				imageTransform(e, n.inputs[1].value, n.inputs[2].value[2]);
+				return;
+			}
+			case SPK_NODE_OUTPUT_TINT:
+			{
+				Element& e = node(pin, kImageAdjustment);
+				nodeInput(e, "input", g, n, 0, depth);
+				boolean(e, "brightnessAdjustmentEnabled", false);
+				boolean(e, "clamp", false);
+				boolean(e, "outputTintEnabled", true);
+				nodeInput(e, "shadows", g, n, 1, depth);
+				nodeInput(e, "midtones", g, n, 2, depth);
+				nodeInput(e, "highlights", g, n, 3, depth);
+				number(e, "midtoneLevel", n.inputs[4].value[0]);
+				number(e, "strength", n.inputs[5].value[0]);
+				return;
+			}
+			case SPK_NODE_IMAGE_ADJUSTMENT:
+			{
+				Element& e = node(pin, kImageAdjustment);
+				nodeInput(e, "input", g, n, 0, depth);
+				nodeInput(e, "tintColor", g, n, 1, depth);
+				nodeInput(e, "hueRangeCenter", g, n, 2, depth);
+				number(e, "strength", n.inputs[3].value[0]);
+				boolean(e, "bypass", n.inputs[3].value[1] > 0.5f);
+				boolean(e, "hueRangeEnabled", n.inputs[3].value[2] > 0.5f);
+				number(e, "hueRangeWidth", n.inputs[3].value[3]);
+				number(e, "brightness", n.inputs[4].value[0]);
+				number(e, "contrast", n.inputs[4].value[1]);
+				number(e, "lift", n.inputs[4].value[2]);
+				number(e, "pivot", n.inputs[4].value[3]);
+				number(e, "gamma", n.inputs[5].value[0]);
+				number(e, "hueShift", n.inputs[5].value[1]);
+				number(e, "saturation", n.inputs[5].value[2]);
+				number(e, "tintStrength", n.inputs[5].value[3]);
+				choice(e, "channelMappingRed", int(n.inputs[6].value[0]));
+				choice(e, "channelMappingGreen", int(n.inputs[6].value[1]));
+				choice(e, "channelMappingBlue", int(n.inputs[6].value[2]));
+				number(e, "hueRangeSoftness", n.inputs[6].value[3]);
+				number(e, "clampLow", n.inputs[7].value[0]);
+				number(e, "clampHigh", n.inputs[7].value[1]);
+				boolean(e, "inverseGamma", n.inputs[7].value[2] > 0.5f);
+				boolean(e, "channelMappingEnabled", (n.flags & 1u) != 0);
+				boolean(e, "brightnessAdjustmentEnabled", (n.flags & 2u) != 0);
+				boolean(e, "colorAdjustmentEnabled", (n.flags & 4u) != 0);
+				boolean(e, "clamp", (n.flags & 8u) != 0);
+				boolean(e, "invert", n.inputs[7].value[3] > 0.5f);
+				return;
+			}
+			case SPK_NODE_RIDGED_FRACTAL:
+			{
+				Element& e = node(pin, kRidgedFractal);
+				nodeInput(e, "power", g, n, 0, depth);
+				nodeInput(e, "offset", g, n, 1, depth);
+				nodeInput(e, "lacunarity", g, n, 2, depth);
+				integer(e, "octaves", int(n.inputs[4].value[0]));
+				number(e, "omega", n.inputs[4].value[1]);
+				imageTransform(e, n.inputs[3].value, n.inputs[4].value[2]);
+				return;
+			}
+			case SPK_NODE_CHECKS:
+			{
+				Element& e = node(pin, kChecks);
+				imageTransform(e, n.inputs[2].value, n.inputs[3].value[0]);
+				return;
+			}
+			case SPK_NODE_POLYGON_SIDE:
+			{
+				Element& e = node(pin, kSide);
+				boolean(e, "invert", n.inputs[0].value[0] < n.inputs[1].value[0]);
+				return;
+			}
+			case SPK_NODE_W_COORDINATE:
+			{
+				Element& e = node(pin, kWCoord);
+				number(e, "translation", n.inputs[0].value[0]);
+				number(e, "scale", n.inputs[1].value[0]);
+				choice(e, "borderModeWCoord", int(n.inputs[2].value[0]));
+				boolean(e, "invert", (n.flags & SPK_NODE_INVERT_FLAG) != 0);
+				return;
+			}
+			case SPK_NODE_IMAGE_TILES:
+			{
+				Element& e = node(pin, kImageTiles);
+				const float* grid = n.inputs[5].value;
+				attribute(e, "gridSize", kAttrInt2, text(grid[0]) + " " + text(grid[1]));
+				std::string files;
+				uint32_t cursor = 0;
+				bool linear = false;
+				if (n.firstTile > g.nodeCount || n.tileCount > g.nodeCount - n.firstTile)
+					throw Error(SPK_ERROR_INVALID_ARGUMENT, "invalid image tile range");
+				for (uint32_t i = 0; i < n.tileCount; ++i)
+				{
+					const spkNode& tile = g.nodes[n.firstTile + i];
+					if (tile.texture >= s_.imageCount || tile.variant < cursor || tile.variant >= 4096 * 4096)
+						continue;
+					const auto& source = s_.images[tile.texture];
+					files.append(tile.variant - cursor, ';');
+					files += std::string("assets\\") + source.name;
+					cursor = tile.variant;
+					linear = source.linear != 0;
+				}
+				attribute(e, "filename", kAttrFilename, files);
+				nodeInput(e, "emptyTileColor", g, n, 6, depth);
+				nodeInput(e, "power", g, n, 0, depth);
+				number(e, "gamma", linear ? 1.0 : 2.2);
+				boolean(e, "invert", (n.flags & SPK_NODE_INVERT_FLAG) != 0);
+				imageTransform(e, n.inputs[1].value, n.inputs[2].value[0]);
+				return;
+			}
 			case SPK_NODE_IMAGE:
 				if (n.texture >= s_.imageCount)
 					break;

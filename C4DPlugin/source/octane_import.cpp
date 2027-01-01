@@ -138,7 +138,9 @@ private:
 				// Lengths follow the document units.
 				if (node.type == SPK_NODE_DIRT)
 					node.inputs[0].value[0] *= float(kScale);
-				else if (node.type == SPK_NODE_NOISE && node.space != 2)
+				else if (node.type == SPK_NODE_CURVATURE)
+					node.inputs[1].value[0] *= kScale;
+				else if ((node.type == SPK_NODE_NOISE || node.type == SPK_NODE_C4D_NOISE || node.type == SPK_NODE_VORONOI) && node.space != 2)
 					for (float& v : node.inputs[0].value)
 						v /= float(kScale);
 				else if (node.type == SPK_NODE_FALLOFF)

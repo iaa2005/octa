@@ -838,7 +838,7 @@ float layerCover(FrameRecord* frame, MaterialRecord mix, float cosine)
 
 // Runs the node graph and reads the textures of the material that was hit. Mixes are resolved.
 void evaluateMaterial(FrameRecord* frame, SurfacePayload hit, InstanceRecord instance, float3 wo, bool front, float coneWidth, float2 dx, float2 dy,
-	uint hitSeed, inout Rng rng, inout MaterialRecord material, inout MaterialCall call)
+	uint hitSeed, uint rayKind, inout Rng rng, inout MaterialRecord material, inout MaterialCall call)
 {
 	float3 tangentNormal = float3(0.0, 0.0, 1.0);
 	float3 coatNormal = float3(0.0, 0.0, 1.0);
@@ -866,6 +866,7 @@ void evaluateMaterial(FrameRecord* frame, SurfacePayload hit, InstanceRecord ins
 			call.context.dx = dx;
 			call.context.dy = dy;
 			call.context.view = wo;
+			call.context.rayKind = rayKind;
 			call.context.front = front ? 1u : 0u;
 			call.context.objectId = instance.objectId;
 			call.context.instanceIndex = instance.index;
@@ -1349,6 +1350,7 @@ PathResult tracePath(FrameRecord* frame, inout Rng rng, inout Film film, float h
 	Ray ray = cameraRay(frame, position, lens);
 
 	float4 throughput = float4(1.0);
+	uint rayKind = 0u;
 	float previousPdf = 0.0;        // 0: the next emitter counts fully
 	float coverage = 0.0;
 	float firstDepth = -1.0;
@@ -1473,6 +1475,7 @@ PathResult tracePath(FrameRecord* frame, inout Rng rng, inout Film film, float h
 						* (visibility * phase / light.pdf * weight), layer, depth > 0u);
 				}
 				float3 next = sampleHg(ray.direction, volume.anisotropy, rng.next2());
+				rayKind = 2u;
 				previousPdf = phaseHg(dot(ray.direction, next), volume.anisotropy);
 				ray.direction = next;
 				coneSpread = 0.3;
@@ -1545,7 +1548,7 @@ PathResult tracePath(FrameRecord* frame, inout Rng rng, inout Film film, float h
 			coneFootprint(ray.direction, hit.geometricNormal, coneWidth, hit.gradientU, hit.gradientV, dx, dy);
 			if ((material.flags & kMaterialNotSampled) == 0u)
 				sampledPower = luminance(material.emission);
-			evaluateMaterial(frame, hit, instance, wo, front, coneWidth, dx, dy, hitSeed, rng, material, call);
+			evaluateMaterial(frame, hit, instance, wo, front, coneWidth, dx, dy, hitSeed, rayKind, rng, material, call);
 			if (uses(kFeatureSpecial) && depth == 0u && (frame.flags & kFrameIrradiance) != 0u && kindOf(material) != kKindShadowCatcher)
 				showIrradiance(material);
 			if (uses(kFeatureSpecial) && (material.flags & kMaterialSeenOnly) != 0u && diffuseEvents > 0u)
@@ -1748,6 +1751,8 @@ PathResult tracePath(FrameRecord* frame, inout Rng rng, inout Film film, float h
 			split = float3(average(value.diffuse), average(value.glossy), average(value.transmitted)) / sum;
 		}
 		throughput *= total / value.pdf;
+		rayKind = average(value.diffuse) > average(value.glossy) + average(value.transmitted) ? 2u
+			: average(value.transmitted) > average(value.glossy) ? 4u : 3u;
 		previousPdf = value.pdf;
 		if (kPhotons)
 		{
@@ -1960,7 +1965,7 @@ void infoRaygen()
 		: 2.0 * frame.camera.tanHalfFovY / float(frame.height);
 	float2 dx, dy;
 	coneFootprint(ray.direction, hit.geometricNormal, coneWidth, hit.gradientU, hit.gradientV, dx, dy);
-	evaluateMaterial(frame, hit, instance, wo, front, coneWidth, dx, dy, hitSeed, rng, material, call);
+	evaluateMaterial(frame, hit, instance, wo, front, coneWidth, dx, dy, hitSeed, 0u, rng, material, call);
 	if ((frame.flags & kFrameInfoBump) != 0u)
 		roundEdges(frame, material, front, hit, rng);
 	float3 geometric = front ? hit.geometricNormal : -hit.geometricNormal;
@@ -2136,7 +2141,7 @@ void photonRaygen()
 		MaterialCall call = {};
 		float3 wo = -ray.direction;
 		bool front = dot(hit.geometricNormal, wo) > 0.0;
-		evaluateMaterial(frame, hit, frame.instances[hit.instance], wo, front, 0.0, float2(0.0), float2(0.0), hitSeed, rng, material, call);
+		evaluateMaterial(frame, hit, frame.instances[hit.instance], wo, front, 0.0, float2(0.0), float2(0.0), hitSeed, 6u, rng, material, call);
 		applyClay(frame.flags & (kFrameClayWhite | kFrameClayColored), material);
 		if (!front && (material.flags & kMaterialThinWall) == 0u && material.transmission > 0.0)
 			flux *= exp(-min(absorptionOf(spectrum, material) * hit.distance, 80.0));

@@ -100,7 +100,7 @@ Reconstructed from `benchmark.orbx` of OctaneBench 2025.2.1. Type numbers and in
 - Export writes Diffuse, Glossy, Specular and Mix Material as long as they can hold everything, otherwise Universal Material.
 - The colour of metal is `albedo`; `specular` affects the dielectric only, and the engine does the same. In RGB IOR mode the colour is computed from n and k. IOR + color mode takes the colour only, Edge Tint is not supported.
 - Diffuse reflection and transmission add up in Octane, while the engine divides light between them: `setBody()` converts one into the other.
-- Import replaces these with a constant colour: Tile Patterns, Checks, Sine Wave, Baking Texture, Gaussian Spectrum, UVW Transform. Cinema 4D noises are drawn with ordinary fractal noise. Displacement understands pictures only.
+- Import replaces these with a constant colour: Tile Patterns, Baking Texture, Gaussian Spectrum, UVW Transform. Cinema 4D noise and Voronoi use independent procedural approximations. Displacement understands pictures only.
 - Object layers carry visibility for camera and shadows. Scatter is read only with embedded matrices, not from a file.
 - Without a counterpart in the file, and therefore grey: Triplanar, Checks, UV, Polygon Side, Instance Color, Range and Weight, W Coordinate.
 - Point lights are exported as small glowing spheres, spots and IES lose their direction. Curves and volumes are skipped. The console reports every loss.
@@ -185,7 +185,16 @@ How the values are meant was measured: eight scenes of several artists were rend
 | Bloom and glare | bloom shares out `1 - exp(-power / 80)` of all light evenly over all distances; glare adds, in proportion to bloom power × glare power, a glow around bright spots and an even veil over the picture |
 | Kernel | taken from the settings Octane saved in the document (1029499) as long as *Use Octane Settings of the Document* is on: type, GI mode, depths, GI clamp, caustic blur, filter |
 
-Known gaps: volumes from VDB files, hair and standard surface materials, the coating, sheen and anisotropy of Universal materials, the tint of films that are not neutral. Post work that authors did in Photoshop is of course not in the scene.
+| Standard Surface | as Autodesk describes it; the subsurface colour is what comes back, the albedo follows from it (Kulla and Conty 2017); radii in metres times the scale; film in nanometres |
+| Anisotropy | takes the microfacet lobe instead of the round one |
+| Fog with OpenVDB files | the strongest colour of absorption plus scattering gives the density, per metre; the hottest voxel gets the temperature of the emission. How bright Octane draws fire has not been measured |
+| Object tag | visibility, splines as hair (thickness is a diameter), particles and matrix objects as balls or as the listed objects |
+
+`octane_editor.cpp` shows and changes these parameters in place. Cinema 4D writes them back unchanged when a document is saved without Octane (`Tests/c4d/octane_editing.py` compares every one).
+
+A view that the scene was not made for can be black: film, gamma and bloom belong to the camera. On ship 2 the picture of Octane was taken apart into the light of every lamp, the sky and the glow; the strengths agree, and what lifts its dark parts is the bloom of the bright sky. The viewer therefore has an automatic exposure of its own.
+
+Known gaps: material layers and layered materials, fog from textures, particles of the system of Cinema 4D 2024.4 and later, light masks, animated pictures, the tint of films that are not neutral. Post work that authors did in Photoshop is of course not in the scene.
 
 ## Mix Material and relief
 
@@ -205,7 +214,7 @@ The `PathTracer.slang` of stage 2 was translated by `slangc -target cuda`; this 
 | Kernels | Nested Dielectrics; kernels from `.orbx` are imported as path tracing |
 | Materials | vertex displacement, metals by index of refraction; OSL without time, recursion and arrays as inputs |
 | Network | network rendering is postponed until it is discussed; Cloud is an OTOY service |
-| Nodes | of Octane's patterns Marble, Voronoi and Instance Highlight are missing; colour filter of images and UDIM |
+| Nodes | colour filter of images |
 | Volumes | sparse grids (dense now) |
 | Cinema 4D | particles, Team Render, macOS |
 | Cryptomatte | EXR metadata: the layers are there, the manifest has to be given by hand |

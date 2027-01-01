@@ -347,6 +347,49 @@ std::vector<float> wallAlbedo(GraphBuilder& graph, uint32_t output, uint32_t sam
 	return s.read(SPK_IMAGE_ALBEDO);
 }
 
+void testPatternNodes()
+{
+	GraphBuilder g;
+	const auto merge = g.node(SPK_NODE_CHANNEL_MERGE), invert = g.node(SPK_NODE_CHANNEL_INVERT);
+	const auto pick = g.node(SPK_NODE_CHANNEL_PICK), mix = g.node(SPK_NODE_COSINE_MIX);
+	const auto ray = g.node(SPK_NODE_RAY_SWITCH), adjust = g.node(SPK_NODE_IMAGE_ADJUSTMENT);
+	g.set(merge, 0, 0.1f);
+	g.set(merge, 1, 0.2f);
+	g.set(merge, 2, 0.3f);
+	g.link(merge, invert, 0);
+	g.set(invert, 1, 0, 1, 0, 0);
+	g.link(invert, pick, 0);
+	g.set(pick, 1, 1, 0, 0);
+	g.link(pick, mix, 2);
+	g.set(mix, 0, 0.25f);
+	g.link(mix, ray, 0);
+	g.link(ray, adjust, 0);
+	g.set(adjust, 4, 2, 1, 0, 0.5f);
+	expectNear("camera ray through adjusted cosine mix and channels", mean(wallAlbedo(g, adjust), 0),
+		0.8 * (1.0 - std::cos(kPi / 4.0)), 1e-4);
+	for (spkNodeType type : { SPK_NODE_SINE_WAVE, SPK_NODE_RIDGED_FRACTAL, SPK_NODE_CHECKS })
+	{
+		GraphBuilder pattern;
+		const auto n = pattern.node(type);
+		const auto image = wallAlbedo(pattern, n);
+		float lo = 1, hi = 0;
+		for (size_t i = 0; i < image.size(); i += 4)
+		{
+			lo = std::min(lo, image[i]);
+			hi = std::max(hi, image[i]);
+		}
+		expect(hi - lo > 0.1f, "pattern varies across the wall", hi - lo, 0.5);
+	}
+	GraphBuilder tint;
+	const auto tone = tint.node(SPK_NODE_OUTPUT_TINT);
+	tint.set(tone, 0, 0.2f);
+	tint.set(tone, 2, 0.7f, 0.2f, 0.1f);
+	expectNear("midtone at the pivot", mean(wallAlbedo(tint, tone), 0), 0.7, 1e-4);
+	GraphBuilder flat;
+	const auto curvature = flat.node(SPK_NODE_CURVATURE);
+	expectNear("flat wall has no curvature", mean(wallAlbedo(flat, curvature), 0), 0, 1e-5);
+}
+
 void testNodes()
 {
 	{
@@ -368,11 +411,27 @@ void testNodes()
 		expectNear("arithmetic chain, green", mean(a, 1), 1 - (0.3 * 0.5 + 0.2), 1e-4);
 		expectNear("arithmetic chain, blue", mean(a, 2), 0.1, 1e-4);
 	}
-	for (uint32_t kind = 0; kind < 6; ++kind)
+	for (uint32_t kind : { 7u, 22u, 29u })
 	{
 		GraphBuilder g;
-		const uint32_t n = g.node(SPK_NODE_NOISE);
+		const auto n = g.node(SPK_NODE_C4D_NOISE);
 		g.nodes[n].variant = kind;
+		g.set(n, 0, 5);
+		g.set(n, 2, 33, 0, 1, 0);
+		const auto image = wallAlbedo(g, n);
+		float lo = 1, hi = 0;
+		for (size_t i = 0; i < image.size(); i += 4)
+		{
+			lo = std::min(lo, image[i]);
+			hi = std::max(hi, image[i]);
+		}
+		expect(hi - lo > 0.1f, "Cinema noise varies across the wall", hi - lo, 0.5);
+	}
+	for (uint32_t kind = 0; kind < 9; ++kind)
+	{
+		GraphBuilder g;
+		const uint32_t n = g.node(kind < 6 ? SPK_NODE_NOISE : SPK_NODE_VORONOI);
+		g.nodes[n].variant = kind % 6;
 		g.set(n, 0, kind == 5 ? 4.0f : 2.0f);
 		g.set(n, 5, 1.0f);
 		const auto a = wallAlbedo(g, n);
@@ -432,6 +491,30 @@ void testNodes()
 		expectNear("polygon side, front", mean(wallAlbedo(g, side), 0), 0.7, 1e-4);
 	}
 	{
+		GraphBuilder g;
+		const auto n = g.node(SPK_NODE_IMAGE_TILES);
+		g.set(n, 6, 0.37f);
+		expectNear("empty grid", mean(wallAlbedo(g, n), 0), 0.37, 1e-4);
+	}
+	{
+		Scene scene;
+		const std::array<uint8_t, 4> red = { 255, 0, 0, 255 };
+		spkTextureDesc desc{ red.data(), 1, 1, SPK_TEXTURE_RGBA8_LINEAR, SPK_WRAP_CLAMP, 0 };
+		GraphBuilder g;
+		const auto grid = g.node(SPK_NODE_IMAGE_TILES), tile = g.node(SPK_NODE_IMAGE);
+		SPK_VERIFY(spkCreateTexture(scene.engine, &desc, &g.nodes[tile].texture));
+		g.nodes[grid].firstTile = tile;
+		g.nodes[grid].tileCount = 1;
+		g.nodes[tile].variant = 12;
+		g.set(grid, 1, 1, 1, 2, -1);
+		g.pin(SPK_PIN_BASE_COLOR, grid);
+		spkMaterial surface = makeMaterial(0, 0, 0);
+		surface.graph = g.graph();
+		setupSphere(scene, surface, 1);
+		scene.render(1);
+		expectNear("UDIM 1013 after UV transform", mean(scene.read(SPK_IMAGE_ALBEDO), 0), 1, 1e-4);
+	}
+	{
 		// Triplanar projection of a constant picture is that constant from every direction.
 		Scene s;
 		const std::array<uint8_t, 4> pixel = { 255, 128, 0, 255 };
@@ -454,6 +537,15 @@ void testInstanceNodes()
 {
 	Scene s;
 	const uint32_t quad = s.mesh(makeQuad({ -0.5f, -0.5f, 0 }, { 1, 0, 0 }, { 0, 1, 0 }));
+	GraphBuilder highlight;
+	const auto id = highlight.node(SPK_NODE_INSTANCE_HIGHLIGHT);
+	highlight.set(id, 0, 0.8f);
+	highlight.set(id, 1, 0.2f);
+	expectNear("matching instance", mean(wallAlbedo(highlight, id), 0), 0.8, 1e-4);
+	highlight.nodes[id].variant = 17;
+	expectNear("other instance", mean(wallAlbedo(highlight, id), 0), 0.2, 1e-4);
+	highlight.nodes[id].flags = SPK_NODE_INVERT_FLAG;
+	expectNear("swap highlight", mean(wallAlbedo(highlight, id), 0), 0.8, 1e-4);
 	GraphBuilder color, range, random;
 	color.pin(SPK_PIN_BASE_COLOR, color.node(SPK_NODE_INSTANCE_COLOR));
 	const uint32_t r = range.node(SPK_NODE_INSTANCE_RANGE);
@@ -998,7 +1090,7 @@ void testDisplacement()
 void addMaterialTests(TestList& tests)
 {
 	tests.insert(tests.end(), { { "mix", testMix }, { "displacement", testDisplacement }, { "layers", testUniversalLayers }, { "nested transmission", testNestedTransmission }, { "thin film", testThinFilmColour }, { "subsurface", testSubsurface },
-		{ "textures", testTextureFiltering }, { "nodes", testNodes }, { "instance nodes", testInstanceNodes },
+		{ "textures", testTextureFiltering }, { "patterns", testPatternNodes }, { "nodes", testNodes }, { "instance nodes", testInstanceNodes },
 		{ "strand", testStrandCoordinate }, { "bump", testBumpAndNormal }, { "dirt", testDirt }, { "graph compiler", testGraphCompiler },
 		{ "graph alpha", testGraphOpacity }, { "graph check", testGraphValidation } });
 }

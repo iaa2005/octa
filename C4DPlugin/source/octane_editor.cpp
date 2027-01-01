@@ -112,7 +112,7 @@ constexpr Row kCorrection[] = { { 1050, "Texture", Kind::TEXTURE }, { 1051, "Inv
 	{ 1055, "Gamma", Kind::NUMBER, 0.01, 10, 0.01 }, { 1058, "Hue", Kind::NUMBER, -1, 1, 0.01 }, { 1059, "Saturation", Kind::NUMBER, 0, 100, 0.01 }, { 1060, "Contrast", Kind::NUMBER, 0, 1000, 0.01 } };
 constexpr Row kTransform[] = { { 1268, "Rotation", Kind::NUMBER, -360, 360, 1 }, { 1275, "Lock Aspect Ratio", Kind::SWITCH }, { 1269, "Scale X", Kind::NUMBER, 0, kMany, 0.01 }, { 1270, "Scale Y", Kind::NUMBER, 0, kMany, 0.01 },
 	{ 1271, "Scale Z", Kind::NUMBER, 0, kMany, 0.01 }, { 1272, "Move X", Kind::NUMBER, -kMany, kMany, 0.01 }, { 1273, "Move Y", Kind::NUMBER, -kMany, kMany, 0.01 }, { 1274, "Move Z", Kind::NUMBER, -kMany, kMany, 0.01 } };
-constexpr Row kNoise[] = { { 1226, "Type", Kind::CHOICE, 0, 0, 0, "0:Perlin|1:Turbulence|2:Circular|3:Chips" }, { 1225, "Octaves", Kind::INTEGER, 1, 16, 1 }, { 1230, "Omega", Kind::NUMBER }, { 1228, "Power", Kind::NUMBER, 0, kMany, 0.01 },
+constexpr Row kNoise[] = { { 1226, "Type", Kind::CHOICE, 0, 0, 0, "0:Perlin|1:Turbulence|2:Circular|3:Chips|4:Voronoi" }, { 1225, "Octaves", Kind::INTEGER, 1, 16, 1 }, { 1230, "Omega", Kind::NUMBER }, { 1228, "Power", Kind::NUMBER, 0, kMany, 0.01 },
 	{ 1231, "Gamma", Kind::NUMBER, 0.01, 100, 0.01 }, { 1232, "Contrast", Kind::NUMBER, 0, 1000, 0.01 }, { 1227, "Invert", Kind::SWITCH }, { 1223, "UVW Transform", Kind::TEXTURE }, { 1224, "Projection", Kind::TEXTURE } };
 constexpr Row kTurbulence[] = { { 1222, "Octaves", Kind::INTEGER, 1, 16, 1 }, { 1234, "Omega", Kind::NUMBER }, { 1232, "Power", Kind::NUMBER, 0, kMany, 0.01 }, { 1239, "Gamma", Kind::NUMBER, 0.01, 100, 0.01 }, { 1238, "Invert", Kind::SWITCH },
 	{ 1228, "UVW Transform", Kind::TEXTURE }, { 1231, "Projection", Kind::TEXTURE } };
@@ -130,6 +130,12 @@ constexpr Row kScattering[] = { { 2024, "Density", Kind::NUMBER, 0, kMany, 0.1 }
 constexpr Row kAbsorption[] = { { 2001, "Density", Kind::NUMBER, 0, kMany, 0.1 }, { 2000, "Absorption", Kind::TEXTURE }, { 2003, "Invert Absorption", Kind::SWITCH } };
 constexpr Row kVolumeMedium[] = { { 2322, "Density", Kind::NUMBER, 0, kMany, 0.1 }, { 2320, "Absorption", Kind::TEXTURE }, { 2323, "Invert Absorption", Kind::SWITCH }, { 2324, "Scattering", Kind::TEXTURE }, { 2326, "Phase", Kind::NUMBER, -1, 1, 0.01 },
 	{ 2327, "Emission", Kind::TEXTURE } };
+constexpr Row kTiles[] = { { 1100, "File", Kind::FILE }, { 1114, "Grid X", Kind::INTEGER, 1, 4096, 1 }, { 1115, "Grid Y", Kind::INTEGER, 1, 4096, 1 }, { 1117, "Start", Kind::INTEGER, 0, 1e6, 1 }, { 1118, "Digits", Kind::INTEGER, 1, 12, 1 },
+	{ 1109, "Power", Kind::NUMBER, 0, kMany, 0.01 }, { 1102, "Gamma", Kind::NUMBER, 0.1, 8, 0.1 }, { 1104, "Invert", Kind::SWITCH }, { 1122, "Empty Tiles", Kind::COLOR }, { 1110, "UV Transform", Kind::TEXTURE }, { 1111, "Projection", Kind::TEXTURE } };
+constexpr Row kHighlight[] = { { 1204, "Instance ID", Kind::INTEGER, 0, 1e9, 1 }, { 1200, "Highlight Color", Kind::COLOR }, { 1201, "Highlight Texture", Kind::TEXTURE }, { 1202, "Regular Color", Kind::COLOR }, { 1203, "Regular Texture", Kind::TEXTURE },
+	{ 1205, "Swap Colors", Kind::SWITCH } };
+constexpr Row kCinemaNoise[] = { { 2000, "Power", Kind::NUMBER, 0, kMany, 0.01 }, { 2003, "Octaves", Kind::NUMBER, 1, 20, 0.1 }, { 2004, "Lacunarity", Kind::NUMBER, 0, 10, 0.01 }, { 2005, "Gain", Kind::NUMBER, 0, 1, 0.01 }, { 2006, "Global Scale", Kind::NUMBER, 0, kMany, 0.01 },
+	{ 2010, "Time", Kind::NUMBER, -kMany, kMany, 0.01 }, { 2014, "Seed", Kind::INTEGER, 0, 1e6, 1 }, { 2011, "Absolute", Kind::SWITCH }, { 2012, "Use 4D Noise", Kind::SWITCH }, { 2008, "Transform", Kind::TEXTURE }, { 2009, "Projection", Kind::TEXTURE } };
 constexpr Row kBitmap[] = { { BITMAPSHADER_FILENAME, "File", Kind::FILE } };
 
 constexpr Row kLight[] = { { 1161, "Enable", Kind::SWITCH }, { 1159, "Type", Kind::CHOICE, 0, 0, 0, "0:Black Body|1:Texture" }, { 1151, "Power", Kind::NUMBER, 0, kMany, 1 }, { 1152, "Temperature", Kind::NUMBER, 500, 12000, 50 }, { 1155, "Texture", Kind::TEXTURE },
@@ -162,6 +168,7 @@ constexpr Page kPages[] = {
 	page(1029512, "Color Correction", kCorrection), page(1030961, "Transform", kTransform), page(1033698, "Noise", kNoise), page(1029522, "Turbulence", kTurbulence), page(1029523, "Marble", kMarble), page(1029975, "Dirt", kDirt),
 	page(1031901, "Displacement", kDisplacement), page(1029641, "Blackbody Emission", kBlackBody), page(1029642, "Texture Emission", kTextureEmission), page(1029509, "Scattering Medium", kScattering),
 	page(1029510, "Absorption Medium", kAbsorption), page(1036940, "Volume Medium", kVolumeMedium), page(Xbitmap, "Bitmap", kBitmap),
+	page(1051204, "Image Tiles", kTiles), page(1060155, "Instance Highlight", kHighlight), page(1058853, "Cinema 4D Noise", kCinemaNoise),
 	page(1029526, "Octane Light", kLight), page(1029643, "Octane Sky", kSky), page(1029754, "Octane Daylight", kDaylight), page(1029524, "Octane Camera", kCamera), page(1035792, "Octane Fog", kFog),
 };
 

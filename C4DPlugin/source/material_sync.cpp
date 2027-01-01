@@ -4,6 +4,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <string>
 
 #include "node_materials.h"
 #include "octane_document.h"
@@ -302,6 +303,97 @@ maxon::Result<void> MaterialSync::Record(const Filename& name, Bool data, spkWra
 {
 	iferr_scope;
 	_recorded.Append(Picture{ name, data, wrap }) iferr_return;
+	return maxon::OK;
+}
+
+maxon::Result<void> MaterialSync::LoadTiles(MaterialBuild& build, UInt32 node, const Filename& file, const maxon::String& pattern,
+	const maxon::String& files, Bool linear)
+{
+	iferr_scope;
+	const auto bytes = (pattern.IsEmpty() ? file.GetString() : pattern).GetCString() iferr_return;
+	const auto list = files.GetCString() iferr_return;
+	std::string name = bytes.IsEmpty() ? "" : std::string(bytes.GetFirst(), size_t(bytes.GetCount()));
+	std::string paths = list.IsEmpty() ? "" : std::string(list.GetFirst(), size_t(list.GetCount()));
+	for (char& ch : paths)
+		if (ch == '\n')
+			ch = ';';
+	const float* grid = build.nodes[node].inputs[5].value;
+	const Int32 columns = maxon::ClampValue(Int32(grid[0]), 1, 4096), rows = maxon::ClampValue(Int32(grid[1]), 1, 4096);
+	const Int32 first = Int32(grid[2]), digits = maxon::ClampValue(Int32(grid[3]), 1, 12);
+	const Bool indexed = name.find("%i") != std::string::npos || name.find("%u") != std::string::npos || name.find("%v") != std::string::npos;
+	const Filename directory = GeFExist(file, true) ? file : file.GetDirectory();
+	auto padded = [digits](Int64 value) {
+		std::string number = std::to_string(value);
+		if (number.size() < size_t(digits))
+			number.insert(0, size_t(digits) - number.size(), '0');
+		return number;
+	};
+	size_t pos = name.find("<UDIM>"), width = 6;
+	if (pos == std::string::npos)
+	{
+		pos = name.find('#');
+		if (pos != std::string::npos)
+			width = name.find_first_not_of('#', pos) - pos;
+		else
+		{
+			const size_t end = name.find_last_of("0123456789");
+			if (end != std::string::npos)
+			{
+				pos = name.find_last_not_of("0123456789", end) + 1;
+				width = end + 1 - pos;
+			}
+		}
+	}
+	build.nodes[node].firstTile = UInt32(build.nodes.GetCount());
+	size_t start = 0;
+	for (Int32 i = 0; i < columns * rows; ++i)
+	{
+		std::string path;
+		if (!paths.empty())
+		{
+			if (start > paths.size())
+				break;
+			const size_t end = paths.find(';', start);
+			path = paths.substr(start, end - start);
+			start = end == std::string::npos ? paths.size() + 1 : end + 1;
+			if (!path.empty() && path.back() == '\r')
+				path.pop_back();
+		}
+		else if (indexed)
+		{
+			path = name;
+			for (const char* token : { "%i", "%u", "%v" })
+			{
+				const Int32 index = token[1] == 'u' ? i % columns : token[1] == 'v' ? i / columns : i;
+				for (size_t j = path.find(token); j != std::string::npos; j = path.find(token, j + 1))
+					path.replace(j, 2, padded(Int64(first) + index));
+			}
+		}
+		else if (pos != std::string::npos)
+			path = std::string(name).replace(pos, width, padded(Int64(first) + i));
+		else if (i == 0)
+			path = name;
+		else
+			break;
+		if (path.empty())
+			continue;
+		Filename candidate(String(path.c_str(), STRINGENCODING::UTF8)), resolved;
+		if (!candidate.GetDirectory().IsPopulated())
+			candidate = directory + candidate;
+		if (!GeFExist(candidate))
+		{
+			if (!GenerateTexturePath(_doc ? _doc->GetDocumentPath() : Filename(), candidate.GetFile(), Filename(), &resolved) || !GeFExist(resolved))
+				continue;
+			candidate = resolved;
+		}
+		const UInt32 picture = GetPicture(candidate, linear, SPK_WRAP_CLAMP) iferr_return;
+		if (picture == SPK_NONE)
+			continue;
+		const UInt32 tile = build.Add(SPK_NODE_IMAGE) iferr_return;
+		build.nodes[tile].variant = UInt32(i);
+		build.nodes[tile].texture = picture;
+		++build.nodes[node].tileCount;
+	}
 	return maxon::OK;
 }
 

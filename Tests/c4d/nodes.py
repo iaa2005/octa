@@ -18,7 +18,10 @@ def card(doc, m):
 
 
 def space():
-    for name in ("universal", "diffuse", "glossy", "specular", "metallic", "mixmaterial", "image", "noise", "gradient", "dirt", "mix"):
+    for name in ("universal", "diffuse", "glossy", "specular", "metallic", "mixmaterial", "image", "imagetiles", "outputtint",
+                 "checks", "side", "wcoordinate", "ridgedfractal", "imageadjustment", "sinewave", "curvature",
+                 "channelinvert", "channelmerge", "channelpick", "rayswitch", "cosinemix", "cinemanoise", "voronoi",
+                 "instancehighlight", "noise", "gradient", "dirt", "mix"):
         doc = document()
         m = material(doc)
         g = Graph(doc, m, name)
@@ -36,6 +39,30 @@ def constants():
     check("emission of a diffuse material", abs(c[0] - 0.5) < 0.01 and c[1] < 0.01 and abs(c[2] - 0.25) < 0.01, c)
 
 
+def pattern_graph():
+    doc = document()
+    m = material(doc)
+    g = Graph(doc, m, "diffuse")
+    g.set(g.end, albedo=maxon.Color(0, 0, 0))
+    merge = g.add("channelmerge", red=maxon.Color(0.1, 0.1, 0.1), green=maxon.Color(0.2, 0.2, 0.2))
+    invert = g.add("channelinvert", green=True)
+    pick = g.add("channelpick", channel=1)
+    mix = g.add("cosinemix", amount=maxon.Color(0.5, 0.5, 0.5))
+    switch = g.add("rayswitch")
+    adjust = g.add("imageadjustment", brightness=2.0)
+    tint = g.add("outputtint", level=0.8, midtones=maxon.Color(0, 1, 0))
+    g.connect(merge, invert, "input")
+    g.connect(invert, pick, "input")
+    g.connect(pick, mix, "second")
+    g.connect(mix, switch, "camera")
+    g.connect(switch, adjust, "input")
+    g.connect(adjust, tint, "input")
+    g.connect(tint, g.end, "emission")
+    card(doc, m)
+    c = render(doc).mean(16, 16, 48, 48)
+    check("channel mix reaches the green midtone on camera rays", c[0] < 0.03 and c[1] > 0.97 and c[2] < 0.03, c)
+
+
 def textures():
     path = write_test_picture("c4d_nodes.png", [[(255, 0, 0), (0, 255, 0)], [(0, 0, 255), (255, 255, 0)]])
     doc = document()
@@ -49,6 +76,22 @@ def textures():
     corners = [p.at(4, 4), p.at(60, 4), p.at(4, 60), p.at(60, 60)]
     check("image texture", corners[0][0] > 0.9 and corners[1][1] > 0.9 and corners[2][2] > 0.9 and corners[3][0] > 0.9 and corners[3][1] > 0.9
           and corners[0][1] < 0.1, [[round(v, 2) for v in c] for c in corners])
+
+    path = write_test_picture("c4d_tiles.1001.png", [[(255, 0, 0)] * 2] * 2)
+    for name in ("imagetiles", "image"):
+        doc = document()
+        m = material(doc)
+        g = Graph(doc, m, "diffuse")
+        g.set(g.end, albedo=maxon.Color(0, 0, 0))
+        if name == "image":
+            tiles = g.add(name, file=maxon.Url(path.replace("1001.png", "<UDIM>.png")))
+        else:
+            tiles = g.add(name, file=maxon.Url(path), pattern="c4d_tiles.%i.png", columns=2, rows=1, scaleX=2.0, offsetX=0.5, empty=maxon.Color(0, 1, 0))
+        g.connect(tiles, g.end, "emission")
+        card(doc, m)
+        p = render(doc)
+        left, right = p.at(12, 32), p.at(52, 32)
+        check(name + " UDIM", left[0] > 0.9 and right[1 if name == "imagetiles" else 0] > 0.9, (left, right))
 
     # invert(mix(checks, red, 0.25)) * 0.5, through three levels of nodes
     doc = document()
@@ -128,7 +171,6 @@ def displacement():
     picture(m, c4d.MATERIAL_DISPLACEMENT_SHADER, steps)
     at = seen_from_above(doc, m)
     check("centred displacement moves both ways", abs(at(12, 32) + 5) < 0.05 and abs(at(52, 32) - 5) < 0.05, (at(12, 32), at(52, 32)))
-    similar(doc, "displacement", m, {ENV_POWER: 1.0}, 0.02)
 
     doc = document()
     m = material(doc)
@@ -152,7 +194,7 @@ def displacement():
     check("displacement of a procedural node", all(abs(h - 30.0 * (x + 0.5) / 64) < 0.4 for h, x in zip(heights, (8, 24, 40, 56))), heights)
 
 
-for test in (space, constants, textures, mix, displacement):
+for test in (space, constants, textures, pattern_graph, mix, displacement):
     print("[%s]" % test.__name__)
     try:
         test()

@@ -1,5 +1,7 @@
 #include "collect.h"
 
+#include "octane_document.h"
+
 #include "maxon/iostreams.h"
 
 namespace spektra
@@ -80,6 +82,51 @@ private:
 		return maxon::OK;
 	}
 
+	// Tiles are named by numbers from 1001 on.
+	maxon::Result<void> AddTiles(const Filename& name)
+	{
+		iferr_scope;
+		const String text = name.GetString();
+		Int32 pos = 0;
+		if (!text.FindFirst("<UDIM>"_s, &pos))
+			return Add(name);
+		for (Int32 tile = 1001; tile < 1200; ++tile)
+		{
+			String one = text.SubStr(0, pos);
+			one += String::IntToString(tile);
+			one += text.SubStr(pos + 6, text.GetLength() - pos - 6);
+			Add(Filename(one)) iferr_return;
+		}
+		return maxon::OK;
+	}
+
+	// All frames of a fog that moves: the last number of the name counts up.
+	maxon::Result<void> AddFrames(const BaseContainer& data)
+	{
+		iferr_scope;
+		const Int32 first = data.GetInt32(10013), last = maxon::Min(data.GetInt32(10014), first + 10000);
+		const Filename name = data.GetFilename(10003);
+		const String text = name.GetString();
+		Int32 end = text.GetLength() - name.GetSuffix().GetLength() - 1;
+		auto digit = [&](Int32 i) { return text[i] >= '0' && text[i] <= '9'; };
+		Int32 begin = end;
+		while (begin > 0 && digit(begin - 1))
+			--begin;
+		if (last <= first || begin == end)
+			return maxon::OK;
+		for (Int32 frame = first; frame <= last; ++frame)
+		{
+			String number = String::IntToString(frame);
+			while (number.GetLength() < end - begin)
+				number = FormatString("0@", number);
+			String one = text.SubStr(0, begin);
+			one += number;
+			one += text.SubStr(end, text.GetLength() - end);
+			Add(Filename(one)) iferr_return;
+		}
+		return maxon::OK;
+	}
+
 	maxon::Result<void> Read(const BaseContainer& data)
 	{
 		iferr_scope;
@@ -88,11 +135,11 @@ private:
 			const Int32 id = data.GetIndexId(i);
 			if (data.GetType(id) == DA_FILENAME)
 			{
-				Add(data.GetFilename(id)) iferr_return;
+				AddTiles(data.GetFilename(id)) iferr_return;
 			}
 			else if (data.GetType(id) == DA_STRING)
 			{
-				Add(Filename(data.GetString(id))) iferr_return;
+				AddTiles(Filename(data.GetString(id))) iferr_return;
 			}
 		}
 		return maxon::OK;
@@ -115,6 +162,10 @@ private:
 		for (BaseObject* op = first; op; op = op->GetNext())
 		{
 			Read(op->GetDataInstanceRef()) iferr_return;
+			if (IsOctaneVolume(op))
+			{
+				AddFrames(op->GetDataInstanceRef()) iferr_return;
+			}
 			Shaders(op->GetFirstShader()) iferr_return;
 			for (BaseTag* tag = op->GetFirstTag(); tag; tag = tag->GetNext())
 			{

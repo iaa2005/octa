@@ -7,6 +7,8 @@
 // goes up to the full size in steps as soon as the edits stop.
 #include "live_viewer.h"
 
+#include <filesystem>
+
 #include "c4d_symbols.h"
 #include "collect.h"
 #include "gpu_monitor.h"
@@ -1957,7 +1959,10 @@ void LiveViewerDialog::Execute(Action action, Int32 value)
 		case Action::SCALE: _scale = maxon::ClampValue(value * 0.01, 0.1, 4.0); break;
 		case Action::FILM_REGION: _filmRegion = value != 0; break;
 		case Action::MOTION_BLUR: _motionBlur = value != 0; break;
-		case Action::AUTO_EXPOSURE: _autoExposure = value != 0; break;
+		case Action::AUTO_EXPOSURE:
+			_autoExposure = value != 0;
+			_dirty = true;
+			break;
 		case Action::HOLD: _hold = value; break;
 		case Action::STORE: StorePicture(); return;
 		case Action::COMPARE:
@@ -2256,11 +2261,18 @@ void LiveViewerDialog::FollowSaving()
 {
 	BaseDocument* doc = GetActiveDocument();
 	const Filename name = doc->GetDocumentPath() + doc->GetDocumentName();
-	LocalFileTime time;
-	if (!doc->GetDocumentPath().IsPopulated() || !GeGetFileTime(name, GE_FILETIME_MODIFIED, &time))
+	if (!doc->GetDocumentPath().IsPopulated())
 		return;
 	const maxon::String path = name.GetString();
-	const UInt64 file = UInt64(path.GetHashCode()), stamp = spektra::HashBytes(&time, SIZEOF(time), file);
+	iferr (const maxon::BaseArray<Char> bytes = path.GetCString())
+		return;
+	// Cinema 4D itself only tells the second.
+	std::error_code missing;
+	const std::filesystem::file_time_type time = std::filesystem::last_write_time(std::filesystem::u8path(bytes.GetFirst(), bytes.GetFirst() + bytes.GetCount()), missing);
+	if (missing)
+		return;
+	const Int64 ticks = Int64(time.time_since_epoch().count());
+	const UInt64 file = UInt64(path.GetHashCode()), stamp = spektra::HashBytes(&ticks, SIZEOF(ticks), file);
 	// Opening a scene copies nothing.
 	const Bool saved = file == _watchedFile && stamp != _watchedStamp;
 	_watchedFile = file;
