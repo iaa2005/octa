@@ -368,6 +368,7 @@ public:
 
 	void setTables(const SceneTables& tables) override
 	{
+		forgetSpeed();
 		if (tables.features != features_)
 		{
 			linkPipeline(graphs_, tables.features);
@@ -401,8 +402,12 @@ public:
 
 	void beginAccumulation(const gpu::FrameRecord& parameters, const std::vector<gpu::CameraRecord>& cameraKeys) override
 	{
+		const uint32_t builds = blasBuilds_;
 		buildAcceleration();
 		pipeline_.bindTopLevel(builder_.topLevel());
+		// What was measured with an empty scene says nothing about a large one.
+		if (builds != blasBuilds_ || parameters.kernel != kernel_ || parameters.maxDepth != lastFrame_.maxDepth)
+			forgetSpeed();
 
 		uint32_t layers = 0;
 		for (uint32_t layer : parameters.aovLayer)
@@ -498,7 +503,13 @@ public:
 				resumeRow_ = row;
 				return false;
 			}
-			const double fitting = raysPerSecond_ > 0.0 ? raysPerSecond_ * target / regionWidth_ : std::max(regionHeight_ / 16.0, 1.0);
+			// The sky is quick and the ground below it is not, so the slowest place known limits every piece. Windows resets
+			// a device that is busy for two seconds.
+			double speed = raysPerSecond_;
+			for (double slow : { slowest_, lastSlowest_ })
+				if (slow > 0.0)
+					speed = std::min(speed, slow * 4.0);
+			const double fitting = (speed > 0.0 ? speed * target : 4096.0) / regionWidth_;
 			uint32_t rows = std::clamp(uint32_t(std::min(fitting, 1e6)), 1u, regionHeight_ - row);
 			// No tiny remainder: it would cost as much as a whole piece.
 			if (regionHeight_ - row - rows < rows / 4)
@@ -516,8 +527,10 @@ public:
 			// Slower than expected counts at once, faster only gradually.
 			const double rate = double(rows) * regionWidth_ / std::max(elapsed, 1e-6);
 			raysPerSecond_ = raysPerSecond_ > 0.0 ? std::min(rate, raysPerSecond_ * 2.0) : rate;
+			slowest_ = slowest_ > 0.0 ? std::min(slowest_, rate) : rate;
 			row += rows;
 		}
+		lastSlowest_ = std::exchange(slowest_, 0.0);
 		learnLights(sampleIndex);
 		if (kernel_ == gpu::kKernelPmc)
 			return renderMutations(sampleIndex, 0, cancel);
@@ -1036,6 +1049,8 @@ private:
 		return input;
 	}
 
+	void forgetSpeed() { raysPerSecond_ = slowest_ = lastSlowest_ = 0.0; }
+
 	void buildAcceleration()
 	{
 		std::vector<Geometry*> pending;
@@ -1161,7 +1176,8 @@ private:
 	GraphTable graphs_;
 	double submitSeconds_ = kDefaultSubmitSeconds;
 	double submitOverhead_ = 0.0;
-	double raysPerSecond_ = 0.0;
+	double raysPerSecond_ = 0.0;                            // of the last pieces
+	double slowest_ = 0.0, lastSlowest_ = 0.0;              // pieces of this sample and the one before
 	uint32_t resumeSample_ = SPK_NONE, resumeRow_ = 0;     // where a cancelled sample goes on
 	std::unique_ptr<PostProcessor> post_;
 	Buffer pick_;

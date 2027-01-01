@@ -11,7 +11,8 @@ namespace
 // Limits per submission. They bound scratch memory and keep each submission far below the
 // operating system's GPU watchdog.
 constexpr VkDeviceSize kBatchScratch = 256ull << 20;
-constexpr uint64_t kBatchPrimitives = 4'000'000;
+constexpr uint64_t kBatchPrimitives = 1'000'000;
+constexpr VkDeviceSize kBatchCopy = 64ull << 20;
 
 struct Description
 {
@@ -223,17 +224,24 @@ std::vector<AccelerationStructure> AccelerationBuilder::buildBottomLevel(size_t 
 				compacted[i] = AccelerationStructure(device_, residency_.allocatePinned(compactSizes[i],
 					VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR), compactSizes[i],
 					VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR);
-			device_.submit([&](VkCommandBuffer commands) {
-				for (uint32_t i = 0; i < queryCount; ++i)
-				{
-					VkCopyAccelerationStructureInfoKHR copy{ VK_STRUCTURE_TYPE_COPY_ACCELERATION_STRUCTURE_INFO_KHR };
-					copy.src = compactable[i];
-					copy.dst = compacted[i].handle();
-					copy.mode = VK_COPY_ACCELERATION_STRUCTURE_MODE_COMPACT_KHR;
-					device_.rt().cmdCopy(commands, &copy);
-				}
-				buildBarrier(commands);
-			});
+			// Memory the device touches for the first time is slow, so a large scene is copied in several steps.
+			for (uint32_t first = 0, last = 0; first < queryCount; first = last)
+			{
+				VkDeviceSize copied = 0;
+				while (last < queryCount && (last == first || copied + compactSizes[last] <= kBatchCopy))
+					copied += compactSizes[last++];
+				device_.submit([&](VkCommandBuffer commands) {
+					for (uint32_t i = first; i < last; ++i)
+					{
+						VkCopyAccelerationStructureInfoKHR copy{ VK_STRUCTURE_TYPE_COPY_ACCELERATION_STRUCTURE_INFO_KHR };
+						copy.src = compactable[i];
+						copy.dst = compacted[i].handle();
+						copy.mode = VK_COPY_ACCELERATION_STRUCTURE_MODE_COMPACT_KHR;
+						device_.rt().cmdCopy(commands, &copy);
+					}
+					buildBarrier(commands);
+				});
+			}
 			for (uint32_t i = 0; i < queryCount; ++i)
 				result[compactableIndex[i]] = std::move(compacted[i]);
 		}

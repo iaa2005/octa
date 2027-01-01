@@ -2010,6 +2010,10 @@ void Renderer::processImage(const spkPostSettings& settings, float* rgba, size_t
 	input.samples = samples_;
 	input.camera = frame_.camera;
 	input.settings = settings;
+	input.regionX = frame_.regionX;
+	input.regionY = frame_.regionY;
+	input.regionWidth = frame_.regionWidth;
+	input.regionHeight = frame_.regionHeight;
 	std::vector<gpu::float4> color;
 	if (settings.denoiser == SPK_DENOISER_OIDN)
 	{

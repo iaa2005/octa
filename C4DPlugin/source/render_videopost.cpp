@@ -3,6 +3,7 @@
 #include "c4d_symbols.h"
 #include "plugin_ids.h"
 #include "octane_document.h"
+#include "engine_loader.h"
 #include "render_options.h"
 #include "vpspektra.h"
 
@@ -201,8 +202,19 @@ public:
 		// its own tiles afterwards and overwrites the picture.
 		if (vps->vd)
 			vps->vd->SkipRenderProcess();
-		iferr (Render(node, vps))
+		// A card that was reset renders again with smaller pieces of work, once.
+		iferr (Render(node, vps, 0.0))
 		{
+			if (spektra::IsEngineLoaded() && spektra::DeviceLost())
+			{
+				GePrint(FormatString("Octa: @. Rendering starts again.", err));
+				iferr (Render(node, vps, 0.015))
+				{
+					GePrint(FormatString("Octa: @", err));
+					return RENDERRESULT::FAILED;
+				}
+				return RENDERRESULT::OK;
+			}
 			GePrint(FormatString("Octa: @", err));
 			return err.IsInstanceOf<maxon::OutOfMemoryError>() ? RENDERRESULT::OUTOFMEMORY : RENDERRESULT::FAILED;
 		}
@@ -217,7 +229,7 @@ private:
 		Bool light;
 	};
 
-	maxon::Result<void> Render(BaseVideoPost* node, VideoPostStruct* vps)
+	maxon::Result<void> Render(BaseVideoPost* node, VideoPostStruct* vps, Float64 pieceSeconds)
 	{
 		iferr_scope;
 		VPBuffer* target = vps->render->GetBuffer(VPBUFFER_RGBA, NOTOK);
@@ -230,6 +242,10 @@ private:
 		// One engine per render: material previews and Picture Viewer jobs may overlap.
 		spkEngine engine = spektra::CreateEngine(options.memoryLimit) iferr_return;
 		finally { spkDestroyEngine(engine); };
+		if (pieceSeconds > 0.0)
+		{
+			spektra::Check(spkSetInteractive(engine, 0, pieceSeconds)) iferr_return;
+		}
 
 		spkRenderSettings image = {};
 		image.width = UInt32(width);

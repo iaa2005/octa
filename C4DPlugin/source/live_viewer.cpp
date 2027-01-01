@@ -272,6 +272,7 @@ public:
 	Bool data = false;              // an information channel instead of light
 	Rectangle region;
 	Bool filmRegion = false;        // black outside the region
+	Bool lost = false;              // the graphics card was reset, the engine is of no use any more
 	View view = View::DOCUMENT;
 	Int32 samples = 0;
 	Float seconds = 0.0;
@@ -353,7 +354,10 @@ public:
 					const spkResult result = spkRender(engine, 1);
 					const Float64 elapsed = GeGetMilliSeconds() - start;
 					if (result != SPK_OK && result != SPK_CANCELLED)
+					{
 						error = String(spkGetLastError(), STRINGENCODING::UTF8);
+						lost = spektra::DeviceLost();
+					}
 					seconds += elapsed * 0.001;
 					spkGetStats(engine, &stats);
 					samples = Int32(stats.samples);
@@ -370,7 +374,10 @@ public:
 				{
 					const Float64 start = GeGetMilliSeconds();
 					iferr (Develop(samples >= maxSamples || paused.LoadAcquire()))
+					{
 						error = err.ToString();
+						lost = spektra::DeviceLost();
+					}
 					spkGetStats(engine, &stats);
 					develop = false;
 					shown = GeGetMilliSeconds();
@@ -817,6 +824,8 @@ private:
 	Bool _filmRegion = false;
 	Tool _tool = Tool::NONE;
 	maxon::String _error;
+	Int32 _losses = 0;              // resets of the graphics card within a short time
+	Float64 _lastLoss = 0.0;
 	maxon::String _deviceName;
 
 	maxon::BaseArray<maxon::UniqueRef<StoredPicture>> _stored;
@@ -2057,9 +2066,10 @@ maxon::Result<void> LiveViewerDialog::Create(BaseDocument* doc)
 	_options = spektra::ReadDocumentOptions(doc);
 	_thread.engine = spektra::CreateEngine(_options.memoryLimit, false, true) iferr_return;
 	// Short pieces of work: the engine lets go quickly, and the desktop stays smooth.
-	spektra::Check(spkSetInteractive(_thread.engine, 1, 0.012)) iferr_return;
+	spektra::Check(spkSetInteractive(_thread.engine, 1, 0.012 / (1 + _losses))) iferr_return;
 	_thread.oidn = spektra::GetOidnPath() iferr_return;
 	_thread.error = maxon::String();
+	_thread.lost = false;
 	_thread.samples = 0;
 	_sync = NewObj(spektra::SceneSync, _thread.engine) iferr_return;
 	_settings = {};
@@ -2193,6 +2203,22 @@ void LiveViewerDialog::Timer(const BaseContainer& msg)
 			Start();
 			return;
 		}
+		if (_thread.lost)
+		{
+			// Everything on the card is gone. A new engine gets the scene again, with smaller pieces of work.
+			if (now - _lastLoss > 120000.0)
+				_losses = 0;
+			_lastLoss = now;
+			if (_losses < 3)
+			{
+				++_losses;
+				GePrint("Octa: the graphics card stopped responding and was restarted. The Live Viewer starts again."_s);
+				Stop();
+				Start();
+				return;
+			}
+			_error = _thread.error;
+		}
 		// The viewport evaluates and draws the document in threads of its own. Reading the scene
 		// has to wait for them, or stop them when they take long; anything else corrupts memory.
 		Bool free = true;
@@ -2225,6 +2251,7 @@ void LiveViewerDialog::Timer(const BaseContainer& msg)
 				iferr (Synchronize(doc))
 				{
 					_error = err.GetMessage();
+					_thread.lost = _thread.lost || spektra::DeviceLost();
 					_thread.maxSamples = 0;
 				}
 				else

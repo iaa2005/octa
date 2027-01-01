@@ -1,6 +1,7 @@
 #include "node_preview.h"
 
 #include "node_materials.h"
+#include "engine_loader.h"
 #include "render_options.h"
 
 #include "maxon/nodesgraph.h"
@@ -293,7 +294,16 @@ public:
 			return maxon::OK;
 		++_iteration;
 		maxon::BaseArray<float> pixels;
-		_subject.Render(_size, _subject.IsMaterial() ? 8u << _iteration : 8u, pixels) iferr_return;
+		const UInt32 samples = _subject.IsMaterial() ? 8u << _iteration : 8u;
+		iferr (_subject.Render(_size, samples, pixels))
+		{
+			if (!IsEngineLoaded() || !DeviceLost())
+				return err;
+			// The graphics card was reset: the next engine draws it.
+			FreePreviewEngine();
+			g_preview.failed = false;
+			_subject.Render(_size, samples, pixels) iferr_return;
+		}
 
 		_result = NewObj(maxon::nodes::SamplesFloat32) iferr_return;
 		_result->Resize(_size.x * _size.y) iferr_return;

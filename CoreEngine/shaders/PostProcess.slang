@@ -337,6 +337,14 @@ void postProcess(uint3 id : SV_DispatchThreadID)
 		case kPostUp: result = k.share < 0.0 ? pass.tent(p) + (k.bloom != nullptr ? k.bloom[i] : float4(0.0)) : lerp(pass.tent(p), k.bloom[i], k.share); break;
 		case kPostStreak: result = pass.streak(p); break;
 		case kPostImager: result = pass.imager(p); break;
+		case kPostSurround:
+		{
+			// The picture around may be from a moment when it was drawn smaller.
+			bool inside = all(id.xy >= uint2(k.regionX, k.regionY)) && all(id.xy < uint2(k.regionX + k.regionWidth, k.regionY + k.regionHeight));
+			uint2 from = min(uint2((float2(id.xy) + 0.5) * float2(k.sourceWidth, k.sourceHeight) / float2(k.width, k.height)), uint2(k.sourceWidth, k.sourceHeight) - 1u);
+			result = inside ? k.source[i] : k.history[from.y * k.sourceWidth + from.x];
+			break;
+		}
 		case kPostNormals:
 		{
 			float4 n = k.normal[i];

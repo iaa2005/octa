@@ -1,6 +1,8 @@
 // Small helpers shared by the translators.
 #pragma once
 
+#include <cstring>
+
 #include "c4d.h"
 
 #include "spektra/spektra.h"
@@ -13,6 +15,12 @@ inline maxon::Result<void> Check(spkResult result)
 	if (result == SPK_OK)
 		return maxon::OK;
 	return maxon::IllegalStateError(MAXON_SOURCE_LOCATION, String(spkGetLastError(), STRINGENCODING::UTF8));
+}
+
+// Whether the engine failed because its graphics card was reset. Only a new engine helps then.
+inline Bool DeviceLost()
+{
+	return std::strstr(spkGetLastError(), "DEVICE_LOST") != nullptr;
 }
 
 // Files the plugin writes. The installer creates a folder "user" next to the plugin so that everything is

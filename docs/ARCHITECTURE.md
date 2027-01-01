@@ -132,6 +132,19 @@ Tested on AMD Radeon 780M and Intel Arc (Core Ultra 7 155H, driver 101.8826). Wh
 - No division by zero where infinity is meant: rays exactly along an axis missed the bounds of volumes, see `inverseDirection()`.
 - Patience: it compiles the full path tracer for three to four minutes, once per version. The result is kept in the pipeline cache. Scenes that only need shadow catchers, softened caustics and shadows through glass, as in KOMPAS-3D, take a lighter one that is ready in 73 seconds.
 
+### A card that is reset
+
+Windows resets a graphics card that works on one submission for about two seconds, and everything on it is lost (`VK_ERROR_DEVICE_LOST`).
+
+- Samples are traced in pieces of a given time. A changed scene starts with a small piece, because the speed of the last scene says nothing about it, and the slowest place of the last sample limits all pieces of the next.
+- Structures are built and compacted in groups.
+- Submissions longer than 0.3 seconds are written to the log with their place in the source.
+- If it happens anyway, the Live Viewers of Cinema 4D and KOMPAS-3D start a new engine up to three times, a final render and a thumbnail once, with smaller pieces. `SPEKTRA_TEST_DEVICE_LOST=45` lets the 45th submission fail to try that.
+
+### Render regions
+
+Only the region is traced, but bloom, glow, glare and veil need the whole picture. The post processor keeps the last whole picture before the imager and puts the region into it.
+
 ## Octane data in .c4d files
 
 Cinema 4D keeps the parameters of plugins it does not have. `octane_document.cpp` reads them by number: the materials (1029501 and the separate mix, composite, portal, clipping and shadow catcher types), their textures, and the tags of lights (1029526), sky (1029643), daylight (1029754) and camera (1029524). OTOY does not document the numbers. They come from comparing scenes and from the open [renderEngine](https://github.com/DunHouGo/renderEngine) wrapper.

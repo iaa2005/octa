@@ -236,7 +236,11 @@ bool Renderer::preparing() const
 
 void Renderer::start()
 {
-	const unsigned long fault = guarded("the render thread", [](void* self) { static_cast<Renderer*>(self)->run(); }, this);
+	const unsigned long fault = guarded("the render thread", [](void* self) { 
+		// A card that was reset needs a new engine. It gets smaller pieces of work.
+		for (int attempt = 0; static_cast<Renderer*>(self)->run(0.012 / (1 + attempt)) && attempt < 3; ++attempt)
+			writeLog("starting again after the graphics card was reset");
+	}, this);
 	if (!fault)
 		return;
 	// The engine is left as it is: closing it could fail again.
@@ -247,9 +251,10 @@ void Renderer::start()
 	changed_();
 }
 
-void Renderer::run()
+bool Renderer::run(double pieceSeconds)
 {
 	spkEngine engine = nullptr;
+	bool lost = false;
 	try
 	{
 		spkEngineDesc desc{};
@@ -268,7 +273,7 @@ void Renderer::run()
 		if (spkCreateEngine(&desc, &engine) != SPK_OK)
 			throw std::runtime_error(spkGetLastError());
 		writeLog("the engine is ready");
-		spkSetInteractive(engine, 1, 0.012);
+		spkSetInteractive(engine, 1, pieceSeconds);
 		engine_ = engine;
 		SceneBuilder scene(engine);
 		bool ready = false, moving = false, partial = false, first = true;
@@ -396,15 +401,19 @@ void Renderer::run()
 	catch (const std::exception& e)
 	{
 		writeLog(std::string("error: ") + e.what());
+		lost = std::string_view(e.what()).find("DEVICE_LOST") != std::string_view::npos;
 		{
 			std::lock_guard lock(mutex_);
 			error_ = e.what();
+			newModel_ = model_ != nullptr;
+			newView_ = newOptions_ = newSize_ = true;
 		}
 		changed_();
 	}
 	engine_ = nullptr;
 	if (engine)
 		spkDestroyEngine(engine);
+	return lost && !stop_;
 }
 
 void Renderer::develop(SceneBuilder&, bool final)

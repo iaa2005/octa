@@ -37,6 +37,8 @@ private:
 	std::vector<Buffer> pyramid_;       // reduced copies, then the same sizes going back up
 	std::vector<VkExtent2D> levels_;
 	Buffer bloom_, glare_, glow_;
+	Buffer whole_;                      // the last picture before the imager, for the light a render region gets from outside
+	uint32_t wholeWidth_ = 0, wholeHeight_ = 0;
 	gpu::CameraRecord camera_{};
 	gpu::CameraRecord historyCamera_{};
 	uint32_t samples_ = 0;

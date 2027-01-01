@@ -127,6 +127,7 @@ struct PostInput
 	uint32_t samples = 1;
 	gpu::CameraRecord camera{};
 	spkPostSettings settings{};
+	uint32_t regionX = 0, regionY = 0, regionWidth = 0, regionHeight = 0;   // what was rendered of the picture
 };
 
 struct BackendStats

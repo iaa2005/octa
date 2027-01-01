@@ -529,6 +529,7 @@ SPK_CONST kPostUp = 6u;
 SPK_CONST kPostStreak = 7u;
 SPK_CONST kPostImager = 8u;
 SPK_CONST kPostNormals = 9u;          // film sums -> normal as long as the sample count, distance
+SPK_CONST kPostSurround = 10u;        // puts the last whole picture around the render region
 
 struct PostConstants
 {
@@ -572,6 +573,8 @@ struct PostConstants
 	float veilStrength;
 	uint filmGammaFirst;
 	uint linearResponse;
+	uint regionX, regionY;          // the rendered rectangle
+	uint regionWidth, regionHeight;
 	float4 filmCurve[6];            // brightness at (i / 20)^2, i = 0..20
 };
 
@@ -596,6 +599,6 @@ static_assert(sizeof(LightGroup) == 16);
 static_assert(sizeof(DeepSlot) == 32);
 static_assert(sizeof(FrameRecord) == 672);
 static_assert(sizeof(DispatchConstants) == 16);
-static_assert(sizeof(PostConstants) == 512);
+static_assert(sizeof(PostConstants) == 528);
 }
 #endif

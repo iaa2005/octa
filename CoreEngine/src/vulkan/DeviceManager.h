@@ -9,6 +9,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <source_location>
 #include <string>
 #include <vector>
 
@@ -156,13 +157,14 @@ public:
 	// Memory this process may still use on the device according to the driver.
 	uint64_t queryBudget() const;
 
-	// Records commands, submits them, and waits for completion.
+	// Records commands, submits them, and waits for completion. Windows resets a device that works on one submission for
+	// about two seconds, so long ones are written down.
 	template <typename Record>
-	void submit(Record&& record)
+	void submit(Record&& record, const std::source_location place = std::source_location::current())
 	{
 		VkCommandBuffer commands = begin();
 		record(commands);
-		endAndWait(commands);
+		endAndWait(commands, place);
 	}
 
 	// Copies host data into any buffer, directly when it is mapped. Otherwise the copy becomes the
@@ -177,7 +179,7 @@ public:
 
 private:
 	VkCommandBuffer begin();
-	void endAndWait(VkCommandBuffer commands);
+	void endAndWait(VkCommandBuffer commands, const std::source_location& place);
 
 	std::shared_ptr<DeviceManager> manager_;
 	GpuInfo gpu_;

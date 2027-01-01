@@ -2,7 +2,11 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <string_view>
 
 namespace spektra::vk
 {
@@ -105,7 +109,8 @@ void check(VkResult result, const char* what)
 	if (result == VK_ERROR_OUT_OF_DEVICE_MEMORY || result == VK_ERROR_OUT_OF_HOST_MEMORY)
 		code = SPK_ERROR_OUT_OF_MEMORY;
 	else if (result == VK_ERROR_DEVICE_LOST)
-		code = SPK_ERROR_DEVICE_LOST;
+		throw Error(SPK_ERROR_DEVICE_LOST, std::string("the graphics card stopped responding and its driver was restarted (") + what
+			+ ": VK_ERROR_DEVICE_LOST)");
 	throw Error(code, std::string(what) + " failed: " + resultName(result)
 		+ " (" + std::to_string(int(result)) + ")");
 }
@@ -496,8 +501,16 @@ VkCommandBuffer Device::begin()
 	return commands_;
 }
 
-void Device::endAndWait(VkCommandBuffer commands)
+void Device::endAndWait(VkCommandBuffer commands, const std::source_location& place)
 {
+	const auto start = std::chrono::steady_clock::now();
+	const auto where = [&] {
+		const std::string_view file = place.file_name();
+		char text[160];
+		std::snprintf(text, sizeof(text), "%.1f s at %s:%u", std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(),
+			std::string(file.substr(file.find_last_of("\\/") + 1)).c_str(), unsigned(place.line()));
+		return std::string(text);
+	};
 	check(vkEndCommandBuffer(commands), "vkEndCommandBuffer");
 	VkCommandBufferSubmitInfo buffer{ VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO };
 	buffer.commandBuffer = commands;
@@ -505,7 +518,17 @@ void Device::endAndWait(VkCommandBuffer commands)
 	submit.commandBufferInfoCount = 1;
 	submit.pCommandBufferInfos = &buffer;
 	check(vkQueueSubmit2(queue_, 1, &submit, fence_), "vkQueueSubmit2");
-	check(vkWaitForFences(device_, 1, &fence_, VK_TRUE, UINT64_MAX), "vkWaitForFences");
+	VkResult waited = vkWaitForFences(device_, 1, &fence_, VK_TRUE, UINT64_MAX);
+	// For tests: the submission with this number, counted over all devices, seems to lose its device.
+	static const int lost = std::getenv("SPEKTRA_TEST_DEVICE_LOST") ? std::atoi(std::getenv("SPEKTRA_TEST_DEVICE_LOST")) : 0;
+	static std::atomic<int> submissions = 0;
+	if (lost > 0 && ++submissions == lost)
+		waited = VK_ERROR_DEVICE_LOST;
+	if (waited < 0)
+		manager_->log(true, std::string("the GPU gave up after ") + where());
+	check(waited, "vkWaitForFences");
+	if (std::chrono::steady_clock::now() - start > std::chrono::milliseconds(300))
+		manager_->log(false, "a long piece of work: " + where());
 	check(vkResetFences(device_, 1, &fence_), "vkResetFences");
 	stagingUsed_ = 0;
 }

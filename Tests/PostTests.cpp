@@ -291,10 +291,49 @@ void testBloom()
 	expect(along > 10 * std::max(diagonal, 1e-6), "glare streaks follow the rays", along, 0.1);
 }
 
+// The glow of a lamp outside the render region stays when the region is rendered on its own.
+void testRegionGlow()
+{
+	Scene s;
+	buildBox(s, 128, 128);
+	spkPostSettings settings;
+	spkInitPostSettings(&settings);
+	settings.temporal = 1;
+	settings.bloom = 0.5f;
+	settings.glow = 0.5f;
+	settings.veil = 0.1f;
+	s.render(64);
+	const auto full = process(s, settings);
+	spkRenderSettings part{};
+	part.width = part.height = 128;
+	part.maxDepth = 6;
+	part.regionX = 40;
+	part.regionY = 36;
+	part.regionWidth = 48;
+	part.regionHeight = 40;
+	SPK_VERIFY(spkSetRenderSettings(s.engine, &part));
+	s.render(64);
+	auto difference = [&](const std::vector<float>& image) {
+		double wanted = 0, found = 0;
+		for (size_t y = 36; y < 76; ++y)
+			for (size_t x = 40; x < 88; ++x)
+			{
+				wanted += full[(y * 128 + x) * 4 + 1];
+				found += image[(y * 128 + x) * 4 + 1];
+			}
+		return std::abs(found / wanted - 1.0);
+	};
+	const double kept = difference(process(s, settings)), again = difference(process(s, settings));
+	settings.temporal = 0;
+	const double alone = difference(process(s, settings));
+	expect(kept < 0.02 && again < 0.02, "a region keeps the glow from outside", std::max(kept, again), 0.0);
+	expect(alone > 0.05, "which is missing when nothing is known about it", alone, 0.1);
+}
+
 } // namespace
 
 void addPostTests(TestList& tests)
 {
 	tests.insert(tests.end(), { { "svgf", testSvgf }, { "temporal", testTemporal }, { "oidn", testOidn }, { "imager", testImager },
-		{ "bloom", testBloom } });
+		{ "bloom", testBloom }, { "region_glow", testRegionGlow } });
 }

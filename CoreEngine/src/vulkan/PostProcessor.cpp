@@ -180,6 +180,23 @@ void PostProcessor::run(const PostInput& input, const LiveFilm* live, uint32_t w
 		add(gpu::kPostNormals, work_[0], currentNormal_);
 	}
 
+	// Light spreads into a render region from the whole picture, of which only the last state is known.
+	const bool spreads = settings.bloom > 0.0f || settings.glow > 0.0f || settings.veil > 0.0f || settings.glare > 0.0f;
+	const bool part = input.regionWidth < width || input.regionHeight < height;
+	const bool keep = settings.temporal && spreads;
+	if (part && keep && whole_)
+	{
+		gpu::PostConstants& pass = add(gpu::kPostSurround, work_[resultIndex], work_[resultIndex ^ 1]);
+		pass.history = whole_.address();
+		pass.sourceWidth = wholeWidth_;
+		pass.sourceHeight = wholeHeight_;
+		pass.regionX = input.regionX;
+		pass.regionY = input.regionY;
+		pass.regionWidth = input.regionWidth;
+		pass.regionHeight = input.regionHeight;
+		resultIndex ^= 1;
+	}
+
 	// Spreads light over all scales alike. The result is either an average of the levels or, for a glow,
 	// their sum without the picture itself.
 	auto spread = [&](const Buffer* target, bool added) {
@@ -325,6 +342,11 @@ void PostProcessor::run(const PostInput& input, const LiveFilm* live, uint32_t w
 	if (passes.size() > kMaxPasses)
 		throw Error(SPK_ERROR_INTERNAL, "too many post processing passes");
 	std::memcpy(constants_.mapped(), passes.data(), passes.size() * sizeof(gpu::PostConstants));
+	// A region alone is no picture of its surroundings.
+	const bool store = keep && (!part || whole_);
+	Buffer resized;
+	if (store && (wholeWidth_ != width || wholeHeight_ != height))
+		resized = image(uint64_t(width) * height);
 	device_.submit([&](VkCommandBuffer commands) {
 		vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline_);
 		VkMemoryBarrier2 barrier{ VK_STRUCTURE_TYPE_MEMORY_BARRIER_2 };
@@ -351,8 +373,16 @@ void PostProcessor::run(const PostInput& input, const LiveFilm* live, uint32_t w
 			vkCmdPipelineBarrier2(commands, &dependency);
 		}
 		vkCmdCopyBuffer(commands, work_[resultIndex ^ 1].handle(), readback_.handle(), 1, &region);
+		if (store)
+			vkCmdCopyBuffer(commands, work_[resultIndex].handle(), (resized ? resized : whole_).handle(), 1, &region);
 		vkCmdPipelineBarrier2(commands, &dependency);
 	});
+	if (resized)
+	{
+		whole_ = std::move(resized);
+		wholeWidth_ = width;
+		wholeHeight_ = height;
+	}
 	std::memcpy(rgba, readback_.mapped(), bytes);
 }
 

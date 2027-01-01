@@ -50,7 +50,7 @@ public:
 
 private:
 	void start();
-	void run();
+	bool run(double pieceSeconds);      // true: the graphics card was reset
 	void develop(SceneBuilder& scene, bool final);
 	void wake();
 
