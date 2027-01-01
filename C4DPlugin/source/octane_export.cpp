@@ -230,7 +230,7 @@ private:
 					node.type = SPK_NODE_CONSTANT;
 			}
 			for (const spkNode& node : build.nodes)
-				if (node.type == SPK_NODE_TRIPLANAR || node.type > SPK_NODE_RANDOM_COLOR)
+				if (node.type == SPK_NODE_TRIPLANAR || (node.type > SPK_NODE_RANDOM_COLOR && node.type < SPK_NODE_IMAGE_TILES))
 				{
 					Note(FormatString("@: some of its texture nodes were replaced by grey", _materialNames[i])) iferr_return;
 					break;

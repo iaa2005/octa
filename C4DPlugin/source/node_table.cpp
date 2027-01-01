@@ -369,6 +369,24 @@ const NodePortInfo g_image[] = {
 	{ "offsetY", "Offset V", NodePort::NUMBER, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 0.01, "Transform", nullptr, 0 },
 	{ "rotation", "Rotation", NodePort::NUMBER, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
 };
+const NodeOption g_imagetiles_colorspace[] = { { "srgb", "sRGB" }, { "linear", "Linear" } };
+const NodePortInfo g_imagetiles[] = {
+	{ "file", "File or <UDIM> pattern", NodePort::FILE, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "files", "Files (semicolon separated)", NodePort::TEXT, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "columns", "Columns", NodePort::INTEGER, { 10.0, 10.0, 10.0 }, 1.0, 4096.0, 1.0, nullptr, nullptr, 0 },
+	{ "rows", "Rows", NodePort::INTEGER, { 100.0, 100.0, 100.0 }, 1.0, 4096.0, 1.0, nullptr, nullptr, 0 },
+	{ "first", "First Number", NodePort::INTEGER, { 1001.0, 1001.0, 1001.0 }, 0.0, 999999.0, 1.0, nullptr, nullptr, 0 },
+	{ "digits", "Digits", NodePort::INTEGER, { 4.0, 4.0, 4.0 }, 1.0, 12.0, 1.0, nullptr, nullptr, 0 },
+	{ "empty", "Empty Tile Color", NodePort::COLOR, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "power", "Power", NodePort::COLOR, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "colorspace", "Color Space", NodePort::CHOICE, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, g_imagetiles_colorspace, 2 },
+	{ "invert", "Invert", NodePort::FLAG, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "scaleX", "Scale U", NodePort::NUMBER, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 0.01, "Transform", nullptr, 0 },
+	{ "scaleY", "Scale V", NodePort::NUMBER, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 0.01, "Transform", nullptr, 0 },
+	{ "offsetX", "Offset U", NodePort::NUMBER, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 0.01, "Transform", nullptr, 0 },
+	{ "offsetY", "Offset V", NodePort::NUMBER, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 0.01, "Transform", nullptr, 0 },
+	{ "rotation", "Rotation", NodePort::NUMBER, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
+};
 const NodePortInfo g_rgb[] = {
 	{ "color", "Color", NodePort::COLOR, { 0.7, 0.7, 0.7 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
 };
@@ -516,6 +534,7 @@ const NodeInfo g_nodes[] = {
 	{ "net.spektra.node.portal", "Portal Material", NodeCategory::MATERIAL, g_portal, 1 },
 	{ "net.spektra.node.shadowcatcher", "Shadow Catcher Material", NodeCategory::MATERIAL, g_shadowcatcher, 2 },
 	{ "net.spektra.node.image", "Image Texture", NodeCategory::TEXTURE, g_image, 10 },
+	{ "net.spektra.node.imagetiles", "Image Tiles", NodeCategory::TEXTURE, g_imagetiles, 15 },
 	{ "net.spektra.node.rgb", "RGB Spectrum", NodeCategory::TEXTURE, g_rgb, 1 },
 	{ "net.spektra.node.float", "Float Texture", NodeCategory::TEXTURE, g_float, 1 },
 	{ "net.spektra.node.wcoordinate", "W Coordinate", NodeCategory::TEXTURE, nullptr, 0 },

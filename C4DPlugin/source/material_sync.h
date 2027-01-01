@@ -86,6 +86,8 @@ public:
 	maxon::Result<void> ReleaseUnused();
 
 	// Texture of a picture file, or SPK_NONE when it cannot be read.
+	maxon::Result<void> LoadTiles(MaterialBuild& build, UInt32 node, const Filename& file, const maxon::String& pattern,
+		const maxon::String& files, Bool linear);
 	maxon::Result<UInt32> GetPicture(const Filename& name, Bool data, spkWrapMode wrap);
 	// Fill in the pixels of a displacement. The remaining parameters have to be set before.
 	maxon::Result<void> LoadHeights(const Filename& name, Displacement& target);

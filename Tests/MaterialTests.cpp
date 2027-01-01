@@ -432,6 +432,30 @@ void testNodes()
 		expectNear("polygon side, front", mean(wallAlbedo(g, side), 0), 0.7, 1e-4);
 	}
 	{
+		GraphBuilder g;
+		const auto n = g.node(SPK_NODE_IMAGE_TILES);
+		g.set(n, 6, 0.37f);
+		expectNear("empty grid", mean(wallAlbedo(g, n), 0), 0.37, 1e-4);
+	}
+	{
+		Scene scene;
+		const std::array<uint8_t, 4> red = { 255, 0, 0, 255 };
+		spkTextureDesc desc{ red.data(), 1, 1, SPK_TEXTURE_RGBA8_LINEAR, SPK_WRAP_CLAMP, 0 };
+		GraphBuilder g;
+		const auto grid = g.node(SPK_NODE_IMAGE_TILES), tile = g.node(SPK_NODE_IMAGE);
+		SPK_VERIFY(spkCreateTexture(scene.engine, &desc, &g.nodes[tile].texture));
+		g.nodes[grid].firstTile = tile;
+		g.nodes[grid].tileCount = 1;
+		g.nodes[tile].variant = 12;
+		g.set(grid, 1, 1, 1, 2, -1);
+		g.pin(SPK_PIN_BASE_COLOR, grid);
+		spkMaterial surface = makeMaterial(0, 0, 0);
+		surface.graph = g.graph();
+		setupSphere(scene, surface, 1);
+		scene.render(1);
+		expectNear("UDIM 1013 after UV transform", mean(scene.read(SPK_IMAGE_ALBEDO), 0), 1, 1e-4);
+	}
+	{
 		// Triplanar projection of a constant picture is that constant from every direction.
 		Scene s;
 		const std::array<uint8_t, 4> pixel = { 255, 128, 0, 255 };

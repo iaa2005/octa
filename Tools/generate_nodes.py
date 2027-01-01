@@ -196,6 +196,13 @@ TEXTURES = {
         dict(id="code", name="Code", type=TEXT, default=OSL_CODE), dict(id="file", name="Image", type=URL),
         choice("colorspace", "Color Space", ("srgb", "sRGB"), ("linear", "Linear")),
         *(p for i in range(1, 9) for p in (color("input%d" % i, "Color %d" % i, *{1: (0.02,), 2: (1, 0.3, 0)}.get(i, (0,))), number("value%d" % i, "Value %d" % i, {3: 8}.get(i, 0), step=0.1)))]),
+    "imagetiles": ("Image Tiles", [
+        dict(id="file", name="File or <UDIM> pattern", type=URL), dict(id="files", name="Files (semicolon separated)", type=TEXT, default=""),
+        integer("columns", "Columns", 10, 1, 4096), integer("rows", "Rows", 100, 1, 4096),
+        integer("first", "First Number", 1001, 0, 999999), integer("digits", "Digits", 4, 1, 12),
+        color("empty", "Empty Tile Color", 0), color("power", "Power", 1),
+        choice("colorspace", "Color Space", ("srgb", "sRGB"), ("linear", "Linear")), flag("invert", "Invert"), *PLACEMENT]),
+
 }
 
 
@@ -293,7 +300,7 @@ GROUPS = {
 }
 CATEGORIES = {
     "MATERIAL": list(MATERIALS),
-    "TEXTURE": ["image", "rgb", "float", "wcoordinate", "uv"],
+    "TEXTURE": ["image", "imagetiles", "rgb", "float", "wcoordinate", "uv"],
     "GENERATOR": ["checks", "dirt", "falloff", "instancecolor", "instancerange", "instanceweight", "noise", "osl", "random", "side"],
     "MAPPING": ["add", "clamp", "colorcorrection", "gradient", "invert", "mix", "multiply", "subtract", "triplanar"],
 }

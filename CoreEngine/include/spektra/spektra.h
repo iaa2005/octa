@@ -206,7 +206,8 @@ typedef enum spkNodeType
 	SPK_NODE_CHECKS = 20,           /* in0, in1, in2 scale xy */
 	SPK_NODE_UV = 21,
 	SPK_NODE_OSL = 22,
-	SPK_NODE_TYPE_COUNT = 23
+	SPK_NODE_IMAGE_TILES = 23,       /* image inputs plus in5 columns, rows, first number, digits and in6 empty colour */
+	SPK_NODE_TYPE_COUNT = 24
 } spkNodeType;
 
 #define SPK_NODE_INVERT_FLAG 1u
@@ -229,6 +230,9 @@ typedef struct spkNode
 	const float* stops;             /* gradient: position, r, g, b per stop, ascending */
 	uint32_t stopCount;
 	const char* code; /* SPK_NODE_OSL: source, UTF-8 */
+	/* Contiguous SPK_NODE_IMAGE entries sorted by variant (zero-based row-major tile index).
+	   Only populated tiles need entries. */
+	uint32_t firstTile, tileCount;
 } spkNode;
 
 typedef enum spkPin

@@ -1,5 +1,6 @@
 #include "material_sync.h"
 
+#include <string>
 #include <cmath>
 #include <cstring>
 
@@ -302,6 +303,84 @@ maxon::Result<void> MaterialSync::Record(const Filename& name, Bool data, spkWra
 {
 	iferr_scope;
 	_recorded.Append(Picture{ name, data, wrap }) iferr_return;
+	return maxon::OK;
+}
+
+maxon::Result<void> MaterialSync::LoadTiles(MaterialBuild& build, UInt32 node, const Filename& file, const maxon::String& pattern,
+	const maxon::String& files, Bool linear)
+{
+	iferr_scope;
+	const auto bytes = (pattern.IsEmpty() ? file.GetString() : pattern).GetCString() iferr_return;
+	const auto list = files.GetCString() iferr_return;
+	std::string name = bytes.IsEmpty() ? "" : std::string(bytes.GetFirst(), size_t(bytes.GetCount()));
+	std::string paths = list.IsEmpty() ? "" : std::string(list.GetFirst(), size_t(list.GetCount()));
+	for (char& ch : paths)
+		if (ch == '\n')
+			ch = ';';
+	const float* grid = build.nodes[node].inputs[5].value;
+	const Int32 columns = maxon::ClampValue(Int32(grid[0]), 1, 4096), rows = maxon::ClampValue(Int32(grid[1]), 1, 4096);
+	const Int32 first = Int32(grid[2]), digits = maxon::ClampValue(Int32(grid[3]), 1, 12);
+	size_t pos = name.find("<UDIM>"), width = 6;
+	if (pos == std::string::npos)
+	{
+		pos = name.find('#');
+		if (pos != std::string::npos)
+			width = name.find_first_not_of('#', pos) - pos;
+		else
+		{
+			const size_t end = name.find_last_of("0123456789");
+			if (end != std::string::npos)
+			{
+				pos = name.find_last_not_of("0123456789", end) + 1;
+				width = end + 1 - pos;
+			}
+		}
+	}
+	build.nodes[node].firstTile = UInt32(build.nodes.GetCount());
+	size_t start = 0;
+	for (Int32 i = 0; i < columns * rows; ++i)
+	{
+		std::string path;
+		if (!paths.empty())
+		{
+			if (start > paths.size())
+				break;
+			const size_t end = paths.find(';', start);
+			path = paths.substr(start, end - start);
+			start = end == std::string::npos ? paths.size() + 1 : end + 1;
+			if (!path.empty() && path.back() == '\r')
+				path.pop_back();
+		}
+		else if (pos != std::string::npos)
+		{
+			std::string number = std::to_string(Int64(first) + i);
+			if (number.size() < size_t(digits))
+				number.insert(0, size_t(digits) - number.size(), '0');
+			path = std::string(name).replace(pos, width, number);
+		}
+		else if (i == 0)
+			path = name;
+		else
+			break;
+		if (path.empty())
+			continue;
+		Filename candidate(String(path.c_str(), STRINGENCODING::UTF8)), resolved;
+		if (!candidate.GetDirectory().IsPopulated())
+			candidate = file.GetDirectory() + candidate;
+		if (!GeFExist(candidate))
+		{
+			if (!GenerateTexturePath(_doc ? _doc->GetDocumentPath() : Filename(), candidate.GetFile(), Filename(), &resolved) || !GeFExist(resolved))
+				continue;
+			candidate = resolved;
+		}
+		const UInt32 picture = GetPicture(candidate, linear, SPK_WRAP_CLAMP) iferr_return;
+		if (picture == SPK_NONE)
+			continue;
+		const UInt32 tile = build.Add(SPK_NODE_IMAGE) iferr_return;
+		build.nodes[tile].variant = UInt32(i);
+		build.nodes[tile].texture = picture;
+		++build.nodes[node].tileCount;
+	}
 	return maxon::OK;
 }
 

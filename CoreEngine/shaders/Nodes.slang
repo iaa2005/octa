@@ -135,6 +135,37 @@ float4 nodeImage(GraphContext c, uint texture, float4 multiplier, float4 scaleOf
 	return value * multiplier;
 }
 
+float4 nodeTiles(GraphContext c, float4* tiles, uint count, float4 power, float4 placement, float4 rotation,
+	float4 projection, float4 origin, float4 grid, float4 empty, bool invert)
+{
+	float sn = sin(rotation.x), cs = cos(rotation.x);
+	float2 p = projection.w > 0.0 ? projectPoint(c, projection, origin).xy : c.uv - 0.5;
+	float2 uv = float2(cs * p.x - sn * p.y, sn * p.x + cs * p.y) * placement.xy + 0.5 + placement.zw;
+	// Pictures run downwards, UDIM rows grow upwards.
+	float2 cell = floor(float2(uv.x, 1.0 - uv.y));
+	if (any(cell < 0.0) || any(cell >= grid.xy))
+		return empty;
+	uint key = uint(cell.y * grid.x + cell.x);
+	uint lo = 0, hi = count;
+	while (lo < hi)
+	{
+		uint mid = (lo + hi) / 2;
+		if (asuint(tiles[mid].x) < key)
+			lo = mid + 1;
+		else
+			hi = mid;
+	}
+	if (lo >= count)
+		return empty;
+	uint2 found = asuint(tiles[lo].xy);
+	if (found.x != key || found.y == kInvalidIndex)
+		return empty;
+	c.uv = uv - float2(cell.x, -cell.y);
+	c.dx = float2(cs * c.dx.x - sn * c.dx.y, sn * c.dx.x + cs * c.dx.y) * placement.xy;
+	c.dy = float2(cs * c.dy.x - sn * c.dy.y, sn * c.dy.x + cs * c.dy.y) * placement.xy;
+	return nodeImage(c, found.y, power, float4(1, 1, 0, 0), float4(0, rotation.y, 0, 0), 0.0, 0.0, invert);
+}
+
 float4 nodeTriplanar(GraphContext c, uint texture, float4 multiplier, float4 scale, float4 sharpness)
 {
 	if (texture == kInvalidIndex)

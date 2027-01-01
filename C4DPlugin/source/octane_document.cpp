@@ -20,7 +20,7 @@ enum : Int32
 	OCT_MATERIAL = 1029501, OCT_MIX_MATERIAL = 1029622, OCT_PORTAL = 1029623, OCT_COMPOSITE = 1040075, OCT_CLIPPING = 1056989, OCT_SHADOW_CATCHER = 1057003,
 	OCT_MIX = 1029505, OCT_CLAMP = 1029511, OCT_INVERT = 1029514, OCT_ADD = 1038877, OCT_SUBTRACT = 1038878, OCT_TRIPLANAR = 1038882,
 	OCT_INSTANCE_RANGE = 1039376, OCT_INSTANCE_COLOR = 1039377, OCT_RANDOM_COLOR = 1032069, OCT_TURBULENCE = 1029522,
-	OCT_FALLOFF = 1029503, OCT_RGB = 1029504, OCT_FLOAT = 1029506, OCT_IMAGE = 1029508, OCT_SCATTERING = 1029509, OCT_COLOR_CORRECTION = 1029512, OCT_GRADIENT = 1029513,
+	OCT_FALLOFF = 1029503, OCT_RGB = 1029504, OCT_FLOAT = 1029506, OCT_IMAGE = 1029508, OCT_IMAGE_TILES = 1051204, OCT_SCATTERING = 1029509, OCT_COLOR_CORRECTION = 1029512, OCT_GRADIENT = 1029513,
 	OCT_MULTIPLY = 1029516, OCT_MARBLE = 1029523, OCT_BLACK_BODY = 1029641, OCT_TEXTURE_EMISSION = 1029642, OCT_DIRT = 1029975, OCT_TRANSFORM = 1030961,
 	OCT_PROJECTION = 1031460, OCT_DISPLACEMENT = 1031901, OCT_NOISE = 1033698,
 	OCT_RENDERER = 1029525, OCT_CAMERA_TAG = 1029524, OCT_LIGHT_TAG = 1029526, OCT_SKY_TAG = 1029643, OCT_DAYLIGHT_TAG = 1029754
@@ -587,6 +587,7 @@ private:
 		{
 			case OCT_RGB: return Constant(Linear(data.GetVector(1200)));
 			case OCT_FLOAT: return Constant(Vector(data.GetFloat(1080)));
+			case OCT_IMAGE_TILES:
 			case OCT_IMAGE:
 			case Xbitmap:
 			{
@@ -595,15 +596,30 @@ private:
 				// Directions are not colours: their gamma does not matter and their power is a strength.
 				const Float gamma = _plain ? 1.0 : own ? 2.2 : maxon::Max(data.GetFloat(1102, 2.2), 0.01);
 				const Bool usual = Abs(gamma - 2.2) < 0.05, linear = !usual;
-				const UInt32 picture = _sync.GetPicture(own ? GetFilename(shader, BITMAPSHADER_FILENAME) : GetPictureName(data), isData && (own || linear) ? true : linear, SPK_WRAP_REPEAT) iferr_return;
-				if (picture == SPK_NONE)
+				const Filename file = own ? GetFilename(shader, BITMAPSHADER_FILENAME) : GetPictureName(data);
+				const Bool grid = shader->GetType() == OCT_IMAGE_TILES, tiled = grid || file.GetString().Find("<UDIM>"_s, nullptr);
+				UInt32 picture = SPK_NONE;
+				if (!tiled)
+				{
+					picture = _sync.GetPicture(file, isData && (own || linear) ? true : linear, SPK_WRAP_REPEAT) iferr_return;
+				}
+				if (!tiled && picture == SPK_NONE)
 					return Constant(Vector(0.5));
 				const Float power = own || _plain ? 1.0 : data.GetFloat(1109, 1.0);
 				const BaseShader* projection = own ? nullptr : Link(data, 1111);
 				const Placement place = GetPlacement(data, 1110);
 				UInt32 node = SPK_NONE;
 				{
-					node = _build.Add(SPK_NODE_IMAGE) iferr_return;
+					node = _build.Add(tiled ? SPK_NODE_IMAGE_TILES : SPK_NODE_IMAGE) iferr_return;
+					if (tiled)
+					{
+						if (grid)
+						{
+							_build.Assign(node, 5, data.GetInt32(1114, 10), data.GetInt32(1115, 100), data.GetInt32(1117, 1001), data.GetInt32(1118, 4));
+							_build.SetInput(node, 6, Linear(data.GetVector(1122)));
+						}
+						_sync.LoadTiles(_build, node, file, grid ? data.GetString(1116) : String(), grid ? data.GetString(1119) : String(), linear) iferr_return;
+					}
 					Place(place, _build.nodes[node].inputs[1].value);
 					// Average the shaded samples, not the directions or gamma-encoded values.
 					const Bool perRay = _plain || (!usual && Abs(gamma - 1.0) >= 1e-3);

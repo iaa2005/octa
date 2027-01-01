@@ -853,6 +853,7 @@ private:
 			spkNodeType type;
 		};
 		const Simple simple[] = {
+			{ maxon::Id("net.spektra.node.imagetiles"), SPK_NODE_IMAGE_TILES },
 			{ maxon::Id("net.spektra.node.image"), SPK_NODE_IMAGE }, { maxon::Id("net.spektra.node.triplanar"), SPK_NODE_TRIPLANAR },
 			{ maxon::Id("net.spektra.node.noise"), SPK_NODE_NOISE }, { maxon::Id("net.spektra.node.checks"), SPK_NODE_CHECKS },
 			{ maxon::Id("net.spektra.node.gradient"), SPK_NODE_GRADIENT }, { maxon::Id("net.spektra.node.falloff"), SPK_NODE_FALLOFF },
@@ -883,13 +884,37 @@ private:
 			_build.nodes[n].flags |= SPK_NODE_INVERT_FLAG;
 		switch (type)
 		{
+			case SPK_NODE_IMAGE_TILES:
 			case SPK_NODE_IMAGE:
 			case SPK_NODE_TRIPLANAR:
 			{
 				const Bool data = Choice(node, maxon::Id("colorspace")) == maxon::Id("linear");
-				const spkWrapMode wrap = Wrap(node);
-				const UInt32 texture = _sync.GetPicture(GetFile(node), data, wrap) iferr_return;
-				if (texture == SPK_NONE)
+				const Filename file = GetFile(node);
+				const Bool tiled = type == SPK_NODE_IMAGE_TILES || (type == SPK_NODE_IMAGE && file.GetString().Find("<UDIM>"_s, nullptr));
+				UInt32 texture = SPK_NONE;
+				if (tiled)
+				{
+					_build.nodes[n].type = SPK_NODE_IMAGE_TILES;
+					_build.Assign(n, 5, constant(maxon::Id("columns"), 10), constant(maxon::Id("rows"), 100),
+						constant(maxon::Id("first"), 1001), constant(maxon::Id("digits"), 4));
+					maxon::String files;
+					if (type == SPK_NODE_IMAGE_TILES)
+					{
+						Set(node, maxon::Id("empty"), true, n, 6) iferr_return;
+						const GraphNode port = FindInput(node, maxon::Id("files")) iferr_return;
+						const auto value = port.GetValue(maxon::EffectivePortValue, maxon::DataType::DefaultValue()) iferr_return;
+						if (value.GetType().Is<maxon::String>())
+						{
+							files = value.Get<maxon::String>() iferr_return;
+						}
+					}
+					_sync.LoadTiles(_build, n, file, String(), files, data) iferr_return;
+				}
+				else
+				{
+					texture = _sync.GetPicture(file, data, Wrap(node)) iferr_return;
+				}
+				if (!tiled && texture == SPK_NONE)
 				{
 					// Without a picture the node is white, like an empty image node.
 					_build.nodes[n].type = SPK_NODE_CONSTANT;
@@ -1348,13 +1373,43 @@ private:
 		GraphNode node;
 		switch (n.type)
 		{
+			case SPK_NODE_IMAGE_TILES:
 			case SPK_NODE_IMAGE:
 			case SPK_NODE_TRIPLANAR:
 			{
 				const Bool triplanar = n.type == SPK_NODE_TRIPLANAR;
-				node = AddNode(triplanar ? maxon::Id("net.spektra.node.triplanar") : maxon::Id("net.spektra.node.image"), name) iferr_return;
-				const MaterialSync::Picture& picture = _sync.GetRecorded(n.texture);
-				SetValue(node, maxon::Id("file"), MaxonConvert(picture.name, MAXONCONVERTMODE::READ)) iferr_return;
+				const Bool tiled = n.type == SPK_NODE_IMAGE_TILES;
+				node = AddNode(tiled ? maxon::Id("net.spektra.node.imagetiles") : triplanar ? maxon::Id("net.spektra.node.triplanar") : maxon::Id("net.spektra.node.image"), name) iferr_return;
+				MaterialSync::Picture picture{};
+				if (tiled)
+				{
+					const char* fields[] = { "columns", "rows", "first", "digits" };
+					for (Int32 i = 0; i < 4; ++i)
+					{
+						const auto id = maxon::Id::Create(String(fields[i])) iferr_return;
+						SetValue(node, id, maxon::Int(n.inputs[5].value[i])) iferr_return;
+					}
+					WriteInput(node, maxon::Id("empty"), index, 6, true) iferr_return;
+					maxon::String files;
+					UInt32 cursor = 0;
+					for (UInt32 i = 0; i < n.tileCount; ++i)
+					{
+						const spkNode& tile = _build.nodes[n.firstTile + i];
+						picture = _sync.GetRecorded(tile.texture);
+						while (cursor < tile.variant)
+						{
+							files += ";"_s;
+							++cursor;
+						}
+						files += picture.name.GetString();
+					}
+					SetValue(node, maxon::Id("files"), files) iferr_return;
+				}
+				else
+				{
+					picture = _sync.GetRecorded(n.texture);
+					SetValue(node, maxon::Id("file"), MaxonConvert(picture.name, MAXONCONVERTMODE::READ)) iferr_return;
+				}
 				SetChoice(node, maxon::Id("colorspace"), picture.data ? maxon::Id("linear") : maxon::Id("srgb")) iferr_return;
 				WriteInput(node, maxon::Id("power"), index, 0, true) iferr_return;
 				if (triplanar)
@@ -1370,8 +1425,11 @@ private:
 					SetFloat(node, maxon::Id("offsetY"), n.inputs[1].value[3]) iferr_return;
 					SetFloat(node, maxon::Id("rotation"), n.inputs[2].value[0] / PI2) iferr_return;
 					SetFlag(node, n) iferr_return;
-					SetChoice(node, maxon::Id("wrap"), picture.wrap == SPK_WRAP_MIRROR ? maxon::Id("mirror") : picture.wrap == SPK_WRAP_CLAMP ? maxon::Id("clamp")
+					if (!tiled)
+					{
+						SetChoice(node, maxon::Id("wrap"), picture.wrap == SPK_WRAP_MIRROR ? maxon::Id("mirror") : picture.wrap == SPK_WRAP_CLAMP ? maxon::Id("clamp")
 						: picture.wrap == SPK_WRAP_BLACK ? maxon::Id("black") : maxon::Id("repeat")) iferr_return;
+					}
 				}
 				break;
 			}

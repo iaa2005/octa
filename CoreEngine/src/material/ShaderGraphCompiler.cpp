@@ -55,6 +55,7 @@ const NodeTraits& traits(spkNodeType type)
 		{ 3, false, false },    // checks
 		{ 0, false, false },    // uv
 		{ 8, true, false },      // OSL
+		{ 7, false, false },    // image tiles
 	};
 	return kTraits[type];
 }
@@ -72,6 +73,7 @@ std::vector<uint32_t> parameterOffsets(const GraphData& graph)
 		for (uint32_t i = 0; i < t.inputs; ++i)
 			next += node.inputs[i].node == SPK_NONE;
 		next += (t.usesTexture || t.usesStops) ? 1u : 0u;
+		next += node.tileCount;
 		next += t.usesStops ? node.stopCount : 0u;
 	}
 	return offsets;
@@ -216,6 +218,10 @@ private:
 		{
 			case SPK_NODE_CONSTANT: value = in[0]; break;
 			case SPK_NODE_IMAGE: value = call("nodeImage", { "c", extra, in[0], in[1], in[2], in[3], in[4], invert }); break;
+			case SPK_NODE_IMAGE_TILES:
+				value = call("nodeTiles", { "c", "p + " + std::to_string(row), std::to_string(node.tileCount) + "u",
+					in[0], in[1], in[2], in[3], in[4], in[5], in[6], invert });
+				break;
 			case SPK_NODE_NOISE: value = call("nodeNoise", { "c", variant, std::to_string(node.space) + "u", in[0], in[1], in[2], in[3], in[4], in[5], in[6], in[7] }); break;
 			case SPK_NODE_FALLOFF: value = call("nodeFalloff", { "c", variant, in[0], in[1], in[2], in[3] }); break;
 			case SPK_NODE_DIRT: value = call("nodeDirt", { "c", in[0], in[1], in[2], invert }); break;
@@ -314,6 +320,17 @@ GraphData copyGraph(const spkGraph& source)
 		const NodeTraits& t = traits(node.type);
 		for (uint32_t k = 0; k < t.inputs; ++k)
 			require(node.inputs[k].node == SPK_NONE || node.inputs[k].node < source.nodeCount, "a node input is out of range");
+		if (node.type != SPK_NODE_IMAGE_TILES)
+			node.tileCount = 0;
+		if (node.tileCount)
+		{
+			require(node.firstTile < source.nodeCount && node.tileCount <= source.nodeCount - node.firstTile, "invalid image tile range");
+			for (uint32_t j = 0; j < node.tileCount; ++j)
+			{
+				const auto& tile = graph.nodes[node.firstTile + j];
+				require(tile.type == SPK_NODE_IMAGE && (!j || tile.variant > graph.nodes[node.firstTile + j - 1].variant), "expected sorted image tiles");
+			}
+		}
 		if (node.type == SPK_NODE_OSL)
 		{
 			require(node.code, "missing OSL code");
@@ -382,6 +399,7 @@ std::string graphKey(const GraphData& graph)
 		add(node.variant);
 		add(node.space);
 		add(node.flags);
+		add(node.tileCount);
 		add(node.stopCount);
 		for (uint32_t k = 0; k < traits(node.type).inputs; ++k)
 			add(node.inputs[k].node);
@@ -412,6 +430,14 @@ void appendGraphParameters(const GraphData& graph, std::vector<gpu::float4>& par
 			gpu::float4 row{};
 			std::memcpy(&row.x, &node.texture, sizeof(uint32_t));
 			std::memcpy(&row.y, &node.stopCount, sizeof(uint32_t));
+			parameters.push_back(row);
+		}
+		for (uint32_t j = 0; j < node.tileCount; ++j)
+		{
+			const auto& tile = graph.nodes[node.firstTile + j];
+			gpu::float4 row{};
+			std::memcpy(&row.x, &tile.variant, sizeof(uint32_t));
+			std::memcpy(&row.y, &tile.texture, sizeof(uint32_t));
 			parameters.push_back(row);
 		}
 		const std::vector<float>& stops = graph.stopData[i];

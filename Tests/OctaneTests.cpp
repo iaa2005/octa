@@ -318,9 +318,40 @@ double relativeDifference(const std::vector<float>& image, const std::vector<flo
 	return difference / total;
 }
 
+void checkTextureRoundTrip(std::vector<spkNode> nodes, spkNodeType expected, uint32_t variant = 0)
+{
+	Sample sample;
+	spkPinLink pin{ SPK_PIN_BASE_COLOR, 0 };
+	spkGraph graph{ nodes.data(), uint32_t(nodes.size()), &pin, 1 };
+	sample.materials[0].graph = &graph;
+	const std::string path = folder() + "/texture.orbx";
+	SPK_VERIFY(spkOctaneSave(path.c_str(), &sample.contents));
+	spkOctaneScene scene = nullptr;
+	SPK_VERIFY(spkOctaneOpen(path.c_str(), &scene));
+	spkMaterial material;
+	SPK_VERIFY(spkOctaneGetMaterial(scene, 1, &material, nullptr));
+	bool found = false;
+	if (material.graph)
+		for (uint32_t i = 0; i < material.graph->nodeCount; ++i)
+		{
+			const auto& n = material.graph->nodes[i];
+			if (n.type == expected && n.variant == variant)
+				found = expected != SPK_NODE_IMAGE_TILES || (n.tileCount == 1 && material.graph->nodes[n.firstTile].variant == 12);
+		}
+	spkOctaneClose(scene);
+	expect(found, "texture survived ORBX", expected, variant);
+}
+
 // Materials that need the universal type, a displaced surface and the texture operators.
 void testUniversalRoundTrip()
 {
+	spkNode grid, tile;
+	spkInitNode(&grid, SPK_NODE_IMAGE_TILES);
+	spkInitNode(&tile, SPK_NODE_IMAGE);
+	grid.firstTile = grid.tileCount = 1;
+	tile.texture = 0;
+	tile.variant = 12;
+	checkTextureRoundTrip({ grid, tile }, SPK_NODE_IMAGE_TILES);
 	Sample s;
 	s.instances.clear();
 	s.table.clear();

@@ -38,7 +38,7 @@ enum NodeType
 	kTextureEnvironment = 37, kMixTexture = 38, kMultiplyTexture = 39, kClamp = 41, kInvert = 46, kMarble = 47, kGradient = 49, kFalloff = 50, kColorCorrection = 51, kBlackBody = 53, kTextureEmission = 54,
 	kRenderTarget = 56, kEnum = 57, kAbsorption = 58, kScattering = 59, kPhase = 60, kPostProcessing = 61, kDirt = 63, kObjectLayerMap = 64, kObjectLayer = 65,
 	kTransform = 67, kSphericalProjection = 77, kMeshUv = 78, kNoise = 87, kDisplacement = 80, kRandomColor = 81, kVertexDisplacement = 97, kFilmSettings = 100, kAdd = 106, kSubtract = 108,
-	kMetallic = 120, kToon = 121, kUniversal = 130, kComposite = 138, kSpecularLayer = 139, kDiffuseLayer = 140,
+	kMetallic = 120, kToon = 121, kUniversal = 130, kImageTiles = 131, kComposite = 138, kSpecularLayer = 139, kDiffuseLayer = 140,
 	kMetallicLayer = 141, kSheenLayer = 142, kLayered = 143, kShadowCatcher = 145, kRandomWalk = 146, kHair = 147,
 	kNull = 159, kNoise4D = 162, kClipping = 178, kStandardSurface = 277, kFirstLinker = 30000
 };
@@ -320,7 +320,7 @@ private:
 	void displacement(const Element* node, MaterialData& m);
 	float dispersion(const Element* node, float ior) const;
 	Value texture(const Element* node, MaterialData& m, double fallback, int depth = 0);
-	uint32_t image(const Element* node);
+	uint32_t image(const Element* node, std::string file = {});
 	void readView(const Element& target);
 	void checkMixes();
 	void spreadEmission();
@@ -706,13 +706,15 @@ uint32_t spkOctaneSceneT::material(const Element* node)
 	return id;
 }
 
-uint32_t spkOctaneSceneT::image(const Element* node)
+uint32_t spkOctaneSceneT::image(const Element* node, std::string file)
 {
-	const std::string file = attr(node, "filename").value_or("");
+	const bool tile = !file.empty();
+	if (!tile)
+		file = attr(node, "filename").value_or("");
 	const double gamma = std::clamp(number(input(node, "gamma"), 2.2), 0.1, 10.0);
 	const bool linear = gamma < 1.3;
 	constexpr spkWrapMode modes[] = { SPK_WRAP_REPEAT, SPK_WRAP_BLACK, SPK_WRAP_BLACK, SPK_WRAP_CLAMP, SPK_WRAP_MIRROR };
-	const spkWrapMode wrap = modes[std::clamp(int(number(input(node, "borderModeU"), 0)), 0, 4)];
+	const spkWrapMode wrap = tile ? SPK_WRAP_CLAMP : modes[std::clamp(int(number(input(node, "borderModeU"), 0)), 0, 4)];
 	const std::string key = file + "|" + std::to_string(gamma) + "|" + std::to_string(wrap);
 	if (auto known = imageIds_.find(key); known != imageIds_.end())
 		return known->second;
@@ -763,15 +765,54 @@ Value spkOctaneSceneT::texture(const Element* node, MaterialData& m, double fall
 			return Value::constant(v.x);
 		case kRgbTexture:
 			return Value::constant(v.x, v.y, v.z);
+		case kImageTiles:
 		case kImage:
 		case kAlphaImage:
 		case kGreyImage:
 		{
-			const uint32_t id = image(node);
-			if (id == SPK_NONE)
-				return Value::constant(fallback);
-			const uint32_t n = m.add(SPK_NODE_IMAGE);
-			m.nodes[n].texture = id;
+			const std::string files = attr(node, "filename").value_or("");
+			const size_t token = files.find("<UDIM>");
+			const bool tiled = typeOf(*node) == kImageTiles || token != std::string::npos;
+			const uint32_t n = m.add(tiled ? SPK_NODE_IMAGE_TILES : SPK_NODE_IMAGE);
+			if (tiled)
+			{
+				const Vec grid = parseVec(attr(node, "gridSize").value_or(token == std::string::npos ? "1 1" : "10 100"));
+				float* size = m.nodes[n].inputs[5].value;
+				size[0] = float(std::clamp(grid.x, 1.0, 4096.0));
+				size[1] = float(std::clamp(grid.y, 1.0, 4096.0));
+				const uint32_t cells = uint32_t(size[0] * size[1]);
+				m.input(n, 6, texture(input(node, "emptyTileColor"), m, 0, depth + 1));
+				m.nodes[n].firstTile = uint32_t(m.nodes.size());
+				size_t start = 0;
+				for (uint32_t i = 0; i < cells && start <= files.size(); ++i)
+				{
+					std::string file;
+					if (token != std::string::npos)
+					{
+						if (i >= 999)
+							break;
+						file = std::string(files).replace(token, 6, std::to_string(1001 + i));
+					}
+					else
+					{
+						const size_t end = files.find(';', start);
+						file = files.substr(start, end - start);
+						start = end == std::string::npos ? files.size() + 1 : end + 1;
+					}
+					if (file.empty() || !asset(file))
+						continue;
+					const uint32_t tile = m.add(SPK_NODE_IMAGE);
+					m.nodes[tile].texture = image(node, file);
+					m.nodes[tile].variant = i;
+					++m.nodes[n].tileCount;
+				}
+			}
+			else
+			{
+				m.nodes[n].texture = image(node);
+				if (m.nodes[n].texture == SPK_NONE)
+					return Value::constant(fallback);
+			}
 			m.nodes[n].flags = flag(input(node, "invert"), false) ? SPK_NODE_INVERT_FLAG : 0u;
 			placement(node, n);
 			const Value power = texture(input(node, "power"), m, 1.0, depth + 1);
@@ -1869,15 +1910,20 @@ private:
 		grey(e, "power", power);
 		number(e, "gamma", source.linear ? 1.0 : 2.2);
 		boolean(e, "invert", invert);
+		imageTransform(e, u, rotation);
+		if (source.wrap != SPK_WRAP_REPEAT)
+			for (const char* side : { "borderModeU", "borderModeV" })
+				choice(e, side, source.wrap == SPK_WRAP_MIRROR ? 4 : source.wrap == SPK_WRAP_CLAMP ? 3 : 1);
+	}
+
+	void imageTransform(Element& e, const float* u, float rotation)
+	{
 		Element& t = node(input(e, "transform"), kTransform);
 		const double sx = 1.0 / (std::abs(u[0]) > 1e-9 ? u[0] : 1.0f), sy = 1.0 / (std::abs(u[1]) > 1e-9 ? u[1] : 1.0f);
 		attribute(t, "rotationOrder", kAttrInt, "2");
 		attribute(t, "rotation", kAttrFloat3, "0 0 " + text(-rotation * 180 / 3.14159265));
 		attribute(t, "scale", kAttrFloat3, text(sx) + " " + text(sy) + " 1");
 		attribute(t, "translation", kAttrFloat3, text(0.5 - (u[2] + 0.5) * sx) + " " + text((u[3] + 0.5) * sy - 0.5) + " 0");
-		if (source.wrap != SPK_WRAP_REPEAT)
-			for (const char* side : { "borderModeU", "borderModeV" })
-				choice(e, side, source.wrap == SPK_WRAP_MIRROR ? 4 : source.wrap == SPK_WRAP_CLAMP ? 3 : 1);
 		node(input(e, "projection"), kMeshUv);
 	}
 
@@ -2016,6 +2062,35 @@ private:
 			case SPK_NODE_CONSTANT:
 				color(pin, n.inputs[0].value);
 				return;
+			case SPK_NODE_IMAGE_TILES:
+			{
+				Element& e = node(pin, kImageTiles);
+				const float* grid = n.inputs[5].value;
+				attribute(e, "gridSize", "3", text(grid[0]) + " " + text(grid[1]));
+				std::string files;
+				uint32_t cursor = 0;
+				bool linear = false;
+				if (n.firstTile > g.nodeCount || n.tileCount > g.nodeCount - n.firstTile)
+					throw Error(SPK_ERROR_INVALID_ARGUMENT, "invalid image tile range");
+				for (uint32_t i = 0; i < n.tileCount; ++i)
+				{
+					const spkNode& tile = g.nodes[n.firstTile + i];
+					if (tile.texture >= s_.imageCount || tile.variant < cursor || tile.variant >= 4096 * 4096)
+						continue;
+					const auto& source = s_.images[tile.texture];
+					files.append(tile.variant - cursor, ';');
+					files += std::string("assets\\") + source.name;
+					cursor = tile.variant;
+					linear = source.linear != 0;
+				}
+				attribute(e, "filename", kAttrFilename, files);
+				nodeInput(e, "emptyTileColor", g, n, 6, depth);
+				nodeInput(e, "power", g, n, 0, depth);
+				number(e, "gamma", linear ? 1.0 : 2.2);
+				boolean(e, "invert", (n.flags & SPK_NODE_INVERT_FLAG) != 0);
+				imageTransform(e, n.inputs[1].value, n.inputs[2].value[0]);
+				return;
+			}
 			case SPK_NODE_IMAGE:
 				if (n.texture >= s_.imageCount)
 					break;

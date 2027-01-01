@@ -404,6 +404,7 @@ void spkInitNode(spkNode* node, spkNodeType type)
 				input.value[0] = std::numeric_limits<float>::quiet_NaN();
 			break;
 		case SPK_NODE_CONSTANT: splat(0, 0.5f); break;
+		case SPK_NODE_IMAGE_TILES: set(5, 10, 100, 1001, 4); [[fallthrough]];
 		case SPK_NODE_IMAGE: splat(0, 1.0f); set(1, 1, 1, 0, 0); break;
 		case SPK_NODE_NOISE: splat(0, 1.0f); splat(1, 5.0f); splat(2, 2.0f); splat(3, 0.5f); break;
 		case SPK_NODE_FALLOFF: splat(1, 1.0f); splat(2, 1.0f); set(3, 0, 1, 0, 0); break;
