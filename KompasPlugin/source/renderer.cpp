@@ -40,9 +40,6 @@ std::string findDenoiser()
 	return out;
 }
 
-// Studio light stays out of the picture; the model lies on a plain page.
-bool onPage(const Options& o) { return o.surroundings == Surroundings::STUDIO || o.surroundings == Surroundings::OVERCAST; }
-
 // The shadow on the page is only in the alpha channel, which the denoisers leave alone. Blurs it in growing steps
 // (a trous); pixels that show the model, known by their albedo, neither give nor take.
 void smoothShadow(spkEngine engine, std::vector<float>& pixels, uint32_t width, uint32_t height)
@@ -201,7 +198,7 @@ bool Renderer::take(Picture& picture, uint64_t& serial)
 	return true;
 }
 
-std::optional<Paint> Renderer::picked()
+std::optional<Renderer::Hit> Renderer::picked()
 {
 	std::lock_guard lock(mutex_);
 	return std::exchange(picked_, std::nullopt);
@@ -265,7 +262,11 @@ void Renderer::run()
 				continue;
 			const bool sceneChanged = changedModel || changedOptions, turned = changedView || changedSize;
 			if (sceneChanged)
+			{
 				scene.apply(options);
+				std::lock_guard lock(mutex_);
+				error_ = scene.notice();
+			}
 			const double time = now();
 			if (sceneChanged || turned)
 			{
@@ -299,9 +300,9 @@ void Renderer::run()
 				spkPick p{};
 				if (spkPickPixel(engine, std::min(uint32_t(pick->first * float(shownWidth_)), shownWidth_ - 1), std::min(uint32_t(pick->second * float(shownHeight_)), shownHeight_ - 1), &p) == SPK_OK && p.hit)
 				{
-					const std::optional<Paint> paint = scene.paintOf(p.material);
+					Hit hit{ scene.targetOf(p.material), { p.position[0], p.position[1], p.position[2] } };
 					std::lock_guard lock(mutex_);
-					picked_ = paint;
+					picked_ = std::move(hit);
 				}
 				changed_();
 			}
@@ -362,8 +363,15 @@ void Renderer::develop(SceneBuilder&, bool final)
 	spkPostSettings post;
 	spkInitPostSettings(&post);
 	const bool page = onPage(options);
+	float paper[3];
+	for (size_t k = 0; k < 3; ++k)
+		paper[k] = std::pow(options.page[k], 2.2f);
 	post.exposure = std::exp2(options.exposure);
-	post.highlightCompression = 0.25f;
+	post.highlightCompression = options.highlights;
+	post.contrast = options.contrast;
+	post.saturation = options.saturation;
+	post.bloom = options.bloom * 0.35f;
+	post.vignetting = options.vignette;
 	post.denoiser = !options.denoise ? SPK_DENOISER_NONE : final && !oidn_.empty() ? SPK_DENOISER_OIDN : SPK_DENOISER_SVGF;
 	post.oidnLibrary = oidn_.empty() ? nullptr : oidn_.c_str();
 	post.temporal = 1;
@@ -377,9 +385,9 @@ void Renderer::develop(SceneBuilder&, bool final)
 	{
 		if (page)
 		{
-			const float y = float(i / 4 / shownWidth_) / float(shownHeight_), shade = (1.0f - std::clamp(pixels_[i + 3], 0.0f, 1.0f)) * (0.86f - 0.42f * y * y);
-			for (int k = 0; k < 3; ++k)
-				pixels_[i + k] += shade;
+			const float y = float(i / 4 / shownWidth_) / float(shownHeight_), shade = (1.0f - std::clamp(pixels_[i + 3], 0.0f, 1.0f)) * (1.0f - 0.45f * y * y);
+			for (size_t k = 0; k < 3; ++k)
+				pixels_[i + k] += shade * paper[k];
 		}
 		bgra[i] = encode(pixels_[i + 2]);
 		bgra[i + 1] = encode(pixels_[i + 1]);

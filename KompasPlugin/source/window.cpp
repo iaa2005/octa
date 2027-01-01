@@ -3,6 +3,7 @@
 #include "kompas_api.h"
 #include "renderer.h"
 
+#include <commdlg.h>
 #include <d2d1.h>
 #include <dwrite.h>
 #include <shobjidl.h>
@@ -36,9 +37,10 @@ _COM_SMARTPTR_TYPEDEF(IWICBitmapFrameEncode, __uuidof(IWICBitmapFrameEncode));
 _COM_SMARTPTR_TYPEDEF(IFileSaveDialog, __uuidof(IFileSaveDialog));
 _COM_SMARTPTR_TYPEDEF(IShellItem, __uuidof(IShellItem));
 
-constexpr UINT kPictureReady = WM_APP + 1, kChooseLook = WM_APP + 2;
+constexpr UINT kPictureReady = WM_APP + 1;
+enum Command { UPDATE = 1, SAVE, LOOK, COLOUR, PAGE, FILE_, FIT };
 constexpr UINT_PTR kTimer = 1;
-constexpr float kPanel = 300.0f;
+constexpr float kPanel = 340.0f;
 
 const D2D1_COLOR_F kInk = D2D1::ColorF(0x0b0b0b), kPaper = D2D1::ColorF(0xffffff), kHot = D2D1::ColorF(0xff4d00), kQuiet = D2D1::ColorF(0x9a9a96), kEdge = D2D1::ColorF(0x2a2a29),
 	kRaised = D2D1::ColorF(0x1a1a1a);
@@ -74,6 +76,15 @@ void writePng(const std::filesystem::path& path, const Picture& p)
 	_com_util::CheckError(encoder->Commit());
 }
 
+enum class Tab { PARTS, LIGHT, CAMERA, PICTURE, COUNT };
+const char* const kTabNames[] = { "Parts", "Light", "Camera", "Picture" };
+struct Size { const wchar_t* name; uint32_t width, height; };
+constexpr Size kSizes[] = { { L"Window", 0, 0 }, { L"Full HD", 1920, 1080 }, { L"4K", 3840, 2160 }, { L"Square", 2048, 2048 } };
+struct Quality { const wchar_t* name; uint32_t samples; };
+constexpr Quality kQualities[] = { { L"Draft", 64 }, { L"Good", 512 }, { L"Best", 4096 } };
+struct Direction { const wchar_t* name; float azimuth, elevation; };
+constexpr Direction kDirections[] = { { L"Front", -90, 0 }, { L"Back", 90, 0 }, { L"Left", 180, 0 }, { L"Right", 0, 0 }, { L"Top", -90, 89.9f }, { L"Corner", -45, 28 } };
+
 class Window
 {
 public:
@@ -86,62 +97,79 @@ public:
 	Picture picture;
 	bool follow = true;
 	View view;
+	Tab tab = Tab::PARTS;
+	int size = 0, quality = 1;
 
-	void post() { renderer->setOptions(options); InvalidateRect(handle, nullptr, FALSE); }
+	void post();
 	void update();
 	void orbit(float dx, float dy);
-	// Shows all of the model, from where the view looks or from a direction in degrees.
+	// Shows all of the model from where the view looks.
 	void fit();
+	// Looks from a direction in degrees at the middle of the model.
 	void look(float azimuth, float elevation);
+	void resize();
+	void select(const std::string& name, int paint);
 	LRESULT message(UINT id, WPARAM w, LPARAM l);
 
 private:
-	struct Row
-	{
-		Paint paint;
-		uint32_t faces;
-	};
-
 	void tick();
 	void paint();
 	void panel(float left, float height);
+	void partsTab(float x, float y, float width, float bottom);
+	void lightTab(float x, float y, float width);
+	void cameraTab(float x, float y, float width);
+	void pictureTab(float x, float y, float width);
 	void save();
-	void chooseLook(const Paint& paint);
-	void resize();
-	void loadLooks();
-	void storeLooks() const;
+	void chooseLook();
+	void chooseColour(bool page);
+	void choosePicture();
+	void load();
+	void store() const;
+	std::filesystem::path file() const;
 
-	// Parts of the panel; they answer whether they were clicked.
+	// The finish behind the selection, made when there is none yet.
+	Target target() const;
+	Finish& edited();
+	D2D1_RECT_F pictureArea() const;        // of the window, in pixels of the panel
+
+	// Parts of the panel; they answer whether they were clicked or changed.
 	bool hit(const D2D1_RECT_F& r) const { return mouse_.x >= r.left && mouse_.x < r.right && mouse_.y >= r.top && mouse_.y < r.bottom; }
 	void fill(const D2D1_RECT_F& r, const D2D1_COLOR_F& c) { brush_->SetColor(c); target_->FillRectangle(r, brush_); }
+	void swatch(const D2D1_RECT_F& r, const std::array<float, 3>& c) { fill(r, D2D1::ColorF(c[0], c[1], c[2])); }
 	void text(const std::wstring& t, const D2D1_RECT_F& r, IDWriteTextFormat* f, const D2D1_COLOR_F& c, DWRITE_TEXT_ALIGNMENT a = DWRITE_TEXT_ALIGNMENT_LEADING);
+	void label(const wchar_t* t, float x, float& y, float width) { text(t, { x, y, x + width, y + 18 }, small11_, kQuiet); y += 20; }
 	bool button(const std::wstring& t, const D2D1_RECT_F& r, bool active, bool loud = false);
-	template <class E> bool choice(const wchar_t* title, const char* const* names, E& value, float left, float& y, float width);
-	bool slider(const wchar_t* title, int id, float& value, float low, float high, const std::wstring& shown, float left, float& y, float width);
+	template <class E> bool choice(const wchar_t* title, const char* const* names, E& value, float x, float& y, float width);
+	bool slider(const wchar_t* title, int id, float& value, float low, float high, const std::wstring& shown, float x, float& y, float width);
+	bool percent(const wchar_t* title, int id, float& value, float x, float& y, float width, float high = 1.0f);
 
 	HINSTANCE module_;
 	ModelReader reader_;
+	std::shared_ptr<const Model> model_;
+	std::vector<uint32_t> order_;           // designs by name
 	bool reading_ = false;
 	uintptr_t document_ = 0;
+	double checked_ = 0.0, pause_ = 0.7;    // for changes of the model
 	std::string title_;
-	std::vector<Row> rows_;
-	std::optional<Paint> selected_;
+	int design_ = -1;                       // selected, and
+	int paint_ = -1;                        // one of its colours, or all
+	bool everywhere_ = false;               // that colour on all parts
 	float scroll_ = 0.0f;
 	uint64_t serial_ = 0;
-	bool paused_ = false, fresh_ = false;
+	bool paused_ = false, fresh_ = false, focusing_ = false;
 	float scale_ = 1.0f;
 	std::array<float, 3> centre_{}, low_{}, high_{};
 
 	D2D1_POINT_2F mouse_{}, last_{};
-	bool pressed_ = false, down_ = false, moved_ = false;
-	int dragging_ = 0;              // a slider, or -1: the view, -2: the view sideways
+	bool pressed_ = false, moved_ = false;
+	int dragging_ = 0;                      // a slider, or -1: the view, -2: the view sideways
 
 	ID2D1FactoryPtr factory_;
 	IDWriteFactoryPtr write_;
 	ID2D1HwndRenderTargetPtr target_;
 	ID2D1SolidColorBrushPtr brush_;
 	ID2D1BitmapPtr bitmap_;
-	IDWriteTextFormatPtr title14_, text13_, small11_, big22_;
+	IDWriteTextFormatPtr text13_, small11_, big22_;
 };
 
 std::unique_ptr<Window> g_window;
@@ -167,11 +195,9 @@ Window::Window(HINSTANCE module) : module_(module)
 		f->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
 		return f;
 	};
-	title14_ = format(13.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD);
 	text13_ = format(13.0f, DWRITE_FONT_WEIGHT_NORMAL);
 	small11_ = format(11.0f, DWRITE_FONT_WEIGHT_NORMAL);
 	big22_ = format(24.0f, DWRITE_FONT_WEIGHT_BOLD);
-	loadLooks();
 }
 
 Window::~Window()
@@ -181,29 +207,93 @@ Window::~Window()
 		DestroyWindow(handle);
 }
 
-std::filesystem::path looksFile()
+// The choices for a document stay on this computer; the files of KOMPAS are never written.
+std::filesystem::path Window::file() const
 {
 	wchar_t folder[MAX_PATH];
 	GetEnvironmentVariableW(L"LOCALAPPDATA", folder, MAX_PATH);
-	return std::filesystem::path(folder) / L"Octa" / L"kompas-looks.txt";
+	return std::filesystem::path(folder) / L"Octa" / L"KOMPAS" / (wide(title_) + L".txt");
 }
 
-void Window::loadLooks()
+void Window::load()
 {
-	std::ifstream file(looksFile());
-	int r, g, b, s, h, o, look;
-	while (file >> r >> g >> b >> s >> h >> o >> look)
-		if (look > 0 && look < int(Look::COUNT))
-			options.looks[{ uint8_t(r), uint8_t(g), uint8_t(b), uint8_t(s), uint8_t(h), uint8_t(o) }] = Look(look);
+	options = {};
+	size = 0;
+	quality = 1;
+	std::ifstream in(file());
+	std::string line;
+	while (std::getline(in, line))
+	{
+		std::istringstream words(line);
+		std::string name;
+		words >> name;
+		int number = 0;
+		const auto choice = [&](auto& value) {
+			using E = std::decay_t<decltype(value)>;
+			if (words >> number && number >= 0 && number < int(E::COUNT))
+				value = E(number);
+		};
+		if (name == "surroundings") choice(options.surroundings);
+		else if (name == "ground") choice(options.ground);
+		else if (name == "backdrop") choice(options.backdrop);
+		else if (name == "page") words >> options.page[0] >> options.page[1] >> options.page[2];
+		else if (name == "light") words >> options.lightAngle >> options.lightHeight >> options.lightPower >> options.sunSize;
+		else if (name == "camera") words >> options.focal >> options.blur;
+		else if (name == "picture") words >> options.exposure >> options.contrast >> options.saturation >> options.highlights >> options.bloom >> options.vignette;
+		else if (name == "map") std::getline(words >> std::ws, options.picture);
+		else if (name == "finish")
+		{
+			Target t;
+			Finish f;
+			int painted = 0, p[6]{}, own = 0, look = 0;
+			words >> painted;
+			for (int& v : p)
+				words >> v;
+			words >> look >> own;
+			std::array<float, 3> c{};
+			for (float& v : c)
+				words >> v;
+			words >> f.roughness >> f.metallic >> f.coat >> f.relief >> f.clear >> f.glow;
+			if (!words || look < 0 || look >= int(Look::COUNT))
+				continue;
+			std::getline(words >> std::ws, t.part);
+			if (painted)
+				t.paint = Paint{ uint8_t(p[0]), uint8_t(p[1]), uint8_t(p[2]), uint8_t(p[3]), uint8_t(p[4]), uint8_t(p[5]) };
+			if (own)
+				f.colour = c;
+			f.look = Look(look);
+			if (!t.part.empty() || painted)
+				options.finishes[t] = f;
+		}
+	}
 }
 
-void Window::storeLooks() const
+void Window::store() const
 {
+	if (title_.empty())
+		return;
 	std::error_code ignored;
-	std::filesystem::create_directories(looksFile().parent_path(), ignored);
-	std::ofstream file(looksFile());
-	for (const auto& [p, look] : options.looks)
-		file << int(p.r) << ' ' << int(p.g) << ' ' << int(p.b) << ' ' << int(p.specularity) << ' ' << int(p.shininess) << ' ' << int(p.opacity) << ' ' << int(look) << '\n';
+	std::filesystem::create_directories(file().parent_path(), ignored);
+	std::ofstream out(file());
+	const Options& o = options;
+	out << "surroundings " << int(o.surroundings) << "\nground " << int(o.ground) << "\nbackdrop " << int(o.backdrop) << "\npage " << o.page[0] << ' ' << o.page[1] << ' ' << o.page[2] << "\nlight " << o.lightAngle << ' '
+		<< o.lightHeight << ' ' << o.lightPower << ' ' << o.sunSize << "\ncamera " << o.focal << ' ' << o.blur << "\npicture " << o.exposure << ' ' << o.contrast << ' ' << o.saturation << ' ' << o.highlights << ' ' << o.bloom << ' '
+		<< o.vignette << '\n';
+	if (!o.picture.empty())
+		out << "map " << o.picture << '\n';
+	for (const auto& [t, f] : o.finishes)
+	{
+		const Paint p = t.paint.value_or(Paint{});
+		const std::array<float, 3> c = f.colour.value_or(std::array<float, 3>{});
+		out << "finish " << int(t.paint.has_value()) << ' ' << int(p.r) << ' ' << int(p.g) << ' ' << int(p.b) << ' ' << int(p.specularity) << ' ' << int(p.shininess) << ' ' << int(p.opacity) << ' ' << int(f.look) << ' '
+			<< int(f.colour.has_value()) << ' ' << c[0] << ' ' << c[1] << ' ' << c[2] << ' ' << f.roughness << ' ' << f.metallic << ' ' << f.coat << ' ' << f.relief << ' ' << f.clear << ' ' << f.glow << ' ' << t.part << '\n';
+	}
+}
+
+void Window::post()
+{
+	renderer->setOptions(options);
+	InvalidateRect(handle, nullptr, FALSE);
 }
 
 void Window::update()
@@ -221,15 +311,25 @@ void Window::tick()
 		if (!reading_)
 			if (std::shared_ptr<const Model> model = reader_.take(); model && !model->parts.empty())
 			{
-				title_ = model->title;
-				std::map<Paint, uint32_t> count;
-				for (const Placed& part : model->parts)
-					for (uint32_t slot : model->meshes[part.mesh].slots)
-						++count[model->meshes[part.mesh].paints[slot]];
-				rows_.clear();
-				for (const auto& [p, n] : count)
-					rows_.push_back({ p, n });
-				std::sort(rows_.begin(), rows_.end(), [](const Row& a, const Row& b) { return a.faces > b.faces; });
+				const std::string selected = design_ >= 0 ? model_->designs[size_t(design_)].key : std::string();
+				if (title_ != model->title)
+				{
+					title_ = model->title;
+					load();
+					renderer->setOptions(options);
+					resize();
+				}
+				model_ = model;
+				order_.resize(model->designs.size());
+				for (uint32_t i = 0; i < order_.size(); ++i)
+					order_[i] = i;
+				std::stable_sort(order_.begin(), order_.end(), [&](uint32_t a, uint32_t b) { return model->designs[a].name < model->designs[b].name; });
+				design_ = -1;
+				for (size_t i = 0; i < model->designs.size(); ++i)
+					if (!selected.empty() && model->designs[i].key == selected)
+						design_ = int(i);
+				if (design_ < 0 || paint_ >= int(model->designs[size_t(design_)].mesh->paints.size()))
+					paint_ = -1;
 				for (int i = 0; i < 3; ++i)
 					centre_[i] = 0.5f * (model->low[i] + model->high[i]);
 				low_ = model->low;
@@ -244,8 +344,22 @@ void Window::tick()
 		update();
 		return;
 	}
+	if (IsIconic(handle))
+		return;
+	// Looks for changes now and then, and less often when that takes long.
+	if (const double start = now(); start - checked_ > pause_)
+	{
+		const bool different = reader_.changed();
+		checked_ = now();
+		pause_ = std::clamp((checked_ - start) * 25.0, 0.7, 20.0);
+		if (different)
+		{
+			update();
+			return;
+		}
+	}
 	View current;
-	if (follow && !IsIconic(handle) && reader_.readView(current))
+	if (follow && reader_.readView(current))
 	{
 		// Rounding of the pick rays is not a movement.
 		float change = std::abs(current.height - view.height) / view.height + (current.perspective != view.perspective ? 1.0f : 0.0f);
@@ -255,6 +369,8 @@ void Window::tick()
 		{
 			view = current;
 			renderer->setView(view);
+			if (tab == Tab::CAMERA)
+				InvalidateRect(handle, nullptr, FALSE);
 		}
 	}
 }
@@ -306,10 +422,35 @@ void Window::fit()
 void Window::look(float azimuth, float elevation)
 {
 	const float a = azimuth / 57.29578f, e = elevation / 57.29578f;
+	// The middle of the picture stays where it is.
+	float along = 0.0f;
+	for (int i = 0; i < 3; ++i)
+		along += (centre_[i] - view.position[i]) * view.forward[i];
+	float side = 0.0f, rise = 0.0f;
+	for (int i = 0; i < 3; ++i)
+	{
+		side += (view.position[i] - centre_[i]) * view.right[i];
+		rise += (view.position[i] - centre_[i]) * view.up[i];
+	}
 	view.forward = { -std::cos(e) * std::cos(a), -std::sin(e), std::cos(e) * std::sin(a) };
 	view.right = { -std::sin(a), 0.0f, -std::cos(a) };
 	view.up = { -std::sin(e) * std::cos(a), std::cos(e), std::sin(e) * std::sin(a) };
-	fit();
+	for (int i = 0; i < 3; ++i)
+		view.position[i] = centre_[i] + side * view.right[i] + rise * view.up[i] - along * view.forward[i];
+	follow = false;
+	renderer->setView(view);
+}
+
+// In the units of the panel: the picture, with bars when it has a shape of its own.
+D2D1_RECT_F Window::pictureArea() const
+{
+	RECT r;
+	GetClientRect(handle, &r);
+	const float width = std::max(float(r.right) / scale_ - kPanel, 16.0f), height = std::max(float(r.bottom) / scale_, 16.0f);
+	if (!kSizes[size].width)
+		return { 0, 0, width, height };
+	const float shape = float(kSizes[size].width) / float(kSizes[size].height), w = std::min(width, height * shape), h = w / shape;
+	return { 0.5f * (width - w), 0.5f * (height - h), 0.5f * (width + w), 0.5f * (height + h) };
 }
 
 void Window::resize()
@@ -318,8 +459,45 @@ void Window::resize()
 	GetClientRect(handle, &r);
 	scale_ = float(GetDpiForWindow(handle)) / 96.0f;
 	if (target_)
-		target_->Resize(D2D1::SizeU(r.right, r.bottom));
-	renderer->setSize(uint32_t(std::max(float(r.right) - kPanel * scale_, 16.0f)), uint32_t(std::max(r.bottom, 16L)));
+		target_->Resize(D2D1::SizeU(UINT32(r.right), UINT32(r.bottom)));
+	const D2D1_RECT_F a = pictureArea();
+	if (kSizes[size].width)
+		renderer->setSize(kSizes[size].width, kSizes[size].height);
+	else
+		renderer->setSize(uint32_t((a.right - a.left) * scale_), uint32_t((a.bottom - a.top) * scale_));
+	renderer->setLimit(kQualities[quality].samples);
+}
+
+void Window::select(const std::string& name, int paint)
+{
+	if (!model_)
+		return;
+	for (size_t i = 0; i < model_->designs.size(); ++i)
+		if (model_->designs[i].key == name || model_->designs[i].key.rfind(name, 0) == 0)
+		{
+			design_ = int(i);
+			paint_ = paint < int(model_->designs[i].mesh->paints.size()) ? paint : -1;
+			everywhere_ = false;
+			return;
+		}
+}
+
+Target Window::target() const
+{
+	const Design& d = model_->designs[size_t(design_)];
+	if (paint_ < 0)
+		return { d.key, std::nullopt };
+	return { everywhere_ ? std::string() : d.key, d.mesh->paints[size_t(paint_)] };
+}
+
+Finish& Window::edited()
+{
+	const Target t = target();
+	// What is said of the whole part replaces what was said of its colours, and everywhere means here as well.
+	if (!t.paint || t.part.empty())
+		for (auto i = options.finishes.begin(); i != options.finishes.end();)
+			i = i->first != t && (t.part.empty() ? i->first.paint == t.paint || (!i->first.paint && i->first.part == model_->designs[size_t(design_)].key) : i->first.part == t.part) ? options.finishes.erase(i) : std::next(i);
+	return options.finishes[t];
 }
 
 void Window::text(const std::wstring& t, const D2D1_RECT_F& r, IDWriteTextFormat* f, const D2D1_COLOR_F& c, DWRITE_TEXT_ALIGNMENT a)
@@ -342,8 +520,8 @@ bool Window::button(const std::wstring& t, const D2D1_RECT_F& r, bool active, bo
 
 template <class E> bool Window::choice(const wchar_t* title, const char* const* names, E& value, float left, float& y, float width)
 {
-	text(title, { left, y, left + width, y + 18 }, small11_, kQuiet);
-	y += 20;
+	if (title)
+		label(title, left, y, width);
 	const int count = int(E::COUNT);
 	const float step = width / float(count);
 	bool changed = false;
@@ -382,6 +560,247 @@ bool Window::slider(const wchar_t* title, int id, float& value, float low, float
 	return changed;
 }
 
+bool Window::percent(const wchar_t* title, int id, float& value, float x, float& y, float width, float high)
+{
+	wchar_t shown[32];
+	swprintf_s(shown, L"%d%%", int(std::lround(value * 100.0f)));
+	return slider(title, id, value, 0.0f, high, shown, x, y, width);
+}
+
+void Window::partsTab(float x, float y, float width, float bottom)
+{
+	if (!model_)
+		return;
+	const float settings = design_ >= 0 ? 392.0f : 0.0f, list = std::max(bottom - settings - y, 90.0f), end = y + list;
+	const D2D1_RECT_F area{ x, y, x + width, end };
+	constexpr float kRow = 26.0f;
+	scroll_ = std::clamp(scroll_, 0.0f, std::max(float(order_.size()) * kRow - list, 0.0f));
+	target_->PushAxisAlignedClip(area, D2D1_ANTIALIAS_MODE_ALIASED);
+	for (size_t i = 0; i < order_.size(); ++i)
+	{
+		const float top = y + float(i) * kRow - scroll_;
+		if (top > end || top < y - kRow)
+			continue;
+		const Design& d = model_->designs[order_[i]];
+		const D2D1_RECT_F row{ x, top, x + width, top + kRow - 1 };
+		const bool over = hit(row) && hit(area) && dragging_ == 0, marked = design_ == int(order_[i]);
+		if (over || marked)
+			fill(row, marked ? kEdge : kRaised);
+		const size_t shown = std::min<size_t>(d.mesh->paints.size(), 3);
+		for (size_t c = 0; c < shown; ++c)
+			swatch({ x + 4 + float(c) * 9, top + 6, x + 12 + float(c) * 9, top + 19 }, *finishOf(d, d.mesh->paints[c], options).colour);
+		std::wstring name = wide(d.name);
+		if (d.copies > 1)
+			name += L"  \u00d7" + std::to_wstring(d.copies);
+		text(name, { x + 36, top, x + width - 26, top + kRow - 1 }, text13_, kPaper);
+		const auto own = options.finishes.lower_bound(Target{ d.key, std::nullopt });
+		if (own != options.finishes.end() && own->first.part == d.key)
+			fill({ x + width - 12, top + 10, x + width - 6, top + 16 }, kHot);
+		if (over && pressed_)
+		{
+			pressed_ = false;
+			design_ = int(order_[i]);
+			paint_ = -1;
+			everywhere_ = false;
+		}
+	}
+	target_->PopAxisAlignedClip();
+	if (design_ < 0)
+		return;
+
+	const Design& d = model_->designs[size_t(design_)];
+	y = end + 8;
+	fill({ x, y, x + width, y + 1 }, kEdge);
+	y += 8;
+	text(wide(d.name), { x, y, x + width, y + 20 }, text13_, kPaper);
+	y += 19;
+	text(d.material.empty() ? L"No material in KOMPAS" : wide(d.material), { x, y, x + width, y + 18 }, small11_, kQuiet);
+	y += 24;
+	// Which of its colours.
+	float at = x;
+	if (button(L"All", { at, y, at + 40, y + 24 }, paint_ < 0))
+		paint_ = -1, everywhere_ = false;
+	at += 44;
+	for (size_t i = 0; i < d.mesh->paints.size() && at + 24 < x + width - 84; ++i, at += 27)
+	{
+		const D2D1_RECT_F r{ at, y, at + 24, y + 24 };
+		if (paint_ == int(i))
+			fill({ r.left - 2, r.top - 2, r.right + 2, r.bottom + 2 }, kHot);
+		swatch(r, *finishOf(d, d.mesh->paints[i], options).colour);
+		if (pressed_ && hit(r))
+		{
+			pressed_ = false;
+			paint_ = int(i);
+		}
+	}
+	if (paint_ >= 0 && button(L"Everywhere", { x + width - 80, y, x + width, y + 24 }, everywhere_))
+		everywhere_ = !everywhere_;
+	y += 34;
+
+	Finish f = finishOf(d, d.mesh->paints[size_t(std::max(paint_, 0))], options);
+	const float half = (width - 6) / 2;
+	if (button(wide(kLookNames[int(f.look)]) + L"  \u25be", { x, y, x + half, y + 28 }, false))
+		PostMessageW(handle, WM_COMMAND, LOOK, 0);
+	const D2D1_RECT_F colour{ x + half + 6, y, x + width, y + 28 };
+	if (button(L"     Colour", colour, false))
+		PostMessageW(handle, WM_COMMAND, COLOUR, 0);
+	swatch({ colour.left + 8, colour.top + 7, colour.left + 22, colour.top + 21 }, *f.colour);
+	y += 36;
+	bool changed = false;
+	const auto value = [&](const wchar_t* title, int id, float Finish::* member) {
+		if (percent(title, id, f.*member, x, y, width))
+		{
+			edited().*member = f.*member;
+			changed = true;
+		}
+		y -= 6;
+	};
+	value(L"Roughness", 11, &Finish::roughness);
+	value(L"Metal", 12, &Finish::metallic);
+	value(L"Clear coat", 13, &Finish::coat);
+	value(L"Relief", 14, &Finish::relief);
+	value(L"Transparent", 15, &Finish::clear);
+	value(L"Glow", 16, &Finish::glow);
+	y += 4;
+	if (options.finishes.count(target()) && button(L"Back to KOMPAS", { x + half + 6, y, x + width, y + 24 }, false))
+	{
+		options.finishes.erase(target());
+		changed = true;
+	}
+	if (changed)
+		renderer->setOptions(options);
+}
+
+void Window::lightTab(float x, float y, float width)
+{
+	wchar_t line[64];
+	const Surroundings before = options.surroundings;
+	bool changed = choice(L"Surroundings", kSurroundingsNames, options.surroundings, x, y, width);
+	if (options.surroundings == Surroundings::PICTURE)
+	{
+		const std::wstring name = options.picture.empty() ? L"Choose a picture (.hdr)" : std::filesystem::path(wide(options.picture)).filename().wstring();
+		if (button(name, { x, y - 6, x + width, y + 20 }, false) || (before != Surroundings::PICTURE && options.picture.empty()))
+			PostMessageW(handle, WM_COMMAND, FILE_, 0);
+		y += 30;
+	}
+	swprintf_s(line, L"%d\u00b0", int(std::lround(options.lightAngle * 360.0f)));
+	changed |= slider(L"Direction", 21, options.lightAngle, 0.0f, 1.0f, line, x, y, width);
+	if (options.surroundings == Surroundings::DAY || options.surroundings == Surroundings::SPACE)
+	{
+		swprintf_s(line, L"%d\u00b0", int(std::lround((0.06f + 0.88f * options.lightHeight) * 90.0f)));
+		changed |= slider(L"Height of the sun", 22, options.lightHeight, 0.0f, 1.0f, line, x, y, width);
+		changed |= percent(L"Softness of shadows", 23, options.sunSize, x, y, width);
+	}
+	swprintf_s(line, L"%+.1f", options.lightPower);
+	changed |= slider(L"Strength", 24, options.lightPower, -4.0f, 4.0f, line, x, y, width);
+	changed |= choice(L"Ground", kGroundNames, options.ground, x, y, width);
+	changed |= choice(L"Background", kBackdropNames, options.backdrop, x, y, width);
+	if (onPage(options))
+	{
+		const D2D1_RECT_F r{ x, y - 6, x + width, y + 22 };
+		if (button(L"Colour of the background", r, false))
+			PostMessageW(handle, WM_COMMAND, PAGE, 0);
+		swatch({ r.left + 8, r.top + 7, r.left + 22, r.top + 21 }, options.page);
+	}
+	if (changed)
+		renderer->setOptions(options);
+}
+
+void Window::cameraTab(float x, float y, float width)
+{
+	wchar_t line[64];
+	const float half = (width - 6) / 2;
+	if (button(L"Follow KOMPAS", { x, y, x + half, y + 28 }, follow))
+		follow = !follow;
+	if (button(L"Show all", { x + half + 6, y, x + width, y + 28 }, false))
+		fit();
+	y += 40;
+	label(L"Look from", x, y, width);
+	const float third = (width - 2) / 3;
+	for (int i = 0; i < int(std::size(kDirections)); ++i)
+	{
+		const float left = x + float(i % 3) * (third + 1), top = y + float(i / 3) * 29;
+		if (button(kDirections[i].name, { left, top, left + third, top + 28 }, false))
+		{
+			look(kDirections[i].azimuth, kDirections[i].elevation);
+			fit();
+		}
+	}
+	y += 70;
+	float elevation = std::asin(std::clamp(-view.forward[1], -1.0f, 1.0f)) * 57.29578f, azimuth = std::atan2(view.forward[2], -view.forward[0]) * 57.29578f;
+	swprintf_s(line, L"%d\u00b0", int(std::lround(azimuth)));
+	bool turned = slider(L"Around", 31, azimuth, -180.0f, 180.0f, line, x, y, width);
+	swprintf_s(line, L"%d\u00b0", int(std::lround(elevation)));
+	turned |= slider(L"Height", 32, elevation, -89.0f, 89.0f, line, x, y, width);
+	if (turned)
+		look(azimuth, elevation);
+	float zoom = std::log2(std::max(view.height, 1e-3f));
+	const float whole = std::log2(std::max({ high_[0] - low_[0], high_[1] - low_[1], high_[2] - low_[2], 1e-2f }));
+	swprintf_s(line, L"%.0f mm", view.height * 10.0f);
+	if (slider(L"Height of the picture", 33, zoom, whole + 2.0f, whole - 6.0f, line, x, y, width))
+	{
+		view.height = std::exp2(zoom);
+		follow = false;
+		renderer->setView(view);
+	}
+	float lens = options.focal <= 0.0f ? 0.0f : std::clamp(std::log2(options.focal / 18.0f) / std::log2(200.0f / 18.0f), 0.0f, 1.0f) * 0.94f + 0.06f;
+	if (options.focal <= 0.0f)
+		swprintf_s(line, L"Parallel, as in KOMPAS");
+	else
+		swprintf_s(line, L"%.0f mm", options.focal);
+	bool changed = false;
+	if (slider(L"Lens", 34, lens, 0.0f, 1.0f, line, x, y, width))
+	{
+		options.focal = lens < 0.05f ? 0.0f : 18.0f * std::pow(200.0f / 18.0f, std::clamp((lens - 0.06f) / 0.94f, 0.0f, 1.0f));
+		changed = true;
+	}
+	if (options.focal > 0.0f)
+	{
+		changed |= percent(L"Blur in front and behind", 35, options.blur, x, y, width);
+		if (options.blur > 0.0f && button(focusing_ ? L"Click the sharp point in the picture" : L"Choose the sharp point", { x, y - 4, x + width, y + 24 }, focusing_))
+			focusing_ = !focusing_;
+	}
+	if (changed)
+		renderer->setOptions(options);
+}
+
+void Window::pictureTab(float x, float y, float width)
+{
+	wchar_t line[64];
+	swprintf_s(line, L"%+.1f", options.exposure);
+	bool changed = slider(L"Exposure", 41, options.exposure, -4.0f, 4.0f, line, x, y, width);
+	changed |= percent(L"Contrast", 42, options.contrast, x, y, width, 2.0f);
+	changed |= percent(L"Colourfulness", 43, options.saturation, x, y, width, 2.0f);
+	changed |= percent(L"Soften bright places", 44, options.highlights, x, y, width);
+	changed |= percent(L"Bloom", 45, options.bloom, x, y, width);
+	changed |= percent(L"Darker corners", 46, options.vignette, x, y, width);
+	label(L"Size", x, y, width);
+	const int sizes = int(std::size(kSizes));
+	for (int i = 0; i < sizes; ++i)
+		if (button(kSizes[i].name, { x + width / sizes * i + (i ? 1.0f : 0.0f), y, x + width / sizes * (i + 1), y + 28 }, size == i) && size != i)
+		{
+			size = i;
+			resize();
+		}
+	y += 40;
+	label(L"Quality", x, y, width);
+	const int qualities = int(std::size(kQualities));
+	for (int i = 0; i < qualities; ++i)
+		if (button(kQualities[i].name, { x + width / qualities * i + (i ? 1.0f : 0.0f), y, x + width / qualities * (i + 1), y + 28 }, quality == i) && quality != i)
+		{
+			quality = i;
+			resize();
+		}
+	y += 40;
+	if (button(L"Remove noise", { x, y, x + width, y + 28 }, options.denoise))
+	{
+		options.denoise = !options.denoise;
+		changed = true;
+	}
+	if (changed)
+		renderer->setOptions(options);
+}
+
 void Window::panel(float left, float height)
 {
 	fill({ left, 0, left + kPanel, height }, kInk);
@@ -392,68 +811,27 @@ void Window::panel(float left, float height)
 	if (reading_)
 		swprintf_s(line, L"Reading the model, %d%%", int(reader_.progress() * 100.0f));
 	else if (picture.samples)
-		swprintf_s(line, L"%u samples, %.1f M/s", picture.samples, picture.speed);
+		swprintf_s(line, L"%u of %u samples", std::min(picture.samples, kQualities[quality].samples), kQualities[quality].samples);
 	else
-		swprintf_s(line, L"%s", title_.empty() ? L"Open a model in KOMPAS" : L"Starting");
+		swprintf_s(line, L"%s", title_.empty() ? L"Open a model in KOMPAS" : L"Rendering");
 	text(line, { x, y, x + width, y + 30 }, small11_, kQuiet, DWRITE_TEXT_ALIGNMENT_TRAILING);
-	y += 32;
+	y += 31;
 	text(wide(title_), { x, y, x + width, y + 18 }, small11_, kQuiet);
-	y += 28;
-
-	bool changed = choice(L"Surroundings", kSurroundingsNames, options.surroundings, x, y, width);
-	swprintf_s(line, L"%d\u00b0", int(std::lround(options.lightAngle * 360.0f)));
-	changed |= slider(L"Light direction", 1, options.lightAngle, 0.0f, 1.0f, line, x, y, width);
-	if (options.surroundings == Surroundings::DAY || options.surroundings == Surroundings::SPACE)
+	y += 26;
+	choice(nullptr, kTabNames, tab, x, y, width);
+	const float bottom = height - 54;
+	switch (tab)
 	{
-		swprintf_s(line, L"%d\u00b0", int(std::lround((0.06f + 0.88f * options.lightHeight) * 90.0f)));
-		changed |= slider(L"Height of the sun", 2, options.lightHeight, 0.0f, 1.0f, line, x, y, width);
+		case Tab::LIGHT: lightTab(x, y, width); break;
+		case Tab::CAMERA: cameraTab(x, y, width); break;
+		case Tab::PICTURE: pictureTab(x, y, width); break;
+		default: partsTab(x, y, width, bottom); break;
 	}
-	swprintf_s(line, L"%+.1f", options.exposure);
-	changed |= slider(L"Exposure", 3, options.exposure, -4.0f, 4.0f, line, x, y, width);
-	changed |= choice(L"Ground", kGroundNames, options.ground, x, y, width);
-	changed |= choice(L"Lens", kLensNames, options.lens, x, y, width);
-
-	text(L"Materials by colour", { x, y, x + width, y + 18 }, small11_, kQuiet);
-	y += 22;
-	const float bottom = height - 92, list = bottom - y;
-	const D2D1_RECT_F area{ x, y, x + width, bottom };
-	scroll_ = std::clamp(scroll_, 0.0f, std::max(float(rows_.size()) * 30.0f - list, 0.0f));
-	target_->PushAxisAlignedClip(area, D2D1_ANTIALIAS_MODE_ALIASED);
-	for (size_t i = 0; i < rows_.size(); ++i)
-	{
-		const float top = y + float(i) * 30.0f - scroll_;
-		if (top > bottom || top < y - 30.0f)
-			continue;
-		const Paint& p = rows_[i].paint;
-		const D2D1_RECT_F row{ x, top, x + width, top + 29 };
-		const bool over = hit(row) && hit(area) && dragging_ == 0, marked = selected_ == p;
-		if (over || marked)
-			fill(row, marked ? kEdge : kRaised);
-		fill({ x + 4, top + 5, x + 24, top + 24 }, D2D1::ColorF(float(p.r) / 255.0f, float(p.g) / 255.0f, float(p.b) / 255.0f));
-		const auto chosen = options.looks.find(p);
-		const Look look = chosen != options.looks.end() ? chosen->second : guessLook(p);
-		text(wide(kLookNames[int(look)]), { x + 34, top, x + width - 60, top + 29 }, text13_, kPaper);
-		text(chosen != options.looks.end() ? L"Chosen" : L"Auto", { x + width - 62, top, x + width - 6, top + 29 }, small11_, chosen != options.looks.end() ? kHot : kQuiet, DWRITE_TEXT_ALIGNMENT_TRAILING);
-		if (over && pressed_)
-		{
-			pressed_ = false;
-			selected_ = p;
-			PostMessageW(handle, kChooseLook, i, 0);
-		}
-	}
-	target_->PopAxisAlignedClip();
-
 	const float half = (width - 6) / 2;
-	if (button(L"Update model", { x, height - 78, x + half, height - 48 }, false))
-		PostMessageW(handle, WM_COMMAND, 1, 0);
-	if (button(L"Follow KOMPAS", { x + half + 6, height - 78, x + width, height - 48 }, follow))
-		follow = !follow;
 	if (button(paused_ ? L"Continue" : L"Pause", { x, height - 42, x + half, height - 12 }, paused_))
 		renderer->setPaused(paused_ = !paused_);
 	if (button(L"Save picture", { x + half + 6, height - 42, x + width, height - 12 }, false, true))
-		PostMessageW(handle, WM_COMMAND, 2, 0);
-	if (changed)
-		renderer->setOptions(options);
+		PostMessageW(handle, WM_COMMAND, SAVE, 0);
 }
 
 void Window::paint()
@@ -482,13 +860,13 @@ void Window::paint()
 	target_->BeginDraw();
 	target_->SetTransform(D2D1::Matrix3x2F::Identity());
 	target_->Clear(kInk);
-	const float width = float(r.right) - kPanel * scale_;
-	if (bitmap_)
-		target_->DrawBitmap(bitmap_, D2D1::RectF(0, 0, width, float(r.bottom)), 1.0f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+	const float width = float(r.right) / scale_ - kPanel;
 	target_->SetTransform(D2D1::Matrix3x2F::Scale(scale_, scale_));
+	if (bitmap_)
+		target_->DrawBitmap(bitmap_, pictureArea(), 1.0f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
 	if (const std::string error = renderer->error(); !error.empty())
-		text(wide(error), { 20, 20, width / scale_ - 20, 60 }, text13_, kHot);
-	panel(width / scale_, float(r.bottom) / scale_);
+		text(wide(error), { 20, 20, width - 20, 60 }, text13_, kHot);
+	panel(width, float(r.bottom) / scale_);
 	pressed_ = false;
 	if (target_->EndDraw() == D2DERR_RECREATE_TARGET)
 	{
@@ -497,23 +875,74 @@ void Window::paint()
 	}
 }
 
-void Window::chooseLook(const Paint& paint)
+void Window::chooseLook()
 {
+	if (design_ < 0)
+		return;
+	const auto chosen = options.finishes.find(target());
+	const int current = chosen == options.finishes.end() ? 0 : int(chosen->second.look);
 	HMENU menu = CreatePopupMenu();
-	const auto chosen = options.looks.find(paint);
 	for (int i = 0; i < int(Look::COUNT); ++i)
-		AppendMenuW(menu, MF_STRING | ((chosen == options.looks.end() ? 0 : int(chosen->second)) == i ? MF_CHECKED : 0), UINT_PTR(i + 1), wide(kLookNames[i]).c_str());
+		AppendMenuW(menu, MF_STRING | (current == i ? MF_CHECKED : 0), UINT_PTR(i + 1), wide(kLookNames[i]).c_str());
 	POINT at;
 	GetCursorPos(&at);
 	const int picked = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, at.x, at.y, 0, handle, nullptr);
 	DestroyMenu(menu);
 	if (picked <= 0)
 		return;
-	if (picked == 1)
-		options.looks.erase(paint);
+	// A new look starts with its own numbers; only the colour stays.
+	Finish& f = edited();
+	f = Finish{ Look(picked - 1), f.colour };
+	if (f == Finish{})
+		options.finishes.erase(target());
+	store();
+	post();
+}
+
+void Window::chooseColour(bool page)
+{
+	if (!page && design_ < 0)
+		return;
+	static COLORREF kept[16];
+	std::array<float, 3> c = options.page;
+	if (!page)
+	{
+		const Design& d = model_->designs[size_t(design_)];
+		c = *finishOf(d, d.mesh->paints[size_t(std::max(paint_, 0))], options).colour;
+	}
+	CHOOSECOLORW dialog{ sizeof(dialog) };
+	dialog.hwndOwner = handle;
+	dialog.lpCustColors = kept;
+	dialog.Flags = CC_FULLOPEN | CC_RGBINIT;
+	dialog.rgbResult = RGB(int(c[0] * 255.0f + 0.5f), int(c[1] * 255.0f + 0.5f), int(c[2] * 255.0f + 0.5f));
+	if (!ChooseColorW(&dialog))
+		return;
+	c = { float(GetRValue(dialog.rgbResult)) / 255.0f, float(GetGValue(dialog.rgbResult)) / 255.0f, float(GetBValue(dialog.rgbResult)) / 255.0f };
+	if (page)
+		options.page = c;
 	else
-		options.looks[paint] = Look(picked - 1);
-	storeLooks();
+		edited().colour = c;
+	store();
+	post();
+}
+
+void Window::choosePicture()
+{
+	wchar_t path[1024] = L"";
+	OPENFILENAMEW dialog{ sizeof(dialog) };
+	dialog.hwndOwner = handle;
+	dialog.lpstrFilter = L"Radiance pictures (*.hdr)\0*.hdr\0";
+	dialog.lpstrFile = path;
+	dialog.nMaxFile = DWORD(std::size(path));
+	dialog.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
+	if (!GetOpenFileNameW(&dialog))
+		return;
+	std::string name(size_t(WideCharToMultiByte(CP_UTF8, 0, path, -1, nullptr, 0, nullptr, nullptr)), '\0');
+	WideCharToMultiByte(CP_UTF8, 0, path, -1, name.data(), int(name.size()), nullptr, nullptr);
+	name.pop_back();
+	options.picture = name;
+	options.surroundings = Surroundings::PICTURE;
+	store();
 	post();
 }
 
@@ -559,24 +988,44 @@ LRESULT Window::message(UINT id, WPARAM w, LPARAM l)
 			case kPictureReady:
 				if (renderer->take(picture, serial_))
 					fresh_ = true;
-				if (const std::optional<Paint> p = renderer->picked())
+				if (const std::optional<Renderer::Hit> hit = renderer->picked())
 				{
-					selected_ = p;
-					for (size_t i = 0; i < rows_.size(); ++i)
-						if (rows_[i].paint == *p)
-							scroll_ = std::max(float(i) * 30.0f - 60.0f, 0.0f);
+					if (focusing_)
+					{
+						options.focus = hit->position;
+						focusing_ = false;
+						post();
+					}
+					else if (hit->target && model_)
+					{
+						tab = Tab::PARTS;
+						everywhere_ = false;
+						for (size_t i = 0; i < order_.size(); ++i)
+							if (const Design& d = model_->designs[order_[i]]; d.key == hit->target->part)
+							{
+								design_ = int(order_[i]);
+								const auto found = std::find(d.mesh->paints.begin(), d.mesh->paints.end(), *hit->target->paint);
+								paint_ = d.mesh->paints.size() > 1 && found != d.mesh->paints.end() ? int(found - d.mesh->paints.begin()) : -1;
+								scroll_ = std::max(float(i) * 26.0f - 60.0f, 0.0f);
+								if (found != d.mesh->paints.end())
+									break;
+							}
+					}
 				}
 				InvalidateRect(handle, nullptr, FALSE);
 				return 0;
-			case kChooseLook:
-				if (w < rows_.size())
-					chooseLook(rows_[w].paint);
-				return 0;
 			case WM_COMMAND:
-				if (w == 1)
-					update();
-				else if (w == 2)
-					save();
+				switch (w)
+				{
+					case UPDATE: update(); break;
+					case SAVE: save(); break;
+					case LOOK: chooseLook(); break;
+					case COLOUR: chooseColour(false); break;
+					case PAGE: chooseColour(true); break;
+					case FILE_: choosePicture(); break;
+					case FIT: fit(); break;
+					default: break;
+				}
 				return 0;
 			case WM_MOUSEMOVE:
 			case WM_LBUTTONDOWN:
@@ -601,8 +1050,10 @@ LRESULT Window::message(UINT id, WPARAM w, LPARAM l)
 				else if (id == WM_LBUTTONUP || id == WM_MBUTTONUP)
 				{
 					ReleaseCapture();
-					if (dragging_ == -1 && !moved_)
-						renderer->pick(mouse_.x / edge, mouse_.y / tall);
+					if (const D2D1_RECT_F a = pictureArea(); dragging_ == -1 && !moved_ && hit(a))
+						renderer->pick((mouse_.x - a.left) / (a.right - a.left), (mouse_.y - a.top) / (a.bottom - a.top));
+					if (dragging_ > 0)
+						store();
 					dragging_ = 0;
 				}
 				else if (dragging_ < 0)
@@ -638,7 +1089,7 @@ LRESULT Window::message(UINT id, WPARAM w, LPARAM l)
 				GetClientRect(handle, &r);
 				const float turns = float(GET_WHEEL_DELTA_WPARAM(w)) / float(WHEEL_DELTA);
 				if (float(p.x) / scale_ > float(r.right) / scale_ - kPanel)
-					scroll_ -= turns * 60.0f;
+					scroll_ -= turns * 78.0f;
 				else
 				{
 					follow = false;
@@ -648,7 +1099,7 @@ LRESULT Window::message(UINT id, WPARAM w, LPARAM l)
 				InvalidateRect(handle, nullptr, FALSE);
 				return 0;
 			}
-			case WM_GETMINMAXINFO: reinterpret_cast<MINMAXINFO*>(l)->ptMinTrackSize = { 760, 620 }; return 0;
+			case WM_GETMINMAXINFO: reinterpret_cast<MINMAXINFO*>(l)->ptMinTrackSize = { 820, 760 }; return 0;
 			case WM_CLOSE: PostMessageW(handle, WM_APP + 9, 0, 0); return 0;
 			case WM_APP + 9: closeWindow(); return 0;
 			default: break;
@@ -682,7 +1133,7 @@ void showWindow(HINSTANCE module)
 	type.hIcon = LoadIconW(module, MAKEINTRESOURCEW(101));
 	RegisterClassW(&type);
 	g_window = std::make_unique<Window>(module);
-	const HWND handle = CreateWindowExW(0, type.lpszClassName, L"Octa", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, 1360, 900, GetActiveWindow(), nullptr, module, nullptr);
+	const HWND handle = CreateWindowExW(0, type.lpszClassName, L"Octa", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, 1400, 940, GetActiveWindow(), nullptr, module, nullptr);
 	if (!handle)
 	{
 		g_window.reset();
@@ -744,16 +1195,32 @@ void command(const char* text)
 			o.surroundings = Surroundings(number);
 		else if (name == "ground" && in >> number)
 			o.ground = Ground(number);
-		else if (name == "lens" && in >> number)
-			o.lens = Lens(number);
+		else if (name == "backdrop" && in >> number)
+			o.backdrop = Backdrop(number);
+		else if (name == "tab" && in >> number)
+			g_window->tab = Tab(number);
+		else if (name == "size" && in >> number)
+			g_window->size = number, g_window->resize();
+		else if (name == "quality" && in >> number)
+			g_window->quality = number, g_window->resize();
+		else if (name == "focal")
+			in >> o.focal;
+		else if (name == "blur")
+			in >> o.blur;
 		else if (name == "angle")
 			in >> o.lightAngle;
 		else if (name == "height")
 			in >> o.lightHeight;
+		else if (name == "power")
+			in >> o.lightPower;
+		else if (name == "sun")
+			in >> o.sunSize;
 		else if (name == "exposure")
 			in >> o.exposure;
-		else if (name == "limit" && in >> number)
-			g_window->renderer->setLimit(unsigned(number));
+		else if (name == "contrast")
+			in >> o.contrast;
+		else if (name == "map")
+			in >> o.picture;
 		else if (name == "follow" && in >> number)
 			g_window->follow = number != 0;
 		else if (name == "view")
@@ -761,14 +1228,27 @@ void command(const char* text)
 			float azimuth = 0.0f, elevation = 0.0f;
 			in >> azimuth >> elevation;
 			g_window->look(azimuth, elevation);
+			g_window->fit();
 		}
-		else if (name == "look")
+		else if (name == "finish")          // "finish <look> <start of the key of a part>", or * for all parts with a colour: "finish 6 #dfb04a"
 		{
-			int r, g, b, look;
-			in >> r >> g >> b >> look;
-			for (const int shine : { 74, 204 })
-				o.looks[{ uint8_t(r), uint8_t(g), uint8_t(b), uint8_t(shine == 74 ? 87 : 204), uint8_t(shine), 255 }] = Look(look);
+			std::string part;
+			in >> number >> part;
+			if (part[0] == '#')
+			{
+				const unsigned rgb = unsigned(std::stoul(part.substr(1), nullptr, 16));
+				for (const int shine : { 74, 204 })
+					o.finishes[{ {}, Paint{ uint8_t(rgb >> 16), uint8_t(rgb >> 8), uint8_t(rgb), uint8_t(shine == 74 ? 87 : 204), uint8_t(shine), 255 } }].look = Look(number);
+			}
 		}
+		else if (name == "select")
+		{
+			std::string part;
+			in >> part >> number;
+			g_window->select(part, number);
+		}
+		else if (name == "clear")
+			o.finishes.clear();
 	}
 	g_window->picture.samples = 0;
 	g_window->post();

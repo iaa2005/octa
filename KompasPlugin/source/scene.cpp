@@ -1,7 +1,10 @@
 #include "scene.h"
 
+#include <windows.h>
+
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <random>
 #include <stdexcept>
 
@@ -9,9 +12,9 @@ namespace octa
 {
 
 const char* const kLookNames[] = { "Automatic", "Satin paint", "Gloss paint", "Matte", "Metal", "Polished metal", "Foil", "Plastic", "Rubber", "Glass", "Solar cell", "Light" };
-const char* const kSurroundingsNames[] = { "Studio", "Day", "Overcast", "Space" };
+const char* const kSurroundingsNames[] = { "Studio", "Day", "Cloudy", "Space", "File" };
 const char* const kGroundNames[] = { "None", "Shadow", "Floor", "Lunar" };
-const char* const kLensNames[] = { "KOMPAS", "85 mm", "50 mm", "35 mm" };
+const char* const kBackdropNames[] = { "Automatic", "Plain", "Sky" };
 
 namespace
 {
@@ -76,67 +79,167 @@ struct Built
 	}
 };
 
-void build(Built& b, const Paint& paint, Look look)
+// What a look starts from; the sliders of a part change these numbers.
+Finish typical(Look look)
+{
+	Finish f;
+	f.look = look;
+	f.roughness = 0.45f;
+	f.metallic = f.coat = f.relief = f.clear = f.glow = 0.0f;
+	switch (look)
+	{
+		case Look::GLOSS: f.roughness = 0.5f; f.coat = 1.0f; break;
+		case Look::MATTE: f.roughness = 0.9f; break;
+		case Look::METAL: f.roughness = 0.33f; f.metallic = 1.0f; break;
+		case Look::POLISHED: f.roughness = 0.08f; f.metallic = 1.0f; break;
+		case Look::FOIL: f.roughness = 0.16f; f.metallic = 1.0f; f.relief = 0.5f; break;
+		case Look::PLASTIC: f.roughness = 0.28f; break;
+		case Look::RUBBER: f.roughness = 0.75f; break;
+		case Look::GLASS: f.roughness = 0.0f; f.clear = 1.0f; break;
+		case Look::SOLAR: f.roughness = 0.4f; f.coat = 1.0f; break;
+		case Look::LIGHT: f.glow = 0.5f; break;
+		default: break;
+	}
+	return f;
+}
+
+// size: of the whole model, which wrinkles and grain follow.
+void build(Built& b, const Finish& f, float size)
 {
 	spkMaterial& m = b.material;
 	spkInitMaterial(&m);
-	m.baseColor[0] = linear(paint.r);
-	m.baseColor[1] = linear(paint.g);
-	m.baseColor[2] = linear(paint.b);
-	if (look == Look::AUTOMATIC)
-		look = guessLook(paint);
-	switch (look)
+	for (int i = 0; i < 3; ++i)
 	{
-		case Look::PAINT: m.roughness = 0.45f; break;
-		case Look::GLOSS:
-			m.roughness = 0.5f;
-			m.coat = 1.0f;
-			m.coatRoughness = 0.06f;
-			break;
-		case Look::MATTE: m.roughness = 0.9f; break;
-		case Look::METAL:
-			m.metallic = 1.0f;
-			b.link(SPK_PIN_ROUGHNESS, b.mix(b.noise(1, 3.0f, 5.0f, 0.55f), 0.26f, 0.42f));
-			break;
-		case Look::POLISHED:
-			m.metallic = 1.0f;
-			m.roughness = 0.1f;
-			break;
-		case Look::FOIL:
-			// Crumpled sheets: flat facets with sharp folds.
-			m.metallic = 1.0f;
-			m.roughness = 0.16f;
-			m.normalScale = 1.0f;
-			b.link(SPK_PIN_BUMP, b.mix(b.noise(3, 9.0f, 4.0f, 0.5f), 0.0f, 1.5f));
-			break;
-		case Look::PLASTIC: m.roughness = 0.28f; break;
-		case Look::RUBBER:
-			m.roughness = 0.75f;
-			m.ior = 1.4f;
-			break;
-		case Look::GLASS:
-			m.transmission = 1.0f;
-			m.roughness = 0.0f;
-			m.flags = SPK_MATERIAL_TINT | SPK_MATERIAL_FAKE_SHADOWS;
-			for (float& c : m.baseColor)
-				c = 0.5f + 0.5f * c;
-			break;
-		case Look::SOLAR:
-			for (float& c : m.baseColor)
-				c *= 0.22f;
-			m.roughness = 0.4f;
-			m.coat = 1.0f;
-			m.coatRoughness = 0.03f;
-			break;
-		case Look::LIGHT:
-			for (int i = 0; i < 3; ++i)
-				m.emission[i] = 8.0f * m.baseColor[i];
-			break;
-		default: break;
+		const float c = (*f.colour)[size_t(i)];
+		m.baseColor[i] = c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
+		m.emission[i] = f.glow > 0.0f ? m.baseColor[i] * 0.5f * std::exp2(8.0f * f.glow) : 0.0f;
+		if (f.look == Look::SOLAR)
+			m.baseColor[i] *= 0.22f;
 	}
-	if (paint.opacity < 250 && look != Look::GLASS)
-		m.opacity = float(paint.opacity) / 255.0f;
+	m.roughness = f.roughness;
+	m.metallic = f.metallic;
+	m.coat = f.coat;
+	m.coatRoughness = f.look == Look::SOLAR ? 0.03f : 0.06f;
+	if (f.look == Look::RUBBER)
+		m.ior = 1.4f;
+	// Worked metal is never evenly rough.
+	if (f.look == Look::METAL)
+		b.link(SPK_PIN_ROUGHNESS, b.mix(b.noise(1, 0.012f * size, 5.0f, 0.55f), 0.78f * f.roughness, std::min(1.25f * f.roughness, 1.0f)));
+	if (f.relief > 0.0f)
+	{
+		m.normalScale = 1.0f;
+		if (f.look == Look::FOIL)       // crumpled sheets with sharp folds
+			b.link(SPK_PIN_BUMP, b.mix(b.noise(3, 0.035f * size, 4.0f, 0.5f), 0.0f, 0.012f * size * f.relief));
+		else                            // the grain of castings and powder paint
+			b.link(SPK_PIN_BUMP, b.mix(b.noise(1, 0.002f * size, 3.0f, 0.6f), 0.0f, 0.0006f * size * f.relief));
+	}
+	if (f.clear > 0.0f)
+	{
+		m.transmission = f.clear;
+		m.flags = SPK_MATERIAL_TINT | SPK_MATERIAL_FAKE_SHADOWS;
+		for (float& c : m.baseColor)
+			c = std::lerp(c, 0.5f + 0.5f * c, f.clear);
+	}
 	b.finish();
+}
+
+// The name of a material in lower case.
+std::wstring lower(const std::string& text)
+{
+	std::wstring w(size_t(MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, nullptr, 0)), L'\0');
+	MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, w.data(), int(w.size()));
+	w.pop_back();
+	CharLowerBuffW(w.data(), DWORD(w.size()));
+	return w;
+}
+
+enum class Kind { UNKNOWN, METAL, GLASS, RUBBER, PLASTIC, DULL };
+
+// Names of the material database of KOMPAS and their usual English ones.
+Kind kindOf(const std::string& material)
+{
+	const std::wstring name = lower(material);
+	const auto has = [&](std::initializer_list<const wchar_t*> words) {
+		return std::any_of(words.begin(), words.end(), [&](const wchar_t* word) { return name.find(word) != std::wstring::npos; });
+	};
+	// Every new part starts with this steel, so it says nothing.
+	if (name.empty() || name.rfind(L"сталь 10 ", 0) == 0)
+		return Kind::UNKNOWN;
+	if (has({ L"стеклопласт", L"стеклотекст", L"углепласт", L"текстолит", L"пластик", L"пластмас", L"полиэтилен", L"полипропилен", L"полиамид", L"полистирол", L"фторопласт", L"капрол", L"капрон", L"полиуретан",
+			L"винипласт", L"plastic", L"abs", L"nylon", L"ptfe", L"poly", L"carbon" }) && !has({ L"поликарбонат", L"polycarbonate" }))
+		return Kind::PLASTIC;
+	if (has({ L"стекл", L"поликарбонат", L"glass", L"acryl", L"polycarbonate" }))
+		return Kind::GLASS;
+	if (has({ L"резин", L"каучук", L"силикон", L"rubber", L"silicone" }))
+		return Kind::RUBBER;
+	if (has({ L"бетон", L"кирпич", L"камен", L"гипс", L"древес", L"сосна", L"дуб", L"береза", L"фанер", L"картон", L"бумаг", L"войлок", L"графит", L"concrete", L"wood", L"stone", L"plaster" }))
+		return Kind::DULL;
+	if (has({ L"сталь", L"чугун", L"алюмин", L"титан", L"медь", L"латун", L"бронз", L"никел", L"цинк", L"олово", L"свинец", L"магни", L"сплав", L"амг", L"амц", L"д16", L"ад31", L"ад33", L"ак4", L"ак6", L"в95", L"вт1", L"вт6",
+			L"от4", L"хн", L"бр", L"л63", L"лс59", L"steel", L"iron", L"alumin", L"titan", L"copper", L"brass", L"bronze", L"alloy" }))
+		return Kind::METAL;
+	return Kind::UNKNOWN;
+}
+
+// Radiance pictures (.hdr), run length encoded or plain.
+std::vector<float> readRadiance(const std::string& path, uint32_t& width, uint32_t& height)
+{
+	std::wstring w(size_t(MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, nullptr, 0)), L'\0');
+	MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, w.data(), int(w.size()));
+	FILE* file = _wfopen(w.c_str(), L"rb");
+	if (!file)
+		throw std::runtime_error("The picture of the surroundings cannot be opened.");
+	std::vector<uint8_t> data;
+	uint8_t block[65536];
+	for (size_t n; (n = fread(block, 1, sizeof(block), file)) > 0;)
+		data.insert(data.end(), block, block + n);
+	fclose(file);
+	const auto broken = [] { return std::runtime_error("The surroundings need a Radiance picture (.hdr)."); };
+	const std::string head(data.begin(), data.begin() + std::min<size_t>(data.size(), 4096));
+	const size_t size = head.find("\n\n");
+	unsigned h = 0, wide = 0;
+	if (head.rfind("#?", 0) != 0 || size == std::string::npos || sscanf(head.c_str() + size + 2, "-Y %u +X %u", &h, &wide) != 2 || h < 1 || wide < 1 || h > 16384 || wide > 32768)
+		throw broken();
+	size_t at = head.find('\n', size + 2) + 1;
+	std::vector<float> out(size_t(wide) * h * 3);
+	std::vector<uint8_t> row(size_t(wide) * 4);
+	for (unsigned y = 0; y < h; ++y)
+	{
+		if (at + 4 <= data.size() && data[at] == 2 && data[at + 1] == 2 && (unsigned(data[at + 2]) << 8 | data[at + 3]) == wide)
+		{
+			at += 4;
+			for (int c = 0; c < 4; ++c)
+				for (unsigned x = 0; x < wide;)
+				{
+					if (at + 1 >= data.size())
+						throw broken();
+					unsigned n = data[at++];
+					const bool same = n > 128;
+					n -= same ? 128 : 0;
+					if (n == 0 || x + n > wide || (!same && at + n > data.size()))
+						throw broken();
+					for (unsigned i = 0; i < n; ++i, ++x)
+						row[size_t(x) * 4 + size_t(c)] = data[same ? at : at + i];
+					at += same ? 1 : n;
+				}
+		}
+		else
+		{
+			if (at + row.size() > data.size())
+				throw broken();
+			std::copy_n(data.begin() + ptrdiff_t(at), row.size(), row.begin());
+			at += row.size();
+		}
+		for (unsigned x = 0; x < wide; ++x)
+		{
+			const uint8_t* q = &row[size_t(x) * 4];
+			const float f = q[3] ? std::ldexp(1.0f, int(q[3]) - 136) : 0.0f;
+			for (int c = 0; c < 3; ++c)
+				out[(size_t(y) * wide + x) * 3 + size_t(c)] = float(q[c]) * f;
+		}
+	}
+	width = wide;
+	height = h;
+	return out;
 }
 
 // Smooth window: 1 inside, falling to 0 over soft.
@@ -234,14 +337,32 @@ float regolith(float x, float y)
 
 } // namespace
 
-Look guessLook(const Paint& paint)
+bool onPage(const Options& o)
 {
-	if (paint.opacity < 200)
-		return Look::GLASS;
+	return o.backdrop == Backdrop::PAGE || (o.backdrop == Backdrop::AUTOMATIC && (o.surroundings == Surroundings::STUDIO || o.surroundings == Surroundings::OVERCAST));
+}
+
+Look guessLook(const Paint& paint, const std::string& material)
+{
 	const float r = float(paint.r) / 255.0f, g = float(paint.g) / 255.0f, b = float(paint.b) / 255.0f;
 	const float high = std::max({ r, g, b }), low = std::min({ r, g, b }), saturation = high > 0.0f ? (high - low) / high : 0.0f;
-	const bool shiny = paint.shininess > 128;
-	if (saturation < 0.16f)
+	const bool shiny = paint.shininess > 128, grey = saturation < 0.16f;
+	if (paint.opacity < 200)
+		return Look::GLASS;
+	switch (kindOf(material))
+	{
+		case Kind::GLASS: return Look::GLASS;
+		case Kind::RUBBER: return Look::RUBBER;
+		case Kind::PLASTIC: return Look::PLASTIC;
+		case Kind::DULL: return Look::MATTE;
+		case Kind::METAL:
+			// Bare unless it was given the colour of a paint.
+			if (grey && high > 0.3f && high < 0.95f)
+				return Look::METAL;
+			break;
+		default: break;
+	}
+	if (grey)
 		return high > 0.84f ? Look::PAINT : high < 0.3f ? (shiny ? Look::GLOSS : Look::PLASTIC) : Look::METAL;
 	// Brass, gold and copper.
 	if (saturation > 0.55f && high > 0.6f && r >= g && g > b && g > 0.55f * r)
@@ -252,34 +373,54 @@ Look guessLook(const Paint& paint)
 	return shiny ? Look::GLOSS : Look::PAINT;
 }
 
+Finish finishOf(const Design& design, const Paint& paint, const Options& options)
+{
+	Finish chosen;
+	// The closest description wins: this colour of this part, the part, the colour anywhere.
+	for (const Target& target : { Target{ design.key, paint }, Target{ design.key, std::nullopt }, Target{ {}, paint } })
+		if (const auto found = options.finishes.find(target); found != options.finishes.end())
+		{
+			chosen = found->second;
+			break;
+		}
+	Finish f = typical(chosen.look == Look::AUTOMATIC ? guessLook(paint, design.material) : chosen.look);
+	f.colour = chosen.colour ? *chosen.colour : std::array<float, 3>{ float(paint.r) / 255.0f, float(paint.g) / 255.0f, float(paint.b) / 255.0f };
+	if (paint.opacity < 250 && f.clear == 0.0f)
+		f.clear = 1.0f - float(paint.opacity) / 255.0f;
+	for (float Finish::* value : { &Finish::roughness, &Finish::metallic, &Finish::coat, &Finish::relief, &Finish::clear, &Finish::glow })
+		if (chosen.*value >= 0.0f)
+			f.*value = chosen.*value;
+	return f;
+}
+
 void SceneBuilder::setModel(std::shared_ptr<const Model> model)
 {
 	check(spkSetInstances(engine_, nullptr, 0, nullptr, 0));
-	for (uint32_t mesh : meshes_)
-		if (mesh != SPK_NONE)
-			spkDestroyGeometry(engine_, mesh);
-	meshes_.clear();
-	if (lunar_ != SPK_NONE)
-		spkDestroyGeometry(engine_, lunar_);
-	lunar_ = SPK_NONE;
-	paints_.clear();
+	std::vector<Sent> before = std::exchange(meshes_, {});
+	surfaces_.clear();
 	table_ = { kFloorMaterial, kShadowMaterial, kLunarMaterial };
 	offsets_.clear();
-	std::map<Paint, uint32_t> known;
 	std::vector<uint32_t> indices;
-	for (const Mesh& mesh : model->meshes)
+	for (uint32_t design = 0; design < model->designs.size(); ++design)
 	{
+		const std::shared_ptr<const Mesh>& shape = model->designs[design].mesh;
 		offsets_.push_back(uint32_t(table_.size()));
-		for (const Paint& paint : mesh.paints)
+		for (const Paint& paint : shape->paints)
 		{
-			const auto [found, fresh] = known.try_emplace(paint, uint32_t(paints_.size()));
-			if (fresh)
-				paints_.push_back(paint);
-			table_.push_back(kOwnMaterials + found->second);
+			table_.push_back(kOwnMaterials + uint32_t(surfaces_.size()));
+			surfaces_.push_back({ design, paint });
 		}
+		// Parts that did not change stay where they are.
 		uint32_t id = SPK_NONE;
-		if (!mesh.slots.empty())
+		for (Sent& old : before)
+			if (old.mesh == shape)
+			{
+				id = std::exchange(old.id, SPK_NONE);
+				break;
+			}
+		if (id == SPK_NONE && !shape->slots.empty())
 		{
+			const Mesh& mesh = *shape;
 			indices.resize(mesh.slots.size() * 3);
 			for (uint32_t i = 0; i < indices.size(); ++i)
 				indices[i] = i;
@@ -292,8 +433,13 @@ void SceneBuilder::setModel(std::shared_ptr<const Model> model)
 			d.materialSlots = mesh.slots.data();
 			check(spkCreateMesh(engine_, &d, &id));
 		}
-		meshes_.push_back(id);
+		meshes_.push_back({ shape, id });
 	}
+	for (const Sent& old : before)
+		if (old.id != SPK_NONE)
+			spkDestroyGeometry(engine_, old.id);
+	const std::array<float, 3> middle = centre_;
+	const float size = radius_;
 	float sum = 0.0f;
 	for (int i = 0; i < 3; ++i)
 	{
@@ -301,33 +447,41 @@ void SceneBuilder::setModel(std::shared_ptr<const Model> model)
 		sum += (model->high[i] - model->low[i]) * (model->high[i] - model->low[i]);
 	}
 	radius_ = std::max(0.5f * std::sqrt(sum), 0.1f);
+	const bool stays = model_ && middle == centre_ && size == radius_ && model_->low[1] == model->low[1];
+	if (lunar_ != SPK_NONE && !stays)
+	{
+		spkDestroyGeometry(engine_, lunar_);
+		lunar_ = SPK_NONE;
+	}
 	model_ = std::move(model);
 	sent_.reset();
 }
 
-std::optional<Paint> SceneBuilder::paintOf(uint32_t material) const
+std::optional<Target> SceneBuilder::targetOf(uint32_t material) const
 {
-	if (material < kOwnMaterials || material - kOwnMaterials >= paints_.size())
+	if (material < kOwnMaterials || material - kOwnMaterials >= surfaces_.size())
 		return std::nullopt;
-	return paints_[material - kOwnMaterials];
+	const auto& [design, paint] = surfaces_[material - kOwnMaterials];
+	return Target{ model_->designs[design].key, paint };
 }
 
 void SceneBuilder::apply(const Options& options)
 {
 	if (!model_)
 		return;
-	if (!sent_ || sent_->looks != options.looks)
+	if (!sent_ || sent_->finishes != options.finishes)
 		sendMaterials(options);
 	if (!sent_ || sent_->ground != options.ground)
 		sendInstances(options);
-	if (!sent_ || sent_->surroundings != options.surroundings || sent_->lightAngle != options.lightAngle || sent_->lightHeight != options.lightHeight)
+	if (!sent_ || sent_->surroundings != options.surroundings || sent_->lightAngle != options.lightAngle || sent_->lightHeight != options.lightHeight || sent_->lightPower != options.lightPower || sent_->sunSize != options.sunSize
+		|| sent_->picture != options.picture)
 		sendSurroundings(options);
 	sent_ = options;
 }
 
 void SceneBuilder::sendMaterials(const Options& options)
 {
-	std::vector<Built> built(kOwnMaterials + paints_.size());
+	std::vector<Built> built(kOwnMaterials + surfaces_.size());
 	spkMaterial& floor = built[kFloorMaterial].material;
 	spkInitMaterial(&floor);
 	floor.baseColor[0] = floor.baseColor[1] = floor.baseColor[2] = 0.55f;
@@ -344,11 +498,8 @@ void SceneBuilder::sendMaterials(const Options& options)
 	lunar.material.specular[0] = lunar.material.specular[1] = lunar.material.specular[2] = 0.15f;
 	lunar.link(SPK_PIN_BUMP, lunar.mix(lunar.noise(1, 0.05f * radius_, 6.0f, 0.62f), 0.0f, 0.02f * radius_));
 	lunar.finish();
-	for (size_t i = 0; i < paints_.size(); ++i)
-	{
-		const auto chosen = options.looks.find(paints_[i]);
-		build(built[kOwnMaterials + i], paints_[i], chosen != options.looks.end() ? chosen->second : Look::AUTOMATIC);
-	}
+	for (size_t i = 0; i < surfaces_.size(); ++i)
+		build(built[kOwnMaterials + i], finishOf(model_->designs[surfaces_[i].first], surfaces_[i].second, options), radius_);
 	std::vector<spkMaterial> materials;
 	for (const Built& b : built)
 		materials.push_back(b.material);
@@ -425,7 +576,7 @@ void SceneBuilder::sendInstances(const Options& options)
 		instances.push_back(i);
 	};
 	for (const Placed& part : model_->parts)
-		add(meshes_[part.mesh], offsets_[part.mesh], part.transform.data());
+		add(meshes_[part.design].id, offsets_[part.design], part.transform.data());
 	if (options.ground == Ground::FLOOR || options.ground == Ground::SHADOW)
 	{
 		if (floor_ == SPK_NONE)
@@ -458,8 +609,10 @@ void SceneBuilder::sendSurroundings(const Options& options)
 	const float heading = (options.lightAngle + 0.17f) * 2.0f * kPi, rise = (0.06f + 0.88f * options.lightHeight) * 0.5f * kPi;
 	const float sun[3] = { std::cos(rise) * std::cos(heading), std::sin(rise), std::cos(rise) * std::sin(heading) };
 	std::vector<float> map;
+	notice_.clear();
 	spkEnvironment e{};
-	e.color[0] = e.color[1] = e.color[2] = 1.0f;
+	const float power = std::exp2(options.lightPower);
+	e.color[0] = e.color[1] = e.color[2] = power;
 	spkLight star{};
 	uint32_t lights = 0;
 	switch (options.surroundings)
@@ -469,6 +622,8 @@ void SceneBuilder::sendSurroundings(const Options& options)
 			spkDaylight d;
 			spkInitDaylight(&d);
 			std::copy_n(sun, 3, d.sunDirection);
+			d.power *= power;
+			d.sunSize = 1.0f + 30.0f * options.sunSize;
 			check(spkSetLights(engine_, nullptr, 0));
 			check(spkSetDaylight(engine_, &d));
 			return;
@@ -492,13 +647,26 @@ void SceneBuilder::sendSurroundings(const Options& options)
 			for (int i = 0; i < 3; ++i)
 				star.direction[i] = -sun[i];
 			star.tangent[0] = 1.0f;
-			star.intensity[0] = 11.0f;
-			star.intensity[1] = 10.8f;
-			star.intensity[2] = 10.3f;
-			star.angularRadius = 0.00465f;
+			star.intensity[0] = 11.0f * power;
+			star.intensity[1] = 10.8f * power;
+			star.intensity[2] = 10.3f * power;
+			star.angularRadius = 0.00465f * (1.0f + 30.0f * options.sunSize);
+			e.color[0] = e.color[1] = e.color[2] = 1.0f;      // the stars stay
 			star.iesTexture = SPK_NONE;
 			lights = 1;
 			break;
+		case Surroundings::PICTURE:
+			if (!options.picture.empty())
+				try
+				{
+					map = readRadiance(options.picture, e.width, e.height);
+					break;
+				}
+				catch (const std::runtime_error& error)
+				{
+					notice_ = error.what();
+				}
+			[[fallthrough]];
 		default:
 			e.width = 1024;
 			e.height = 512;
@@ -530,7 +698,7 @@ void SceneBuilder::setCamera(const View& view, const Options& options, uint32_t 
 		c.projection = SPK_PERSPECTIVE;
 		c.horizontalFov = 2.0f * std::atan(0.5f * view.height * aspect);
 	}
-	else if (options.lens == Lens::KOMPAS)
+	else if (options.focal <= 0.0f)
 	{
 		c.projection = SPK_ORTHOGRAPHIC;
 		c.horizontalFov = view.height * aspect;
@@ -538,8 +706,8 @@ void SceneBuilder::setCamera(const View& view, const Options& options, uint32_t 
 	}
 	else
 	{
-		// The same picture of the middle of the model through a lens, for a film 24 mm high.
-		const float half = 12.0f / (options.lens == Lens::MM85 ? 85.0f : options.lens == Lens::MM50 ? 50.0f : 35.0f);
+		// The same picture of the middle of the model through a lens.
+		const float half = 12.0f / options.focal;
 		c.projection = SPK_PERSPECTIVE;
 		c.horizontalFov = 2.0f * std::atan(half * aspect);
 		back = along - 0.5f * view.height / half;
@@ -547,6 +715,16 @@ void SceneBuilder::setCamera(const View& view, const Options& options, uint32_t 
 	for (int i = 0; i < 3; ++i)
 		c.position[i] = view.position[i] + back * view.forward[i];
 	c.focusDistance = std::max(along - back, 1.0f);
+	if (options.focus)
+	{
+		float distance = 0.0f;
+		for (int i = 0; i < 3; ++i)
+			distance += ((*options.focus)[i] - c.position[i]) * c.forward[i];
+		c.focusDistance = std::max(distance, 0.01f * radius_);
+	}
+	// A blur that looks the same whatever the model measures.
+	if (c.projection == SPK_PERSPECTIVE)
+		c.lensRadius = options.blur * options.blur * 0.06f * view.height;
 	check(spkSetCamera(engine_, &c));
 }
 

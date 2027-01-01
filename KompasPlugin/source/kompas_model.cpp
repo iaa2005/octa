@@ -91,18 +91,55 @@ struct ModelReader::State
 	api7::IApplicationPtr app;
 	api7::IKompasDocument3DPtr document;
 
+	// A part somewhere in the assembly.
+	struct Found
+	{
+		api7::IPart7Ptr part;
+		Matrix place;
+		std::string key;
+		uint64_t look;                          // own colour and the like
+	};
+	struct Kept
+	{
+		uint64_t state = 0;
+		std::shared_ptr<const Mesh> mesh;
+	};
 	struct Pending
 	{
 		api7::IPart7Ptr part;
-		uint32_t mesh;
+		uint32_t design;
+		uint64_t state;
 	};
 	std::vector<Pending> pending;
 	size_t next = 0;
-	std::map<std::string, uint32_t> known;      // file and variant: mesh
+	std::map<std::string, Kept> kept;           // meshes of the last reading
 	std::unique_ptr<Model> model;
 	double fineness = 1.0;
+	uint64_t state = 0;                         // of everything that was read
+	std::map<uint32_t, std::string> ids;        // of the designs being read
 
-	void walk(const api7::IPart7Ptr& parent, const Matrix& outer, int depth)
+	static uint64_t combine(uint64_t a, uint64_t b) { return (a ^ (b + 0x9e3779b97f4a7c15ull + (a << 6) + (a >> 2))) * 0xff51afd7ed558ccdull; }
+	static uint64_t digest(const void* data, size_t size)
+	{
+		uint64_t h = 1469598103934665603ull;
+		for (size_t i = 0; i < size; ++i)
+			h = (h ^ static_cast<const uint8_t*>(data)[i]) * 1099511628211ull;
+		return h;
+	}
+
+	static std::string idOf(const Found& f) { return f.key + '#' + std::to_string(f.look); }
+
+	static std::vector<Found> scan(const api7::IPart7Ptr& top)
+	{
+		std::vector<Found> found;
+		if (yes(top->Detail))
+			add(found, top, kIdentity);
+		else
+			walk(found, top, kIdentity, 0);
+		return found;
+	}
+
+	static void walk(std::vector<Found>& found, const api7::IPart7Ptr& parent, const Matrix& outer, int depth)
 	{
 		const api7::IParts7Ptr parts = parent->Parts;
 		const long count = parts && depth < 32 ? parts->Count : 0;
@@ -123,29 +160,54 @@ struct ModelReader::State
 				std::copy(m.begin(), m.end(), place.begin());
 			place = multiply(place, outer);
 			if (yes(part->Detail))
-				add(part, place);
+				add(found, part, place);
 			else
-				walk(part, place, depth + 1);
+				walk(found, part, place, depth + 1);
 		}
 	}
 
-	void add(const api7::IPart7Ptr& part, const Matrix& m)
+	static void add(std::vector<Found>& found, const api7::IPart7Ptr& part, const Matrix& place)
 	{
-		// Parts of one file share their mesh unless they were painted differently.
 		const api7::IColorParam7Ptr color = part;
-		const std::string key = utf8(part->FileName) + '|' + utf8(part->Marking) + '|' + (color ? std::to_string(color->Color) + '|' + std::to_string(int(color->UseColor)) : std::string());
-		auto [found, fresh] = known.try_emplace(key, uint32_t(model->meshes.size()));
-		if (fresh || key[0] == '|')
-		{
-			found->second = uint32_t(model->meshes.size());
-			model->meshes.emplace_back();
-			pending.push_back({ part, found->second });
-		}
-		Placed placed;
-		placed.mesh = found->second;
-		const api7::IKompasAPIObjectPtr any = part;
+		const std::string file = utf8(part->FileName);
 		const api7::IModelObjectPtr object = part;
-		placed.name = object ? utf8(object->Name) : std::string();
+		std::string key = file.substr(file.find_last_of("\\/") + 1) + '|' + utf8(part->Marking);
+		if (file.empty() && object)
+			key += utf8(object->Name);          // designed inside the assembly
+		found.push_back({ part, place, std::move(key), color ? combine(uint64_t(uint32_t(color->Color)), uint64_t(color->UseColor)) : 0 });
+	}
+
+	// Changes with the shape of a part, as far as that can be told without its mesh.
+	uint64_t shape(const api7::IPart7Ptr& part) const
+	{
+		const api5::ksPartPtr part5 = app5->TransferInterface(part, 1, 0);
+		if (!part5)
+			return 0;
+		double box[6]{};
+		part5->GetGabarit(VARIANT_TRUE, VARIANT_TRUE, &box[0], &box[1], &box[2], &box[3], &box[4], &box[5]);
+		const api5::ksEntityCollectionPtr faces = part5->EntityCollection(short(ks3d::o3d_face));
+		return combine(digest(box, sizeof(box)), faces ? uint64_t(faces->GetCount()) : 0);
+	}
+
+	uint64_t stateOf(const std::vector<Found>& found, std::map<std::string, uint64_t>& shapes) const
+	{
+		uint64_t all = found.size();
+		for (const Found& f : found)
+		{
+			const auto [known, fresh] = shapes.try_emplace(idOf(f), 0);
+			if (fresh)
+				known->second = combine(shape(f.part), f.look);
+			all = combine(combine(all, known->second), digest(f.place.data(), sizeof(f.place)));
+		}
+		return all;
+	}
+
+	void place(const Found& f, uint32_t design)
+	{
+		Placed placed;
+		placed.design = design;
+		++model->designs[design].copies;
+		const Matrix& m = f.place;
 		// Columns are the images of the axes; both sides change to y up.
 		const auto x = turned(m[0], m[1], m[2], 1.0), y = turned(m[8], m[9], m[10], 1.0), z = turned(-m[4], -m[5], -m[6], 1.0), t = turned(m[12], m[13], m[14], 0.1);
 		for (int i = 0; i < 3; ++i)
@@ -155,12 +217,13 @@ struct ModelReader::State
 			placed.transform[i * 4 + 2] = z[i];
 			placed.transform[i * 4 + 3] = t[i];
 		}
-		model->parts.push_back(std::move(placed));
+		model->parts.push_back(placed);
 	}
 
 	void read(const Pending& job)
 	{
-		Mesh& mesh = model->meshes[job.mesh];
+		const auto made = std::make_shared<Mesh>();
+		Mesh& mesh = *made;
 		const api5::ksPartPtr part = app5->TransferInterface(job.part, 1, 0);
 		const api5::ksEntityCollectionPtr faces = part ? part->EntityCollection(short(ks3d::o3d_face)) : nullptr;
 		const long count = faces ? faces->GetCount() : 0;
@@ -222,6 +285,7 @@ struct ModelReader::State
 		}
 		if (mesh.normals.size() != mesh.positions.size())
 			mesh.normals.clear();
+		model->designs[job.design].mesh = made;
 	}
 };
 
@@ -246,23 +310,53 @@ ModelReader::~ModelReader() = default;
 bool ModelReader::begin(double fineness)
 {
 	s_->pending.clear();
-	s_->known.clear();
 	s_->next = 0;
 	s_->model.reset();
 	s_->document = s_->app ? api7::IKompasDocument3DPtr(s_->app->ActiveDocument) : nullptr;
-	if (!s_->document || !s_->app5)
-		return false;
-	const api7::IPart7Ptr top = s_->document->TopPart;
+	const api7::IPart7Ptr top = s_->document && s_->app5 ? s_->document->TopPart : nullptr;
 	if (!top)
 		return false;
 	s_->fineness = fineness;
 	s_->model = std::make_unique<Model>();
 	s_->model->title = utf8(s_->document->Name);
-	if (yes(top->Detail))
-		s_->add(top, kIdentity);
-	else
-		s_->walk(top, kIdentity, 0);
+	const std::vector<State::Found> found = State::scan(top);
+	std::map<std::string, uint64_t> shapes;
+	s_->state = s_->stateOf(found, shapes);
+	std::map<std::string, uint32_t> designs;
+	for (const State::Found& f : found)
+	{
+		const std::string id = State::idOf(f);
+		const auto [known, fresh] = designs.try_emplace(id, uint32_t(s_->model->designs.size()));
+		if (fresh)
+		{
+			Design design;
+			design.key = f.key;
+			const api7::IModelObjectPtr object = f.part;
+			design.name = object ? utf8(object->Name) : f.key;
+			design.material = utf8(f.part->Material);
+			const uint64_t state = State::combine(shapes[id], uint64_t(fineness * 1000.0));
+			if (const auto old = s_->kept.find(id); old != s_->kept.end() && old->second.state == state)
+				design.mesh = old->second.mesh;
+			else
+				s_->pending.push_back({ f.part, known->second, state });
+			s_->model->designs.push_back(std::move(design));
+		}
+		s_->place(f, known->second);
+	}
+	s_->ids.clear();
+	for (const auto& [id, design] : designs)
+		s_->ids[design] = id;
 	return true;
+}
+
+bool ModelReader::changed()
+{
+	const api7::IKompasDocument3DPtr active = s_->app ? api7::IKompasDocument3DPtr(s_->app->ActiveDocument) : nullptr;
+	const api7::IPart7Ptr top = active && s_->app5 ? active->TopPart : nullptr;
+	if (!top)
+		return false;
+	std::map<std::string, uint64_t> shapes;
+	return s_->stateOf(State::scan(top), shapes) != s_->state;
 }
 
 bool ModelReader::step(double seconds)
@@ -282,14 +376,21 @@ float ModelReader::progress() const { return s_->pending.empty() ? 1.0f : float(
 std::unique_ptr<Model> ModelReader::take()
 {
 	std::unique_ptr<Model> model = std::move(s_->model);
-	s_->pending.clear();
 	if (!model)
 		return model;
+	std::map<std::string, State::Kept> kept;
+	for (uint32_t i = 0; i < model->designs.size(); ++i)
+		if (const auto old = s_->kept.find(s_->ids[i]); old != s_->kept.end() && old->second.mesh == model->designs[i].mesh)
+			kept[s_->ids[i]] = old->second;
+	for (const State::Pending& p : s_->pending)
+		kept[s_->ids[p.design]] = { p.state, model->designs[p.design].mesh };
+	s_->kept = std::move(kept);
+	s_->pending.clear();
 	model->low = { 1e30f, 1e30f, 1e30f };
 	model->high = { -1e30f, -1e30f, -1e30f };
 	for (const Placed& part : model->parts)
 	{
-		const std::vector<float>& p = model->meshes[part.mesh].positions;
+		const std::vector<float>& p = model->designs[part.design].mesh->positions;
 		for (size_t i = 0; i + 2 < p.size(); i += 3)
 			for (int k = 0; k < 3; ++k)
 			{

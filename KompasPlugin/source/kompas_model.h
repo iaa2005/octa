@@ -28,16 +28,24 @@ struct Mesh
 	std::vector<Paint> paints;
 };
 
+// A part as it is designed; an assembly can hold many copies.
+struct Design
+{
+	std::string key;                            // survives sessions: file and marking
+	std::string name, material;                 // as in KOMPAS
+	std::shared_ptr<const Mesh> mesh;
+	uint32_t copies = 0;
+};
+
 struct Placed
 {
-	uint32_t mesh = 0;
-	std::string name;
+	uint32_t design = 0;
 	std::array<float, 12> transform{};          // rows of a 3x4 matrix
 };
 
 struct Model
 {
-	std::vector<Mesh> meshes;
+	std::vector<Design> designs;
 	std::vector<Placed> parts;
 	std::string title;
 	std::array<float, 3> low{}, high{};
@@ -59,8 +67,10 @@ public:
 	ModelReader();
 	~ModelReader();
 
-	// Starts on the active document; false when there is none with a 3D model.
+	// Starts on the active document; false when there is none with a 3D model. Parts that did not change keep their mesh.
 	bool begin(double fineness);
+	// Whether the active document looks different from what was read last.
+	bool changed();
 	// Works for about this time; false when everything is read.
 	bool step(double seconds);
 	float progress() const;

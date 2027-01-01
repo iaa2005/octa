@@ -38,7 +38,12 @@ public:
 
 	// Copies the last picture when it is newer than serial.
 	bool take(Picture& picture, uint64_t& serial);
-	std::optional<Paint> picked();
+	struct Hit
+	{
+		std::optional<Target> target;
+		std::array<float, 3> position{};
+	};
+	std::optional<Hit> picked();
 	std::string error();
 
 private:
@@ -55,7 +60,7 @@ private:
 	uint32_t width_ = 0, height_ = 0, limit_ = 512;
 	bool newModel_ = false, newView_ = false, newOptions_ = false, newSize_ = false, paused_ = false;
 	std::optional<std::pair<float, float>> pick_;
-	std::optional<Paint> picked_;
+	std::optional<Hit> picked_;
 	Picture picture_;
 	uint64_t serial_ = 0;
 	std::string error_;
