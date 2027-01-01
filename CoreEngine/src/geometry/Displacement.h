@@ -18,6 +18,6 @@ struct DisplacedMesh
 
 // slots[i] displaces the triangles of material slot i; null entries leave them as they are.
 DisplacedMesh displaceMesh(const spkMeshDesc& mesh, const spkDisplacement* const* slots, uint32_t slotCount, uint32_t maxTriangles,
-	const spkDisplacementView* view = nullptr);
+	const spkDisplacementView* view = nullptr, const volatile uint32_t* cancel = nullptr);
 
 } // namespace spektra

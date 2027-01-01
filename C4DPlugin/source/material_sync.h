@@ -1,6 +1,8 @@
 // Translates Cinema 4D materials and their textures into engine materials and node graphs.
 #pragma once
 
+#include <memory>
+
 #include "sync_utils.h"
 
 namespace spektra
@@ -10,6 +12,7 @@ namespace spektra
 struct Displacement
 {
 	spkDisplacement values = {};
+	std::shared_ptr<const maxon::BaseArray<float>> owner;   // of the pixels, for work that goes on in the background
 	UInt64 key = 0;                 // identifies pixels and parameters; 0: none
 	Filename picture;               // only when files are recorded or kept
 	Bool linear = true;             // otherwise the picture holds sRGB values
@@ -107,7 +110,7 @@ public:
 private:
 	struct HeightMap
 	{
-		maxon::BaseArray<float> pixels;
+		std::shared_ptr<maxon::BaseArray<float>> pixels;    // RGBA, or one height each
 		Int32 width = 0, height = 0;
 		Filename picture;
 		Bool used = true;

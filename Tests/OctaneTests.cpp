@@ -287,7 +287,7 @@ std::vector<float> renderContents(const spkOctaneExport& c, uint32_t samples)
 				{ d->offset[0], d->offset[1] }, d->rotation, d->invert, d->height, d->midLevel, d->levelOfDetail };
 			const spkDisplacement* slot = &values;
 			spkMeshDesc result{};
-			SPK_VERIFY(spkDisplaceMesh(&c.meshes[source.mesh], &slot, 1, 8000000, nullptr, &result, nullptr));
+			SPK_VERIFY(spkDisplaceMesh(&c.meshes[source.mesh], &slot, 1, 8000000, nullptr, &result, nullptr, nullptr));
 			SPK_VERIFY(spkCreateMesh(s.engine, &result, &i.geometry));
 			spkFreeMesh(&result);
 		}

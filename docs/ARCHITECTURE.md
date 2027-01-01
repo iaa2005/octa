@@ -190,7 +190,7 @@ Known gaps: volumes from VDB files, hair and standard surface materials, the coa
 ## Mix Material and relief
 
 - A ray chooses one of the two materials at random, with the probability Amount. Up to eight levels can be nested.
-- Displacement subdivides the mesh before rendering and moves points along the normals, up to 8 million triangles per object. Edges are split until they are as short as a texel or as a pixel of the picture, and out of the picture eight pixels. The Live Viewer does it again when the camera comes or goes by about a half. With motion blur only texels count. It needs UVs. Cinema 4D shader height maps are sampled over unit UVs at the specified detail, between 512 and 4096 per side. Relief of materials inside a Mix is ignored, the relief of the Mix itself is used.
+- Displacement subdivides the mesh before rendering and moves points along the normals, up to 8 million triangles per object. Edges are split until they are as short as a texel or as a pixel of the picture, and out of the picture eight pixels. The Live Viewer does it again when the camera comes or goes by about a half, in a thread of its own (`relief_worker.cpp`): Cinema 4D stays free, the surface shows plain or with its last relief meanwhile, and edges may be 1.5 pixels long, up to 2 million triangles per object. Final renders wait for the full detail. With motion blur only texels count. It needs UVs. Cinema 4D shader height maps are sampled over unit UVs at the specified detail, between 512 and 4096 per side. Relief of materials inside a Mix is ignored, the relief of the Mix itself is used.
 - Falloff Map follows Octane's formula: the angle 0–90° becomes 0–1 and is raised to the power Skew.
 - Rough glass and metal lose some energy: scattering between microfacets is not modelled.
 
@@ -207,6 +207,6 @@ The `PathTracer.slang` of stage 2 was translated by `slangc -target cuda`; this 
 | Network | network rendering is postponed until it is discussed; Cloud is an OTOY service |
 | Nodes | of Octane's patterns Marble, Voronoi and Instance Highlight are missing; colour filter of images and UDIM |
 | Volumes | sparse grids (dense now) |
-| Cinema 4D | particles, Team Render, builds for 2025 and macOS |
+| Cinema 4D | particles, Team Render, macOS |
 | Cryptomatte | EXR metadata: the layers are there, the manifest has to be given by hand |
 | GPU | pooling memory of several cards (NVLink); several cards were tested only as two logical devices on one |

@@ -447,12 +447,12 @@ void spkInitPostSettings(spkPostSettings* settings)
 const char* spkGetFilmName(uint32_t film) { return spektra::vk::filmName(film); }
 
 spkResult spkDisplaceMesh(const spkMeshDesc* mesh, const spkDisplacement* const* slots, uint32_t slotCount, uint32_t maxTriangles, const spkDisplacementView* view,
-	spkMeshDesc* result, uint32_t* limited)
+	spkMeshDesc* result, uint32_t* limited, const volatile uint32_t* cancel)
 {
 	return guard([&] {
 		requireArguments(mesh, slots, result);
 		*result = {};
-		const spektra::DisplacedMesh d = spektra::displaceMesh(*mesh, slots, slotCount, maxTriangles, view);
+		const spektra::DisplacedMesh d = spektra::displaceMesh(*mesh, slots, slotCount, maxTriangles, view, cancel);
 		auto copy = [](const auto& source) {
 			using T = std::decay_t<decltype(source[0])>;
 			T* target = static_cast<T*>(std::malloc(source.size() * sizeof(T)));

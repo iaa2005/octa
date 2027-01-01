@@ -5,6 +5,7 @@
 // the final renderer, which syncs once, and the Live Viewer, which syncs on every change.
 #pragma once
 
+#include "relief_worker.h"
 #include "material_sync.h"
 #include "octane_document.h"
 #include "tags.h"
@@ -37,6 +38,7 @@ struct SyncOptions
 	// Displacement is subdivided down to these pixels; 0: down to the detail of the height map.
 	Int32 pictureWidth = 0, pictureHeight = 0;
 	Bool finalPicture = false;      // exact for this camera; otherwise kept while the camera stays about as far away
+	Bool background = false;        // relief is built while Cinema 4D goes on; see HasRelief()
 	// Keep what the engine already has, for editing without updates.
 	Bool holdCamera = false;
 	Bool holdMaterials = false;
@@ -74,6 +76,10 @@ public:
 
 	// Caches of doc must be up to date. thread may be null.
 	maxon::Result<SyncStats> Sync(BaseDocument* doc, BaseDraw* view, const SyncOptions& options, BaseThread* thread);
+
+	// Relief that was built in the background waits for the next Sync().
+	Bool HasRelief() { return _relief.hasResults(); }
+	Int32 GetPendingRelief() { return Int32(_relief.pending()); }
 
 	const ColorSpace& GetColors() const { return _colors; }
 	const CameraOptions& GetCameraOptions() const { return _cameraOptions; }
@@ -144,6 +150,8 @@ private:
 		Bool used = false;
 		Bool moving = false;
 		Bool displaced = false;
+		UInt64 sourceStamp = 0;         // of everything but the view
+		std::shared_ptr<const ReliefSource> source;     // kept for other views of relief built in the background
 		Int floats = 0;                 // of all positions
 		maxon::BaseArray<float> basePositions;      // kept only for motion blur
 		maxon::BaseArray<float> motionPositions;    // keys after the first
@@ -177,6 +185,8 @@ private:
 	// Triangles of an object, displaced when one of its materials asks for it.
 	maxon::Result<void> ReadPolygons(PolygonObject* op, const maxon::BaseArray<const BaseSelect*>& selections,
 		const maxon::BaseArray<const spkDisplacement*>& displacements, const maxon::BaseArray<Projection>& projections, const spkDisplacementView* view, PolygonData& data);
+	// Gives the engine another mesh for an object.
+	maxon::Result<void> SendMesh(UInt64 key, Geometry& geometry, const spkMeshDesc& mesh, Bool deformable);
 	// How the camera sees an object of this matrix; false when that does not matter.
 	Bool GetDisplacementView(PolygonObject* op, const Matrix& world, spkDisplacementView& view, UInt64& stamp) const;
 	maxon::Result<void> AddPrimitiveSphere(const Matrix& transform, const Context& context, UInt32 material);
@@ -212,6 +222,7 @@ private:
 	BaseThread* _thread = nullptr;
 
 	maxon::HashMap<UInt64, maxon::UniqueRef<Geometry>> _geometries;
+	ReliefWorker _relief;
 	UInt32 _unitSphere = SPK_NONE;
 	maxon::BaseArray<spkInstance> _instances;
 	maxon::BaseArray<UInt32> _materialTable;

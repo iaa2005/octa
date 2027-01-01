@@ -2096,6 +2096,13 @@ maxon::Result<void> LiveViewerDialog::Create(BaseDocument* doc)
 
 void LiveViewerDialog::Stop()
 {
+	// A sample of a heavy scene takes a while, so it is interrupted.
+	_thread.End(false);
+	while (_thread.engine && _thread.IsRunning())
+	{
+		spkCancel(_thread.engine);
+		GeSleep(1);
+	}
 	_thread.End(true);
 	_sync = nullptr;
 	spkDestroyEngine(_thread.engine);
@@ -2115,8 +2122,12 @@ maxon::Result<void> LiveViewerDialog::Synchronize(BaseDocument* doc)
 	_options = spektra::ReadDocumentOptions(doc);
 	if (!_motionBlur)
 		_options.sync.shutter = 0.0;
-	_options.sync.pictureWidth = Int32(maxon::Max(_settings.width, UInt32(640)));
-	_options.sync.pictureHeight = Int32(maxon::Max(_settings.height, UInt32(360)));
+	// The size is known before the first look at the scene: relief would otherwise be built twice.
+	Int32 width, height;
+	GetPictureSize(doc, width, height);
+	_options.sync.pictureWidth = width;
+	_options.sync.pictureHeight = height;
+	_options.sync.background = true;
 	_options.sync.holdCamera = (_hold & HOLD_CAMERA) != 0;
 	_options.sync.holdMaterials = (_hold & HOLD_MATERIALS) != 0;
 	_options.sync.holdLights = (_hold & HOLD_LIGHTS) != 0;
@@ -2139,8 +2150,6 @@ maxon::Result<void> LiveViewerDialog::Synchronize(BaseDocument* doc)
 		}
 	}
 
-	Int32 width, height;
-	GetPictureSize(doc, width, height);
 	spkRenderSettings s = {};
 	s.width = UInt32(width);
 	s.height = UInt32(height);
@@ -2228,6 +2237,7 @@ void LiveViewerDialog::Timer(const BaseContainer& msg)
 				_waitingSince = now;
 			free = now - _waitingSince > 150.0;
 		}
+		_dirty |= !(_hold & (HOLD_ALL | HOLD_GEOMETRY)) && _sync->HasRelief();
 		if (free && (_dirty || _restart))
 		{
 			_thread.hold.StoreRelease(true);
@@ -2340,7 +2350,7 @@ void LiveViewerDialog::ShowStatus()
 		changes += "G"_s;
 	_area.info.Append(Piece{ FormatString("Check:@  MeshGen:@  Update[@]:@  Nodes:@  Meshes:@  @", milliseconds(_syncTime), milliseconds(_lastSync.meshMilliseconds),
 		changes, milliseconds(_lastSync.milliseconds), _sync->GetObjectNames().GetCount(), _lastSync.instances,
-		_thread.paused.LoadAcquire() ? "[PAUSED]"_s : (_hold & HOLD_ALL) ? "[UPDATES ON HOLD]"_s : samples >= total ? "[FINISHED]"_s : maxon::String()), false }) iferr_return;
+		_thread.paused.LoadAcquire() ? "[PAUSED]"_s : (_hold & HOLD_ALL) ? "[UPDATES ON HOLD]"_s : _sync && _sync->GetPendingRelief() > 0 ? FormatString("[BUILDING RELIEF: @]", _sync->GetPendingRelief()) : samples >= total ? "[FINISHED]"_s : maxon::String()), false }) iferr_return;
 
 	const Float share = Float(samples) / total;
 	_area.done = maxon::Clamp01(share);

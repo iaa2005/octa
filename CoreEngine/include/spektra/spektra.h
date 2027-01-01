@@ -151,7 +151,8 @@ typedef enum spkTextureFormat
 {
 	SPK_TEXTURE_RGBA8_SRGB = 0,     /* colour pictures */
 	SPK_TEXTURE_RGBA8_LINEAR = 1,   /* data: roughness, normals, masks */
-	SPK_TEXTURE_RGBA32F = 2         /* linear HDR */
+	SPK_TEXTURE_RGBA32F = 2,        /* linear HDR */
+	SPK_TEXTURE_R32F = 3            /* heights, only for spkDisplacement */
 } spkTextureFormat;
 
 typedef enum spkWrapMode
@@ -755,7 +756,7 @@ SPK_API spkResult spkGetMesh(spkEngine engine, uint32_t geometry, spkMeshDesc* m
 
 typedef struct spkDisplacement
 {
-	const void* pixels;             /* RGBA; the average of red, green and blue is the height */
+	const void* pixels;             /* RGBA; the average of red, green and blue is the height. Or heights alone */
 	uint32_t width, height;
 	spkTextureFormat format;
 	spkWrapMode wrap;
@@ -781,9 +782,10 @@ typedef struct spkDisplacementView
 /* Subdivides a mesh and moves its points along the normals. With a view, edges shorter than a pixel stay whole. slots holds one entry per material
  * slot, null for slots without displacement. Without a view the topology depends on texture coordinates only,
  * so a deformed copy of the mesh gives matching points. limited (optional) tells whether maxTriangles
- * stopped the subdivision early. Release the result with spkFreeMesh. */
+ * stopped the subdivision early. cancel (optional): once it is not 0 the call soon returns SPK_CANCELLED. Needs no engine, so it
+ * can run in any thread. Release the result with spkFreeMesh. */
 SPK_API spkResult spkDisplaceMesh(const spkMeshDesc* mesh, const spkDisplacement* const* slots, uint32_t slotCount,
-	uint32_t maxTriangles, const spkDisplacementView* view, spkMeshDesc* result, uint32_t* limited);
+	uint32_t maxTriangles, const spkDisplacementView* view, spkMeshDesc* result, uint32_t* limited, const volatile uint32_t* cancel);
 SPK_API void spkFreeMesh(spkMeshDesc* mesh);
 
 SPK_API spkResult spkPickPixel(spkEngine engine, uint32_t x, uint32_t y, spkPick* pick);

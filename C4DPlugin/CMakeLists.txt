@@ -34,6 +34,7 @@ spektra_add_c4d_module(spektra "${CMAKE_CURRENT_SOURCE_DIR}"
 	source/octane_import.h
 	source/plugin_ids.h
 	source/preview_thread.h
+	source/relief_worker.cpp
 	source/render_options.cpp
 	source/render_options.h
 	source/render_videopost.cpp

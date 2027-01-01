@@ -71,6 +71,7 @@ Without the setup: the finished plugin folder is `build/plugin/Release/spektra`.
 | `build/bin/Release/spektra_tests.exe [filter]` | the engine against analytic solutions and references |
 | `Tests/c4d/run.ps1 -Tests basics,scene,passes,nodes` | final rendering inside Cinema 4D |
 | `Tests/c4d/run.ps1 -Tests viewer` | Live Viewer and incremental synchronisation |
+| `Tests/c4d/run.ps1 -Tests responsive` | Cinema 4D stays free while relief is built for the Live Viewer |
 | `Tests/c4d/run.ps1 -Tests controls` | Live Viewer menus, tools and navigation |
 | `Tests/c4d/run.ps1 -Tests editor,library` | node editor and material library |
 | `Tests/c4d/run.ps1 -Tests octane_parts` | kernels, special materials and Vectron in the final render |

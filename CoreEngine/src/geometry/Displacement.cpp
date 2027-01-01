@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstring>
 #include <memory>
+#include <thread>
 #include <unordered_map>
 
 namespace spektra
@@ -49,8 +50,19 @@ public:
 	explicit HeightMap(const spkDisplacement& d) : d_(d), width_(int(d.width)), height_(int(d.height))
 	{
 		values_.resize(size_t(width_) * size_t(height_));
+		float decoded[256];
+		for (int i = 0; i < 256; ++i)
+		{
+			const float v = float(i) / 255.0f;
+			decoded[i] = d.format == SPK_TEXTURE_RGBA8_LINEAR ? v : v <= 0.04045f ? v / 12.92f : std::pow((v + 0.055f) / 1.055f, 2.4f);
+		}
 		for (size_t i = 0; i < values_.size(); ++i)
 		{
+			if (d.format == SPK_TEXTURE_R32F)
+			{
+				values_[i] = static_cast<const float*>(d.pixels)[i];
+				continue;
+			}
 			float sum = 0;
 			for (size_t k = 0; k < 3; ++k)
 			{
@@ -60,8 +72,7 @@ public:
 					sum += std::isfinite(v) ? v : 0.0f;
 					continue;
 				}
-				const float v = float(static_cast<const uint8_t*>(d.pixels)[i * 4 + k]) / 255.0f;
-				sum += d.format == SPK_TEXTURE_RGBA8_LINEAR ? v : v <= 0.04045f ? v / 12.92f : std::pow((v + 0.055f) / 1.055f, 2.4f);
+				sum += decoded[static_cast<const uint8_t*>(d.pixels)[i * 4 + k]];
 			}
 			values_[i] = sum / 3.0f;
 		}
@@ -146,6 +157,69 @@ private:
 	std::vector<Level> levels_;     // each half as fine as the one before
 };
 
+// Edges and their middle points. One flat table: a mesh has millions of edges, and a node for each would take longer than all the rest.
+class EdgeTable
+{
+public:
+	explicit EdgeTable(size_t expected)
+	{
+		size_t size = 1024;
+		while (size < expected * 2)
+			size *= 2;
+		resize(size);
+	}
+	void insert(uint64_t key)
+	{
+		if ((count_ + 1) * 2 > keys_.size())
+		{
+			std::vector<uint64_t> old = std::move(keys_);
+			resize(old.size() * 2);
+			for (const uint64_t k : old)
+				if (k != kFree)
+					keys_[slot(k)] = k;
+		}
+		uint64_t& entry = keys_[slot(key)];
+		count_ += entry == kFree;
+		entry = key;
+	}
+	// The middle point, 0 until it is set; null for an edge that stays whole. Only after the last insert.
+	uint32_t* find(uint64_t key)
+	{
+		if (points_.empty())
+			points_.resize(keys_.size());
+		const size_t i = slot(key);
+		return keys_[i] == key ? &points_[i] : nullptr;
+	}
+	bool empty() const { return count_ == 0; }
+
+private:
+	static constexpr uint64_t kFree = ~0ull;
+	void resize(size_t size)
+	{
+		keys_.assign(size, kFree);
+		mask_ = size - 1;
+	}
+	size_t slot(uint64_t key) const
+	{
+		uint64_t h = key * 0x9E3779B97F4A7C15ull;
+		size_t i = size_t(h ^ h >> 32) & mask_;
+		while (keys_[i] != kFree && keys_[i] != key)
+			i = (i + 1) & mask_;
+		return i;
+	}
+
+	std::vector<uint64_t> keys_;
+	std::vector<uint32_t> points_;
+	size_t count_ = 0, mask_ = 0;
+};
+
+// Lets a long calculation stop when nobody waits for it any more.
+void stopIf(const volatile uint32_t* cancel)
+{
+	if (cancel && *cancel)
+		throw Error(SPK_CANCELLED, "cancelled");
+}
+
 uint64_t edgeKey(uint32_t a, uint32_t b) { return a < b ? uint64_t(a) << 32 | b : uint64_t(b) << 32 | a; }
 
 struct PositionHash
@@ -201,9 +275,9 @@ private:
 // Splits every edge whose texture length exceeds a texel and, with a view, that is longer than a pixel. Edges are judged as a whole, so
 // neighbours always agree and no gaps can open.
 bool refine(std::vector<Vec3>& points, std::vector<Triangle>& triangles, const spkDisplacement* const* slots, uint32_t slotCount, uint32_t maxTriangles,
-	const spkDisplacementView* view)
+	const spkDisplacementView* view, const volatile uint32_t* cancel)
 {
-	auto lengths = [&](const Triangle& t) {
+	auto measure = [&](const Triangle& t) {
 		std::array<float, 3> result{};
 		const spkDisplacement* d = t.slot < slotCount ? slots[t.slot] : nullptr;
 		if (d && d->levelOfDetail)
@@ -221,6 +295,20 @@ bool refine(std::vector<Vec3>& points, std::vector<Triangle>& triangles, const s
 	};
 	for (int pass = 0; pass < 20; ++pass)
 	{
+		stopIf(cancel);
+		// Half of the processor at most: someone may be working next to this.
+		std::vector<std::array<float, 3>> lengths(triangles.size());
+		{
+			const size_t workers = triangles.size() < 20000 ? 1 : std::clamp<size_t>(std::thread::hardware_concurrency() / 2, 1, 16);
+			auto part = [&](size_t index) {
+				for (size_t i = triangles.size() * index / workers, end = triangles.size() * (index + 1) / workers; i < end; ++i)
+					lengths[i] = measure(triangles[i]);
+			};
+			std::vector<std::jthread> threads;
+			for (size_t i = 1; i < workers; ++i)
+				threads.emplace_back(part, i);
+			part(0);
+		}
 		// Count requests before building a potentially huge edge table. Each
 		// requested side costs at least one triangle, including shared edges.
 		const size_t remaining = maxTriangles - triangles.size();
@@ -228,9 +316,8 @@ bool refine(std::vector<Vec3>& points, std::vector<Triangle>& triangles, const s
 		if (remaining < 3 * triangles.size())
 		{
 			size_t sides = 0, faces = 0;
-			for (const Triangle& t : triangles)
+			for (const auto& l : lengths)
 			{
-				const auto l = lengths(t);
 				const int count = int(l[0] > 1) + int(l[1] > 1) + int(l[2] > 1);
 				sides += count;
 				faces += count != 0;
@@ -241,38 +328,40 @@ bool refine(std::vector<Vec3>& points, std::vector<Triangle>& triangles, const s
 			// nominate the same diagonal, adding the missing height at each cell centre.
 			longestOnly = sides > remaining;
 		}
-		std::unordered_map<uint64_t, uint32_t> split;           // edge -> middle point
-		split.reserve(triangles.size());
+		EdgeTable split(triangles.size());
 		size_t added = 0;
-		for (const Triangle& t : triangles)
+		for (size_t index = 0; index < triangles.size(); ++index)
 		{
-			const auto l = lengths(t);
+			const Triangle& t = triangles[index];
+			const auto& l = lengths[index];
 			const int longest = int(std::max_element(l.begin(), l.end()) - l.begin());
 			for (int i = 0; i < 3; ++i)
 			{
 				const Corner &a = t.c[i], &b = t.c[(i + 1) % 3];
 				if (l[i] > 1.0f && (!longestOnly || i == longest))
-					split.emplace(edgeKey(a.vertex, b.vertex), 0u);
+					split.insert(edgeKey(a.vertex, b.vertex));
 			}
 		}
 		if (split.empty())
 			return false;
+		stopIf(cancel);
 		for (const Triangle& t : triangles)
 			for (int i = 0; i < 3; ++i)
-				added += split.count(edgeKey(t.c[i].vertex, t.c[(i + 1) % 3].vertex));
+				added += split.find(edgeKey(t.c[i].vertex, t.c[(i + 1) % 3].vertex)) != nullptr;
 		if (triangles.size() + added > maxTriangles)
 			return true;
 		for (const Triangle& t : triangles)             // in order of appearance: the result must not depend on hashing
 			for (int i = 0; i < 3; ++i)
 			{
 				const uint32_t a = t.c[i].vertex, b = t.c[(i + 1) % 3].vertex;
-				const auto found = split.find(edgeKey(a, b));
-				if (found != split.end() && found->second == 0)
+				uint32_t* found = split.find(edgeKey(a, b));
+				if (found && *found == 0)
 				{
 					points.push_back((points[a] + points[b]) * 0.5f);
-					found->second = uint32_t(points.size() - 1);
+					*found = uint32_t(points.size() - 1);
 				}
 			}
+		stopIf(cancel);
 		std::vector<Triangle> next;
 		next.reserve(triangles.size() + added);
 		for (const Triangle& t : triangles)
@@ -283,11 +372,11 @@ bool refine(std::vector<Vec3>& points, std::vector<Triangle>& triangles, const s
 			for (int i = 0; i < 3; ++i)
 			{
 				const Corner &a = t.c[i], &b = t.c[(i + 1) % 3];
-				const auto found = split.find(edgeKey(a.vertex, b.vertex));
-				cut[i] = found != split.end();
+				const uint32_t* found = split.find(edgeKey(a.vertex, b.vertex));
+				cut[i] = found != nullptr;
 				if (cut[i])
 				{
-					m[i] = middle(a, b, found->second);
+					m[i] = middle(a, b, *found);
 					++cuts;
 				}
 			}
@@ -332,7 +421,7 @@ bool refine(std::vector<Vec3>& points, std::vector<Triangle>& triangles, const s
 } // namespace
 
 DisplacedMesh displaceMesh(const spkMeshDesc& mesh, const spkDisplacement* const* slots, uint32_t slotCount, uint32_t maxTriangles,
-	const spkDisplacementView* view)
+	const spkDisplacementView* view, const volatile uint32_t* cancel)
 {
 	auto require = [](bool condition, const char* message) {
 		if (!condition)
@@ -394,7 +483,8 @@ DisplacedMesh displaceMesh(const spkMeshDesc& mesh, const spkDisplacement* const
 	std::erase_if(triangles, [](const Triangle& t) { return t.c[0].vertex == t.c[1].vertex || t.c[1].vertex == t.c[2].vertex || t.c[2].vertex == t.c[0].vertex; });
 
 	DisplacedMesh result;
-	result.limited = refine(points, triangles, slots, slotCount, std::max(maxTriangles, mesh.triangleCount), view);
+	result.limited = refine(points, triangles, slots, slotCount, std::max(maxTriangles, mesh.triangleCount), view, cancel);
+	stopIf(cancel);
 
 	// Every point gets one direction and one height: the averages over its corners. That keeps
 	// hard edges and texture seams closed.
@@ -426,6 +516,7 @@ DisplacedMesh displaceMesh(const spkMeshDesc& mesh, const spkDisplacement* const
 			++count[c.vertex];
 		}
 	}
+	stopIf(cancel);
 	std::vector<Vec3> moved(points.size());
 	for (size_t i = 0; i < points.size(); ++i)
 		moved[i] = count[i] ? points[i] + normalized(direction[i], {}) * float(height[i] / count[i]) : points[i];
@@ -434,29 +525,41 @@ DisplacedMesh displaceMesh(const spkMeshDesc& mesh, const spkDisplacement* const
 	// stay hard: only corners that shared a normal are averaged.
 	struct Group
 	{
-		uint32_t vertex;
 		int16_t normal[3];
-		bool operator==(const Group& o) const { return vertex == o.vertex && std::memcmp(normal, o.normal, sizeof(normal)) == 0; }
+		uint32_t next;              // of the same point
+		Vec3 sum;
 	};
-	struct GroupHash
-	{
-		size_t operator()(const Group& g) const
-		{
-			return size_t(g.vertex) * 2654435761u ^ size_t(uint16_t(g.normal[0])) << 1 ^ size_t(uint16_t(g.normal[1])) << 17 ^ size_t(uint16_t(g.normal[2])) << 9;
-		}
-	};
-	auto group = [](const Corner& c) {
+	// The first group of every point stands at its index, further ones follow behind all points.
+	constexpr uint32_t kEnd = ~0u, kUnset = ~0u - 1;
+	std::vector<Group> smooth(points.size(), Group{ {}, kUnset, {} });
+	auto group = [&](const Corner& c) -> Vec3& {
 		auto round = [](float v) { return int16_t(std::lround(v * 200.0f)); };
-		return Group{ c.vertex, { round(c.normal.x), round(c.normal.y), round(c.normal.z) } };
+		const int16_t normal[3] = { round(c.normal.x), round(c.normal.y), round(c.normal.z) };
+		uint32_t i = c.vertex;
+		if (smooth[i].next == kUnset)
+		{
+			std::memcpy(smooth[i].normal, normal, sizeof(normal));
+			smooth[i].next = kEnd;
+		}
+		while (std::memcmp(smooth[i].normal, normal, sizeof(normal)) != 0)
+		{
+			if (smooth[i].next == kEnd)
+			{
+				Group added{ { normal[0], normal[1], normal[2] }, kEnd, {} };
+				smooth[i].next = uint32_t(smooth.size());
+				smooth.push_back(added);
+			}
+			i = smooth[i].next;
+		}
+		return smooth[i].sum;
 	};
-	std::unordered_map<Group, Vec3, GroupHash> smooth;
-	smooth.reserve(points.size() * 2);
 	for (const Triangle& t : triangles)
 	{
 		const Vec3 face = cross(moved[t.c[1].vertex] - moved[t.c[0].vertex], moved[t.c[2].vertex] - moved[t.c[0].vertex]);
 		for (const Corner& c : t.c)
-			smooth[group(c)] += face;
+			group(c) += face;
 	}
+	stopIf(cancel);
 	result.positions.reserve(points.size() * 3);
 	for (const Vec3& p : moved)
 		result.positions.insert(result.positions.end(), { p.x, p.y, p.z });
@@ -470,7 +573,7 @@ DisplacedMesh displaceMesh(const spkMeshDesc& mesh, const spkDisplacement* const
 		for (const Corner& c : t.c)
 		{
 			result.indices.push_back(c.vertex);
-			const Vec3 n = displaced ? normalized(smooth[group(c)], c.normal) : c.normal;
+			const Vec3 n = displaced ? normalized(group(c), c.normal) : c.normal;
 			result.normals.insert(result.normals.end(), { n.x, n.y, n.z });
 			result.uvs.insert(result.uvs.end(), { c.u, c.v });
 		}

@@ -839,7 +839,7 @@ void testDisplacement()
 		source.normals = mesh.normals.empty() ? nullptr : mesh.normals.data();
 		source.uvs = mesh.uvs.data();
 		const spkDisplacement* slots[] = { &d };
-		SPK_VERIFY(spkDisplaceMesh(&source, slots, 1, limit, nullptr, &result, limited));
+		SPK_VERIFY(spkDisplaceMesh(&source, slots, 1, limit, nullptr, &result, limited, nullptr));
 		MeshData out;
 		out.positions.assign(result.positions, result.positions + size_t(result.vertexCount) * 3);
 		out.indices.assign(result.indices, result.indices + size_t(result.triangleCount) * 3);
@@ -901,7 +901,7 @@ void testDisplacement()
 			source.uvs = quad.uvs.data();
 			const spkDisplacement* slots[] = { &d };
 			spkDisplacementView view{ { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, distance }, pixel, 0, left, right, left, right };
-			SPK_VERIFY(spkDisplaceMesh(&source, slots, 1, 8000000, &view, &result, nullptr));
+			SPK_VERIFY(spkDisplaceMesh(&source, slots, 1, 8000000, &view, &result, nullptr, nullptr));
 			MeshData out;
 			out.indices.assign(result.indices, result.indices + size_t(result.triangleCount) * 3);
 			const uint32_t count = result.triangleCount;

@@ -187,6 +187,8 @@ maxon::Result<SyncStats> SceneSync::Sync(BaseDocument* doc, BaseDraw* view, cons
 		{
 			Check(spkDestroyGeometry(_engine, id)) iferr_return;
 		}
+		if (_geometries.Find(key)->GetValue()->source)
+			_relief.drop(key);
 		_geometries.Erase(key) iferr_return;
 	}
 	_materials.ReleaseUnused() iferr_return;
@@ -718,6 +720,9 @@ static BaseObject* FindCamera(BaseDocument* doc, BaseDraw* view)
 
 // Subdivision stops here; a mesh this size takes about a gigabyte with its acceleration structure.
 constexpr UInt32 kMaxDisplacedTriangles = 8000000;
+// For a picture someone works on. The memory of a notebook has to hold Cinema 4D and the graphics as well.
+constexpr UInt32 kMaxEditedTriangles = 2000000;
+constexpr float kEditedPixels = 1.5f;       // length of the edges
 
 // Texture coordinates of a polygon as Cinema 4D projects them; the offset and the length of the tag come later.
 static void Project(Int32 kind, const Matrix& toTexture, const Vector* points, const Int32 (&corners)[4], Vector (&uv)[4])
@@ -845,7 +850,7 @@ maxon::Result<void> SceneSync::ReadPolygons(PolygonObject* op, const maxon::Base
 	source.uvs = uvs.GetFirst();
 	source.materialSlots = slots.GetFirst();
 	UInt32 limited = 0;
-	Check(spkDisplaceMesh(&source, displacements.GetFirst(), UInt32(displacements.GetCount()), kMaxDisplacedTriangles, view, &result, &limited)) iferr_return;
+	Check(spkDisplaceMesh(&source, displacements.GetFirst(), UInt32(displacements.GetCount()), kMaxDisplacedTriangles, view, &result, &limited, nullptr)) iferr_return;
 	finally { spkFreeMesh(&result); };
 	if (limited)
 		GePrint(FormatString("Octa: the displacement of @ was simplified, it needs more than @ triangles", op->GetName(), kMaxDisplacedTriangles));
@@ -909,6 +914,26 @@ Bool SceneSync::GetDisplacementView(PolygonObject* op, const Matrix& world, spkD
 		for (Int32 i = 0; i < 3; ++i)
 			stamp = Combine(stamp, UInt64(Int64(Floor(way[i] / (0.25 * radius)))));
 	return true;
+}
+
+maxon::Result<void> SceneSync::SendMesh(UInt64 key, Geometry& geometry, const spkMeshDesc& mesh, Bool deformable)
+{
+	iferr_scope;
+	spkMeshDesc desc = mesh;
+	desc.deformable = deformable;
+	const UInt32 old = geometry.id;
+	Check(spkCreateMesh(_engine, &desc, &geometry.id)) iferr_return;
+	geometry.deformable = deformable;
+	++_stats.geometrySent;
+	_stats.changed = true;
+	if (old != SPK_NONE)
+	{
+		// Still instanced until spkSetInstances: hand it to the clean-up at the end.
+		auto retired = NewObj(Geometry) iferr_return;
+		retired->id = old;
+		_geometries.Insert(Combine(HashBytes(&old, SIZEOF(old), key), 'r'), std::move(retired)) iferr_return;
+	}
+	return maxon::OK;
 }
 
 maxon::Result<void> SceneSync::AddPolygons(PolygonObject* op, const Context& context)
@@ -976,7 +1001,8 @@ maxon::Result<void> SceneSync::AddPolygons(PolygonObject* op, const Context& con
 	Bool seen = false;
 	for (const spkDisplacement* d : displacements)
 		seen |= d && d->levelOfDetail > 0;
-	seen = seen && GetDisplacementView(op, world, view, stamp);
+	UInt64 viewStamp = 0;
+	seen = seen && GetDisplacementView(op, world, view, viewStamp);
 
 	// Scenes of Octane count on the projection of the texture tag, such as a box around the object.
 	maxon::BaseArray<Projection> projections;
@@ -1002,6 +1028,18 @@ maxon::Result<void> SceneSync::AddPolygons(PolygonObject* op, const Context& con
 			project(texture) iferr_return;
 		}
 	}
+
+	// What takes long is left to the background: the surface shows without its relief, or with the last one, until it is there.
+	Bool hasRelief = false, hasUvs = op->GetTag(Tuvw) != nullptr;
+	for (const spkDisplacement* d : displacements)
+		hasRelief |= d && d->levelOfDetail > 0;
+	for (const Projection& projection : projections)
+		hasUvs |= projection.kind != NOTOK;
+	const Bool background = _options.background && hasRelief && hasUvs && _options.shutter <= 0.0;
+	if (background)
+		view.pixel *= kEditedPixels;
+	const UInt64 sourceStamp = stamp;
+	stamp = Combine(stamp, viewStamp);
 
 	UInt32 materialOffset = 0;
 	if (slotMaterials.GetCount() == 1)
@@ -1052,6 +1090,65 @@ maxon::Result<void> SceneSync::AddPolygons(PolygonObject* op, const Context& con
 
 	Bool extract = false;
 	Geometry* geometry = Touch(key, stamp, extract) iferr_return;
+	if (background)
+	{
+		if (extract)
+		{
+			++_stats.geometryRead;
+			if (!geometry->source || geometry->sourceStamp != sourceStamp)
+			{
+				PolygonData data;
+				ReadPolygons(op, selections, maxon::BaseArray<const spkDisplacement*>(), projections, nullptr, data) iferr_return;
+				if (geometry->id == SPK_NONE)
+				{
+					spkMeshDesc plain = {};
+					plain.positions = data.positions.GetFirst();
+					plain.vertexCount = UInt32(data.positions.GetCount() / 3);
+					plain.indices = data.indices.GetFirst();
+					plain.triangleCount = UInt32(data.indices.GetCount() / 3);
+					plain.normals = data.normals.GetFirst();
+					plain.uvs = data.uvs.GetFirst();
+					plain.materialSlots = data.slots.GetFirst();
+					SendMesh(key, *geometry, plain, false) iferr_return;
+				}
+				auto source = std::make_shared<ReliefSource>();
+				auto copy = [](auto& target, const auto& values) { target.assign(values.Begin(), values.End()); };
+				copy(source->positions, data.positions);
+				copy(source->normals, data.normals);
+				copy(source->uvs, data.uvs);
+				copy(source->indices, data.indices);
+				copy(source->slots, data.slots);
+				for (Int i = 0; i < displacements.GetCount(); ++i)
+				{
+					source->displacements.push_back(displacements[i] ? *displacements[i] : spkDisplacement{});
+					source->pixels.push_back(displacements[i] ? _materials.GetBuild(slotMaterials[i]).displacement.owner : nullptr);
+				}
+				source->maxTriangles = kMaxEditedTriangles;
+				geometry->source = std::move(source);
+				geometry->sourceStamp = sourceStamp;
+			}
+			_relief.request(key, geometry->source, seen ? &view : nullptr);
+			geometry->displaced = true;
+			geometry->deformable = false;
+			geometry->topology = geometry->shape = 0;
+			geometry->basePositions.Reset();
+		}
+		if (const std::unique_ptr<ReliefWorker::Result> relief = _options.holdGeometry ? nullptr : _relief.take(key))
+		{
+			if (relief->failed)
+				GePrint(FormatString("Octa: the displacement of @ cannot be built", op->GetName()));
+			else
+			{
+				SendMesh(key, *geometry, relief->mesh, false) iferr_return;
+			}
+		}
+		return AddInstance(geometry->id, world, materialOffset, context, context.options.visibility);
+	}
+	if (geometry->source)
+	{
+		geometry->source = nullptr;
+		_relief.drop(key);
+	}
 	if (extract)
 	{
 		++_stats.geometryRead;
@@ -1075,18 +1172,7 @@ maxon::Result<void> SceneSync::AddPolygons(PolygonObject* op, const Context& con
 			desc.uvs = uvs.GetFirst();
 			desc.materialSlots = slots.GetFirst();
 			desc.deformable = deformable;
-			const UInt32 old = geometry->id;
-			Check(spkCreateMesh(_engine, &desc, &geometry->id)) iferr_return;
-			geometry->deformable = deformable;
-			++_stats.geometrySent;
-			_stats.changed = true;
-			if (old != SPK_NONE)
-			{
-				// Still instanced until spkSetInstances: hand it to the clean-up at the end.
-				auto retired = NewObj(Geometry) iferr_return;
-				retired->id = old;
-				_geometries.Insert(Combine(HashBytes(&old, SIZEOF(old), key), 'r'), std::move(retired)) iferr_return;
-			}
+			SendMesh(key, *geometry, desc, deformable) iferr_return;
 		}
 		else if (shape != geometry->shape)
 		{

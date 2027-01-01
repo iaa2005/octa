@@ -1,5 +1,8 @@
 #include "material_sync.h"
 
+#include <cmath>
+#include <cstring>
+
 #include "node_materials.h"
 #include "octane_document.h"
 
@@ -197,25 +200,44 @@ Bool MaterialSync::FindHeights(UInt64 key, Displacement& target)
 	if (_keepFiles && map.picture.IsPopulated())
 		target.picture = map.picture;
 	spkDisplacement& d = target.values;
-	d.pixels = map.pixels.GetFirst();
+	d.pixels = map.pixels->GetFirst();
+	target.owner = map.pixels;
 	d.width = UInt32(map.width);
 	d.height = UInt32(map.height);
-	d.format = SPK_TEXTURE_RGBA32F;
+	d.format = map.pixels->GetCount() == Int(map.width) * map.height ? SPK_TEXTURE_R32F : SPK_TEXTURE_RGBA32F;
 	const float parameters[] = { d.scale[0], d.scale[1], d.offset[0], d.offset[1], d.rotation, float(d.invert), d.height3d, d.midLevel, float(d.levelOfDetail), float(d.wrap) };
 	target.key = maxon::Max(HashBytes(parameters, SIZEOF(parameters), key), UInt64(1));
 	return true;
 }
 
+// What a displacement makes of a colour. The rest would only take memory: a large map has a gigabyte of it.
+static float AverageHeight(const float* rgb)
+{
+	float sum = 0.0f;
+	for (Int32 k = 0; k < 3; ++k)
+		sum += std::isfinite(rgb[k]) ? rgb[k] : 0.0f;
+	return sum / 3.0f;
+}
+
 maxon::Result<void> MaterialSync::StoreHeights(UInt64 key, maxon::BaseArray<float>&& rgba, Int32 width, Int32 height, Displacement& target)
 {
 	iferr_scope;
+	const Int count = Int(width) * height;
+	if (!_keepFiles && rgba.GetCount() == count * 4)
+	{
+		maxon::BaseArray<float> heights;
+		heights.Resize(count) iferr_return;
+		for (Int i = 0; i < count; ++i)
+			heights[i] = AverageHeight(&rgba[i * 4]);
+		rgba = std::move(heights);
+	}
 	auto map = NewObj(HeightMap) iferr_return;
-	map->pixels = std::move(rgba);
+	map->pixels = std::make_shared<maxon::BaseArray<float>>(std::move(rgba));
 	map->width = width;
 	map->height = height;
 	if (_keepFiles && !target.picture.IsPopulated())
 	{
-		map->picture = SaveBaked(map->pixels, width, height) iferr_return;
+		map->picture = SaveBaked(*map->pixels, width, height) iferr_return;
 	}
 	_heights.Insert(key, std::move(map)) iferr_return;
 	FindHeights(key, target);
@@ -257,18 +279,20 @@ maxon::Result<void> MaterialSync::LoadHeights(const Filename& name, Displacement
 	auto decode = [encoded](float v) { return !encoded ? v : v <= 0.04045f ? v / 12.92f : Pow((v + 0.055f) / 1.055f, 2.4f); };
 	maxon::BaseArray<Vector32> row;
 	row.Resize(width) iferr_return;
+	const Int channels = _keepFiles ? 4 : 1;
 	maxon::BaseArray<float> pixels;
-	pixels.Resize(Int(width) * height * 4) iferr_return;
+	pixels.Resize(Int(width) * height * channels) iferr_return;
 	for (Int32 y = 0; y < height; ++y)
 	{
 		bitmap->GetPixelCnt(0, y, width, reinterpret_cast<UChar*>(row.GetFirst()), SIZEOF(Vector32), COLORMODE::RGBf, PIXELCNT::NONE);
 		for (Int32 x = 0; x < width; ++x)
 		{
-			float* out = &pixels[(Int(y) * width + x) * 4];
-			out[0] = decode(row[x].x);
-			out[1] = decode(row[x].y);
-			out[2] = decode(row[x].z);
-			out[3] = 1.0f;
+			const float color[4] = { decode(row[x].x), decode(row[x].y), decode(row[x].z), 1.0f };
+			float* out = &pixels[(Int(y) * width + x) * channels];
+			if (channels == 1)
+				*out = AverageHeight(color);
+			else
+				std::memcpy(out, color, sizeof(color));
 		}
 	}
 	return StoreHeights(key, std::move(pixels), width, height, target);
@@ -782,7 +806,7 @@ void MaterialSync::MarkUsed(const MaterialBuild& build)
 			marks(node.texture);
 	if (build.displacement.IsUsed())
 		for (auto& entry : _heights)
-			if (entry.GetValue()->pixels.GetFirst() == build.displacement.values.pixels)
+			if (entry.GetValue()->pixels->GetFirst() == build.displacement.values.pixels)
 				entry.GetValue()->used = true;
 }
 
