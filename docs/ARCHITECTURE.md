@@ -114,7 +114,9 @@ Reconstructed from `benchmark.orbx` of OctaneBench 2025.2.1. Type numbers and in
 - **Fineness.** `SetFacetSag` and `SetFacetAngle` control the meshes. `SetFacetSize(1)` cuts every face into millimetres and fills the memory.
 - **Threads.** KOMPAS answers in its main thread only, where the window lives. Reading goes on in portions of a timer, rendering in a thread of its own.
 - **Units.** KOMPAS has millimetres and z up, the scene centimetres and y up. The camera follows from three pick rays.
-- **Materials** are guessed from colour, specularity and shininess; what the user chooses is kept per colour in `%LOCALAPPDATA%\Octa\kompas-looks.txt`.
+- **Materials** come from the model: the name of the material of a part and its colour decide the look. A metal is shown bare only when its colour is a middle grey, because KOMPAS gives a default steel to every part, painted or not.
+- **Settings** of parts, light, camera and picture are kept per document in `%LOCALAPPDATA%\Octa\KOMPAS`. The files of KOMPAS are never changed.
+- **Registration.** KOMPAS lists its libraries in `%APPDATA%\ASCON\KOMPAS-3D\<version>\<program>.kit.config` and writes the list again when it closes. `Installer/Targets.cs` adds Octa there while KOMPAS is not running and keeps a copy of the first list as `.before-octa`. `octa.xml` next to the library describes the button for the ribbon.
 
 ## Octane data in .c4d files
 

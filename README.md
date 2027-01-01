@@ -1,6 +1,6 @@
 # Octa
 
-An unbiased spectral GPU path tracer on Vulkan ray tracing, and a renderer plugin for Cinema 4D 2024. It is modelled on Octane Render: parameter names, nodes, the Live Viewer layout, and `.orbx`/`.ocs` compatibility.
+An unbiased spectral GPU path tracer on Vulkan ray tracing, and a renderer plugin for Cinema 4D 2024. It also runs inside KOMPAS-3D v24. It is modelled on Octane Render: parameter names, nodes, the Live Viewer layout, and `.orbx`/`.ocs` compatibility.
 
 Website: [iaa2005.github.io/octa](https://iaa2005.github.io/octa/). Design and limitations: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -8,7 +8,9 @@ Website: [iaa2005.github.io/octa](https://iaa2005.github.io/octa/). Design and l
 
 ## Installing
 
-Download [OctaSetup.exe](https://github.com/iaa2005/octa/releases/latest/download/OctaSetup.exe) and run it. It needs Windows 10 or newer, Cinema 4D 2024 and a GPU driver with Vulkan ray tracing, but no administrator rights.
+Download [OctaSetup.exe](https://github.com/iaa2005/octa/releases/latest/download/OctaSetup.exe) and run it. It needs Windows 10 or newer, Cinema 4D 2024 or KOMPAS-3D v24, and a GPU driver with Vulkan ray tracing, but no administrator rights.
+
+From version 0.3.0 the setup lists every Cinema 4D and KOMPAS-3D it finds, and you tick the ones that should get Octa.
 
 Everything goes into one folder: the plugin, your material library (`user/library`), baked textures, cache and log. Cinema 4D finds it through a link in its preferences. The same program, also listed in the Windows settings under Apps, updates, reinstalls or removes Octa. Updating keeps the `user` folder, and uninstalling asks about it.
 
@@ -23,7 +25,9 @@ cmake --build build --config Release --parallel 4
 
 `SPEKTRA_C4D_SDK` points to the `sdk.zip` in the Cinema 4D folder. Without it only the engine and its tests are built.
 
-`Installer/build.ps1` packs the built plugin into `build/OctaSetup.exe`.
+For KOMPAS-3D add `"-DOCTA_KOMPAS_SDK=<SDK folder of KOMPAS>"`; the library is `build/bin/Release/octa.rtw`.
+
+`Installer/build.ps1` packs what was built into `build/OctaSetup.exe`.
 
 ## Running in Cinema 4D
 
