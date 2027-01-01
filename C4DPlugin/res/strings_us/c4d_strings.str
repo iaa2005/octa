@@ -45,8 +45,8 @@ STRINGTABLE
 	IDS_LV_FINISHED "Finished";
 	IDS_SPEKTRA_NEW_MATERIAL "New Octa Material";
 	IDS_SPEKTRA_NEW_MATERIAL_HELP "Creates a node material with a Universal Material node";
-	IDS_SPEKTRA_CONVERT "Convert Materials to Octa";
-	IDS_SPEKTRA_CONVERT_HELP "Gives the selected standard materials, or all of them, an Octa node graph";
+	IDS_SPEKTRA_SETTINGS "Octa Settings";
+	IDS_SPEKTRA_SETTINGS_HELP "Shows the settings of the Live Viewer and the kernel";
 	IDS_SPEKTRA_OCTANE "Octane Scene (*.orbx, *.ocs)";
 	IDS_SPEKTRA_OCTANE_SAVER "Octane Package (*.orbx)";
 	IDS_LV_SAVE_PNG "PNG...";
@@ -83,7 +83,6 @@ STRINGTABLE
 	IDS_LV_NEW_METALLIC "Octa Metallic Material";
 	IDS_LV_NEW_UNIVERSAL "Octa Universal Material";
 	IDS_LV_NEW_MIX "Octa Mix Material";
-	IDS_LV_CONVERT "Convert Materials";
 	IDS_LV_REMOVE_UNUSED "Remove Unused Materials";
 	IDS_LV_REMOVE_DUPLICATES "Remove Duplicate Materials";
 	IDS_LV_EMPTY_CACHE "Empty Texture Cache";
@@ -99,6 +98,17 @@ STRINGTABLE
 	IDS_LV_UPDATE_LIGHTS "Lights   L";
 	IDS_LV_UPDATE_GEOMETRY "Geometry   G";
 	IDS_LV_MOTION_BLUR "Interactive Motion Blur";
+	IDS_LV_AUTO_EXPOSURE "Auto Exposure (Viewer Only)";
+	IDS_LV_TAB_OCTANE "Octane";
+	IDS_OE_BACK "Back";
+	IDS_OE_NOTHING "Select an Octane material, light, sky, camera or fog object";
+	IDS_OE_NONE "None";
+	IDS_OE_REMOVE "Remove";
+	IDS_OE_PICTURE "Load Picture...";
+	IDS_OE_NEW "New";
+	IDS_LV_COLLECT "Collect Files Next to the Scene";
+	IDS_LV_COLLECT_UNSAVED "Save the scene first, so that it has a folder.";
+	IDS_LV_COLLECT_DONE "Files copied to the folder tex next to the scene: @";
 	IDS_LV_SUBSAMPLING "Sub-Sampling";
 	IDS_LV_DENOISER "Denoiser";
 	IDS_LV_FULL_SCREEN "Full Screen";

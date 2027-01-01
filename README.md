@@ -53,7 +53,7 @@ Without the setup: the finished plugin folder is `build/plugin/Release/spektra`.
   - right click on a node: Detach, Auto Arrange, Change Material Type, Apply to Objects.
 - **Material library:** Live Viewer → Materials → Open Library. 798 procedural materials are included. A double click adds a material to the scene. Put your own recipes into the folder from the File menu; `C4DPlugin/source/library.h` describes the format.
 - **Photo textures for the library:** `python Tools/build_library.py ambientcg FOLDER` downloads CC0 materials from ambientcg.com, about 3.5 MB each at 1K. `Tools/link_library.ps1` links them to Cinema 4D without a copy, `Tools/check_library.py` checks the files.
-- **Materials:** standard materials are translated on the fly. Convert Materials turns them into nodes, New Material creates a Universal Material.
+- **Materials:** materials of Cinema 4D and of Octane render as they are, nothing is converted. New Material creates a Universal Material.
 - **OSL:** the OSL Texture node. Edit Code opens a window for the code; its parameters become the ports of the node, up to eight.
 - **Round Edges:** in the Geometric properties of every surface material.
 - **Lights:** the include and exclude lists of Cinema 4D lights work. The Object tag gives a light an ID from 1 to 8 and chooses which IDs, sunlight and environment reach an object. AI Light in the kernel settings learns which lights matter where.
@@ -61,7 +61,7 @@ Without the setup: the finished plugin folder is `build/plugin/Release/spektra`.
 - **Vectron:** shapes, operators, displacement by noise or a texture, and scripts: OSL code with an output of type `_sdf`.
 - **Special materials:** Standard Surface, Hair, Toon, Composite, Layered, Clipping, Null, Portal, Shadow Catcher. The Objects menu creates light sources for Toon.
 - **Octane:** File → Open reads `.orbx` and `.ocs`. If a file has several render targets, the plugin asks which one to take. Textures of a package are unpacked next to it. File → Export → Octane Package writes the scene to `.orbx`; the console lists whatever could not be carried over.
-- **Scenes made with OctaneRender for Cinema 4D:** open the `.c4d` file as usual. Octane materials, lights, sky, daylight and the camera with its film response, bloom and glare render directly, even if Octane is not installed. [How close it gets](docs/ARCHITECTURE.md#octane-data-in-c4d-files) was measured against pictures made with Octane. Convert Materials turns the materials into nodes.
+- **Scenes made with OctaneRender for Cinema 4D:** open the `.c4d` file as usual. Octane materials, lights, sky, daylight and the camera with its film response, bloom and glare render directly, even if Octane is not installed. [How close it gets](docs/ARCHITECTURE.md#octane-data-in-c4d-files) was measured against pictures made with Octane.
 - **Tags:** an Object tag (visibility, layers, curves, volumes) and a Camera tag (bokeh, imager, 50 measured film responses, LUT, bloom, glow, glare).
 
 ## Tests

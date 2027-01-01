@@ -864,7 +864,7 @@ Bool LibraryDialog::CoreMessage(Int32 id, const BaseContainer& msg)
 			list.SetInt32(6, last - first);
 			for (Int32 i = 0; i < recipes.GetCount(); ++i)
 				list.SetString(1000 + i, recipes[i].name);
-			SetWorldPluginData(ID_SPEKTRA_CONVERT_MATERIALS, list, false);
+			SetWorldPluginData(ID_SPEKTRA_SETTINGS, list, false);
 		}
 	}
 	return GeDialog::CoreMessage(id, msg);

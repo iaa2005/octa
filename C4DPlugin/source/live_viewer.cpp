@@ -8,6 +8,7 @@
 #include "live_viewer.h"
 
 #include "c4d_symbols.h"
+#include "collect.h"
 #include "gpu_monitor.h"
 #include "ospektravectron.h"
 #include "vpspektra.h"
@@ -54,6 +55,7 @@ enum class Action : Int32
 	NODE_EDITOR = 27,       // opens or closes the node editor; from 100 on its own commands follow
 	VECTRON = 29,           // value: VECTRON_TYPE_...
 	APPEARANCE = 30,        // value: bits of Appearance
+	AUTO_EXPOSURE = 31,     // value: 0 or 1
 	LIBRARY = 28            // opens or closes the material library; from 200 on its own commands follow
 };
 
@@ -125,11 +127,11 @@ enum
 	ID_MENU_PICTURE_VIEWER,
 	ID_MENU_IMPORT,
 	ID_MENU_EXPORT,
+	ID_MENU_COLLECT,
 	ID_MENU_NODE_EDITOR,
 	ID_MENU_C4D_NODE_EDITOR,
 	ID_MENU_LIBRARY,
 	ID_MENU_TEXTURE_MANAGER,
-	ID_MENU_CONVERT,
 	ID_MENU_REMOVE_UNUSED,
 	ID_MENU_REMOVE_DUPLICATES,
 	ID_MENU_EMPTY_CACHE,
@@ -139,6 +141,7 @@ enum
 	ID_MENU_REMOVE,
 	ID_MENU_REMOVE_ALL,
 	ID_MENU_MOTION_BLUR,
+	ID_MENU_AUTO_EXPOSURE,
 	ID_MENU_SETTINGS,
 	ID_MENU_FULL_SCREEN,
 	ID_MENU_TOGGLE_INFO,
@@ -272,6 +275,7 @@ public:
 	Bool data = false;              // an information channel instead of light
 	Rectangle region;
 	Bool filmRegion = false;        // black outside the region
+	Bool autoExposure = false;      // a neutral camera that adapts, for working on dark views
 	Bool lost = false;              // the graphics card was reset, the engine is of no use any more
 	View view = View::DOCUMENT;
 	Int32 samples = 0;
@@ -440,6 +444,31 @@ private:
 	Float _speed = 0.0;             // pixels per millisecond
 	Bool _partial = false;          // the last sample was interrupted
 
+	// The film, the gamma and the glow of a camera are made for one view. Seen from elsewhere the scene can be all black with them.
+	maxon::Result<void> ChooseExposure(spkPostSettings& settings)
+	{
+		iferr_scope;
+		spektra::Check(spkReadImage(engine, SPK_IMAGE_BEAUTY, _pixels.GetFirst(), size_t(_pixels.GetCount()))) iferr_return;
+		const Rectangle r = region.IsEmpty() ? Rectangle{ 0, 0, width, height } : region;
+		Float64 sum = 0.0;
+		Int count = 0;
+		for (Int32 y = r.y0; y < r.y1; ++y)
+			for (Int32 x = r.x0; x < r.x1; ++x)
+			{
+				const float* p = &_pixels[(Int(y) * width + x) * 4];
+				const Float64 light = 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2];
+				if (!(light > 1e-7))
+					continue;
+				sum += Ln(light);
+				++count;
+			}
+		spkInitPostSettings(&settings);
+		if (count > 0)
+			settings.exposure = float(ClampValue(0.16 / Exp(sum / Float64(count)), 1e-4, 1e5));
+		settings.highlightCompression = 0.6f;
+		return maxon::OK;
+	}
+
 	maxon::Result<void> Develop(Bool final)
 	{
 		iferr_scope;
@@ -451,6 +480,10 @@ private:
 		if (channel == 0 && !data)
 		{
 			spkPostSettings settings = post;
+			if (autoExposure)
+			{
+				ChooseExposure(settings) iferr_return;
+			}
 			settings.denoiser = denoiser;
 			// The slow denoiser runs at 8, 16, 32 .. samples and on the final picture.
 			if (denoiser == SPK_DENOISER_OIDN && !final && (samples < 8 || (samples & (samples - 1)) != 0))
@@ -738,6 +771,7 @@ public:
 	virtual Bool Command(Int32 id, const BaseContainer& msg) override;
 	virtual Bool CoreMessage(Int32 id, const BaseContainer& msg) override;
 	virtual void Timer(const BaseContainer& msg) override;
+	void FollowSaving();
 	virtual void DestroyWindow() override { Stop(); }
 
 	void Start();
@@ -815,6 +849,8 @@ private:
 	View _view = View::DOCUMENT;
 	Int32 _hold = 0;
 	Bool _motionBlur = true;
+	Bool _autoExposure = false;
+	UInt64 _watchedFile = 0, _watchedStamp = 0;     // the scene on disk
 	Bool _hideTools = false;
 	Int32 _info = NOTOK;            // information channel instead of the kernel of the document
 	Int32 _appearance = 0;          // bits of Appearance
@@ -1326,6 +1362,7 @@ void LiveViewerDialog::BuildMenu()
 	MenuSubEnd();
 	add(ID_MENU_IMPORT, IDS_LV_IMPORT);
 	add(ID_MENU_EXPORT, IDS_LV_EXPORT);
+	add(ID_MENU_COLLECT, IDS_LV_COLLECT);
 	MenuSubEnd();
 
 	MenuSubBegin(GeLoadString(IDS_LV_OBJECTS));
@@ -1356,7 +1393,6 @@ void LiveViewerDialog::BuildMenu()
 	for (const Entry& e : g_materials)
 		add(e.id, e.name);
 	MenuAddSeparator();
-	add(ID_MENU_CONVERT, IDS_LV_CONVERT);
 	add(ID_MENU_REMOVE_UNUSED, IDS_LV_REMOVE_UNUSED);
 	add(ID_MENU_REMOVE_DUPLICATES, IDS_LV_REMOVE_DUPLICATES);
 	add(ID_MENU_EMPTY_CACHE, IDS_LV_EMPTY_CACHE);
@@ -1381,6 +1417,7 @@ void LiveViewerDialog::BuildMenu()
 	add(ID_UPDATE_GEOMETRY, IDS_LV_UPDATE_GEOMETRY);
 	MenuSubEnd();
 	add(ID_MENU_MOTION_BLUR, IDS_LV_MOTION_BLUR);
+	add(ID_MENU_AUTO_EXPOSURE, IDS_LV_AUTO_EXPOSURE);
 	MenuSubBegin(GeLoadString(IDS_LV_SUBSAMPLING));
 	add(ID_SUBSAMPLING + 0, IDS_LV_SUB_AUTO);
 	add(ID_SUBSAMPLING + 1, IDS_LV_SUB_OFF);
@@ -1482,6 +1519,7 @@ void LiveViewerDialog::UpdateMenu()
 	check(ID_UPDATE_LIGHTS, !(_hold & HOLD_LIGHTS));
 	check(ID_UPDATE_GEOMETRY, !(_hold & HOLD_GEOMETRY));
 	check(ID_MENU_MOTION_BLUR, _motionBlur);
+	check(ID_MENU_AUTO_EXPOSURE, _autoExposure);
 	for (Int32 i : { 0, 1, 2, 4 })
 		check(ID_SUBSAMPLING + i, _subsampling == i);
 	for (Int32 i = 0; i < 3; ++i)
@@ -1696,6 +1734,7 @@ void LiveViewerDialog::Press(Int32 id)
 		case ID_UPDATE_LIGHTS: Execute(Action::HOLD, _hold ^ HOLD_LIGHTS); break;
 		case ID_UPDATE_GEOMETRY: Execute(Action::HOLD, _hold ^ HOLD_GEOMETRY); break;
 		case ID_MENU_MOTION_BLUR: Execute(Action::MOTION_BLUR, !_motionBlur); break;
+		case ID_MENU_AUTO_EXPOSURE: Execute(Action::AUTO_EXPOSURE, !_autoExposure); break;
 
 		case ID_MENU_COPY:
 			if (_area.HasPicture())
@@ -1719,6 +1758,17 @@ void LiveViewerDialog::Press(Int32 id)
 			EventAdd();
 			break;
 		}
+		case ID_MENU_COLLECT:
+			if (!doc->GetDocumentPath().IsPopulated())
+				MessageDialog(GeLoadString(IDS_LV_COLLECT_UNSAVED));
+			else
+			{
+				iferr (const Int32 copied = spektra::CollectFiles(doc))
+					MessageDialog(FormatString("@", err));
+				else
+					MessageDialog(FormatString(GeLoadString(IDS_LV_COLLECT_DONE), copied));
+			}
+			break;
 		case ID_MENU_EXPORT:
 		{
 			Filename name = doc->GetDocumentName();
@@ -1735,7 +1785,6 @@ void LiveViewerDialog::Press(Int32 id)
 		case ID_MENU_NODE_EDITOR: spektra::ToggleNodeEditor(); break;
 		case ID_MENU_C4D_NODE_EDITOR: CallCommand(kCommandNodeEditor); break;
 		case ID_MENU_TEXTURE_MANAGER: CallCommand(kCommandTextureManager); break;
-		case ID_MENU_CONVERT: CallCommand(ID_SPEKTRA_CONVERT_MATERIALS); break;
 		case ID_MENU_REMOVE_UNUSED: CallCommand(kCommandRemoveUnused); break;
 		case ID_MENU_REMOVE_DUPLICATES: CallCommand(kCommandRemoveDuplicates); break;
 		case ID_MENU_EMPTY_CACHE:
@@ -1908,6 +1957,7 @@ void LiveViewerDialog::Execute(Action action, Int32 value)
 		case Action::SCALE: _scale = maxon::ClampValue(value * 0.01, 0.1, 4.0); break;
 		case Action::FILM_REGION: _filmRegion = value != 0; break;
 		case Action::MOTION_BLUR: _motionBlur = value != 0; break;
+		case Action::AUTO_EXPOSURE: _autoExposure = value != 0; break;
 		case Action::HOLD: _hold = value; break;
 		case Action::STORE: StorePicture(); return;
 		case Action::COMPARE:
@@ -2194,10 +2244,33 @@ maxon::Result<void> LiveViewerDialog::Synchronize(BaseDocument* doc)
 	_thread.data = _options.kernel == SPK_KERNEL_INFO;
 	_thread.view = _view;
 	_thread.filmRegion = _filmRegion;
+	_thread.autoExposure = _autoExposure;
 	_thread.colors = _sync->GetColors();
 	_thread.converter = doc->GetColorConverter();
 	_thread.develop = true;
 	return maxon::OK;
+}
+
+// Once a scene was saved its files get copied next to it, so that the folder can be handed on.
+void LiveViewerDialog::FollowSaving()
+{
+	BaseDocument* doc = GetActiveDocument();
+	const Filename name = doc->GetDocumentPath() + doc->GetDocumentName();
+	LocalFileTime time;
+	if (!doc->GetDocumentPath().IsPopulated() || !GeGetFileTime(name, GE_FILETIME_MODIFIED, &time))
+		return;
+	const maxon::String path = name.GetString();
+	const UInt64 file = UInt64(path.GetHashCode()), stamp = spektra::HashBytes(&time, SIZEOF(time), file);
+	// Opening a scene copies nothing.
+	const Bool saved = file == _watchedFile && stamp != _watchedStamp;
+	_watchedFile = file;
+	_watchedStamp = stamp;
+	if (!saved)
+		return;
+	iferr (const Int32 copied = spektra::CollectFiles(doc))
+		GePrint(FormatString("Octa: @", err));
+	else if (copied > 0)
+		GePrint(FormatString("Octa: @ files were copied to the folder \"tex\" next to the scene", copied));
 }
 
 void LiveViewerDialog::Timer(const BaseContainer& msg)
@@ -2285,6 +2358,7 @@ void LiveViewerDialog::Timer(const BaseContainer& msg)
 	{
 		_lastStatus = now;
 		ShowStatus();
+		FollowSaving();
 	}
 }
 
@@ -2350,7 +2424,7 @@ void LiveViewerDialog::ShowStatus()
 		changes += "G"_s;
 	_area.info.Append(Piece{ FormatString("Check:@  MeshGen:@  Update[@]:@  Nodes:@  Meshes:@  @", milliseconds(_syncTime), milliseconds(_lastSync.meshMilliseconds),
 		changes, milliseconds(_lastSync.milliseconds), _sync->GetObjectNames().GetCount(), _lastSync.instances,
-		_thread.paused.LoadAcquire() ? "[PAUSED]"_s : (_hold & HOLD_ALL) ? "[UPDATES ON HOLD]"_s : _sync && _sync->GetPendingRelief() > 0 ? FormatString("[BUILDING RELIEF: @]", _sync->GetPendingRelief()) : samples >= total ? "[FINISHED]"_s : maxon::String()), false }) iferr_return;
+		_thread.paused.LoadAcquire() ? "[PAUSED]"_s : (_hold & HOLD_ALL) ? "[UPDATES ON HOLD]"_s : _autoExposure && !(_sync && _sync->GetPendingRelief() > 0) ? "[AUTO EXPOSURE]"_s : _sync && _sync->GetPendingRelief() > 0 ? FormatString("[BUILDING RELIEF: @]", _sync->GetPendingRelief()) : samples >= total ? "[FINISHED]"_s : maxon::String()), false }) iferr_return;
 
 	const Float share = Float(samples) / total;
 	_area.done = maxon::Clamp01(share);

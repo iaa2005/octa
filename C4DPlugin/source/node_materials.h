@@ -25,9 +25,6 @@ maxon::Result<void> WriteNodeMaterial(BaseMaterial* material, const MaterialSync
 // Gives a new material a graph with a single node, for example "net.spektra.node.glossy".
 maxon::Result<void> CreateNodeGraph(BaseMaterial* material, const Char* node);
 
-// Gives a standard material an Octa graph that renders the same.
-maxon::Result<void> ConvertToNodes(BaseMaterial* material, BaseDocument* doc);
-
 } // namespace spektra
 
 Bool RegisterSpektraNodeCommands();

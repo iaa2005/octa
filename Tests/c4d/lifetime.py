@@ -1,4 +1,4 @@
-"""Materials are converted and documents freed while the Live Viewer renders.
+"""Materials are exchanged and documents freed while the Live Viewer renders.
 
 Nothing here switches or closes the document on screen: SetActiveDocument(), KillDocument() and
 the close command sometimes block Cinema 4D 2024.2 for good when Python calls them, even without
@@ -10,7 +10,7 @@ import c4d
 
 from testlib import *
 
-VIEWER, MESSAGES, CONVERT = 1000004, 1000005, 1000007
+VIEWER, MESSAGES = 1000004, 1000005
 START, PUBLISH = 1, 9
 RUNNING, COUNT, ERROR = 1, 2, 16
 
@@ -39,7 +39,7 @@ def status():
 
 
 def steps():
-    print("converting under the viewer")
+    print("exchanging materials under the viewer")
     first = scene(0)
     c4d.documents.InsertBaseDocument(first)
     c4d.documents.SetActiveDocument(first)
@@ -47,12 +47,17 @@ def steps():
     yield 0.3
     c4d.CallCommand(VIEWER)
     yield 1.5
-    c4d.CallCommand(CONVERT)
+    for m in first.GetMaterials():
+        m.Remove()
+    fresh = material(first, c4d.Vector(0.2, 0.5, 0.8))
+    for op in first.GetObjects():
+        assign(op, fresh)
+    c4d.EventAdd()
     yield 1.0
     publish()
     yield 0.4
     s = status()
-    check("the viewer shows the converted material", s[RUNNING] and s[COUNT] > 0 and not s[ERROR], (s[RUNNING], s[COUNT], s[ERROR]))
+    check("the viewer shows the new material", s[RUNNING] and s[COUNT] > 0 and not s[ERROR], (s[RUNNING], s[COUNT], s[ERROR]))
 
     print("rendering documents that are never shown")
     kept = []

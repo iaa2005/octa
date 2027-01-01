@@ -10,6 +10,8 @@
 #include "octane_document.h"
 #include "tags.h"
 
+#include "maxon/volume.h"
+
 namespace spektra
 {
 
@@ -150,6 +152,8 @@ private:
 		Bool used = false;
 		Bool moving = false;
 		Bool displaced = false;
+		Matrix cube;                    // volumes: from the unit cube to the grid or its object
+		Bool burns = false;             // and whether they have a temperature
 		UInt64 sourceStamp = 0;         // of everything but the view
 		std::shared_ptr<const ReliefSource> source;     // kept for other views of relief built in the background
 		Int floats = 0;                 // of all positions
@@ -196,6 +200,10 @@ private:
 	maxon::Result<void> AddSpline(SplineObject* op, const Context& context);
 	maxon::Result<void> AddHair(BaseObject* op, const Context& context);
 	maxon::Result<void> AddVolumes(BaseObject* first, const Context& context);
+	maxon::Result<void> AddParticles(BaseObject* op, const OctaneParticles& particles, const Context& context);
+	maxon::Result<void> AddOctaneVolume(BaseObject* op, const Context& context);
+	// temperatureScale: below zero the hottest voxel becomes its opposite, such as 2000 kelvin for -2000.
+	maxon::Result<void> SendVolume(UInt64 key, Geometry& geometry, const maxon::VolumeInterface& density, const maxon::VolumeInterface* temperature, Float temperatureScale);
 	maxon::Result<void> AddLight(BaseObject* op, const Context& context);
 	maxon::Result<void> AddInstance(UInt32 geometry, const Matrix& m, UInt32 materialOffset, const Context& context, UInt32 visibility);
 	maxon::Result<UInt32> AddMaterialSlot(UInt32 material);

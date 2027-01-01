@@ -5,6 +5,8 @@
 #include "material_sync.h"
 #include "tags.h"
 
+#include "customgui_inexclude.h"
+
 namespace spektra
 {
 
@@ -46,6 +48,30 @@ Bool ReadOctaneLight(BaseObject* op, Float area, OctaneLight& light);
 Bool ReadOctaneDaylight(BaseObject* op, OctaneDaylight& daylight);
 Bool ReadOctaneSky(BaseObject* op, OctaneSky& sky);
 void ReadOctaneCamera(BaseObject* camera, CameraOptions& options);
+
+// The object tag of Octane: who sees the object, splines and hair, and what particles look like.
+void ReadOctaneObjectTag(BaseObject* op, ObjectOptions& options);
+struct OctaneParticles
+{
+	Float size = 1.0;
+	const InExcludeData* models = nullptr;      // shown in turn; none: balls
+};
+Bool ReadOctaneParticles(BaseObject* op, OctaneParticles& particles);
+
+// The fog object of Octane with a file of OpenVDB.
+struct OctaneVolume
+{
+	Filename file;                  // of this frame
+	Float unit = 100.0;             // centimetres in a unit of the file
+	Int32 densityGrid = 1, flameGrid = 5;       // density, fuel, heat, burn, temperature, velocity x, y, z, smoke
+	Float extinction = 1.0;         // per centimetre for a density of one
+	Vector albedo;
+	Float anisotropy = 0.0;
+	Float flame = 0.0;              // radiance of the hottest place where nothing shows through; 0: no fire
+	Float kelvin = 0.0;             // there
+};
+Bool IsOctaneVolume(const BaseObject* op);
+Bool ReadOctaneVolume(BaseObject* op, OctaneVolume& volume);
 
 struct OctaneKernel
 {

@@ -4,6 +4,8 @@ spektra_add_c4d_module(spektra "${CMAKE_CURRENT_SOURCE_DIR}"
 	source/main.cpp
 	source/code_editor.cpp
 	source/code_editor.h
+	source/collect.cpp
+	source/collect.h
 	source/engine_loader.cpp
 	source/engine_loader.h
 	source/gpu_monitor.cpp
@@ -28,6 +30,8 @@ spektra_add_c4d_module(spektra "${CMAKE_CURRENT_SOURCE_DIR}"
 	source/node_table.h
 	source/octane_document.cpp
 	source/octane_document.h
+	source/octane_editor.cpp
+	source/octane_editor.h
 	source/octane_export.cpp
 	source/octane_export.h
 	source/octane_import.cpp

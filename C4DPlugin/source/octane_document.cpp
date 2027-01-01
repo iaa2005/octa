@@ -18,12 +18,14 @@ namespace
 enum : Int32
 {
 	OCT_MATERIAL = 1029501, OCT_MIX_MATERIAL = 1029622, OCT_PORTAL = 1029623, OCT_COMPOSITE = 1040075, OCT_CLIPPING = 1056989, OCT_SHADOW_CATCHER = 1057003,
+	OCT_STANDARD_SURFACE = 1058763, OCT_HAIR = 1054119,
 	OCT_MIX = 1029505, OCT_CLAMP = 1029511, OCT_INVERT = 1029514, OCT_ADD = 1038877, OCT_SUBTRACT = 1038878, OCT_TRIPLANAR = 1038882,
 	OCT_INSTANCE_RANGE = 1039376, OCT_INSTANCE_COLOR = 1039377, OCT_RANDOM_COLOR = 1032069, OCT_TURBULENCE = 1029522,
 	OCT_FALLOFF = 1029503, OCT_RGB = 1029504, OCT_FLOAT = 1029506, OCT_IMAGE = 1029508, OCT_SCATTERING = 1029509, OCT_COLOR_CORRECTION = 1029512, OCT_GRADIENT = 1029513,
 	OCT_MULTIPLY = 1029516, OCT_MARBLE = 1029523, OCT_BLACK_BODY = 1029641, OCT_TEXTURE_EMISSION = 1029642, OCT_DIRT = 1029975, OCT_TRANSFORM = 1030961,
 	OCT_PROJECTION = 1031460, OCT_DISPLACEMENT = 1031901, OCT_NOISE = 1033698,
-	OCT_RENDERER = 1029525, OCT_CAMERA_TAG = 1029524, OCT_LIGHT_TAG = 1029526, OCT_SKY_TAG = 1029643, OCT_DAYLIGHT_TAG = 1029754
+	OCT_ABSORPTION = 1029510, OCT_RANDOM_WALK = 1054109, OCT_VOLUME_MEDIUM = 1036940, OCT_STANDARD_VOLUME = 1058798, OCT_VOLUME = 1035792,
+	OCT_OBJECT_TAG = 1029603, OCT_RENDERER = 1029525, OCT_CAMERA_TAG = 1029524, OCT_LIGHT_TAG = 1029526, OCT_SKY_TAG = 1029643, OCT_DAYLIGHT_TAG = 1029754
 };
 
 // Parameters of materials come as a colour, a number, a texture and the share of the texture, and can be switched off.
@@ -34,6 +36,11 @@ struct Channel
 constexpr Int32 kType = 2509, kDiffuse = 2510, kSpecular = 2513, kMetallic = 2514, kToon = 2515, kUniversal = 2516,
 	kFilmIndex = 2538, kIndex = 2551, kDispersion = 2552, kEmission = 2557, kDisplacement = 2580, kMedium = 2560,
 	kUseEmission = 2575, kUseMedium = 2576, kUseDisplacement = 2578;
+// A share without a colour of its own, given by a number or a texture.
+struct Share
+{
+	Int32 number, texture;
+};
 constexpr Channel kDiffuseChannel = { 2515, 2518, 2517, 2563 }, kSpecularChannel = { 2522, 2523, 2524, 2564 }, kRoughnessChannel = { 2531, 2532, 2533, 2565 },
 	kFilmChannel = { 2536, 2537, 2535, 2567 }, kBumpChannel = { 2540, 2541, 2539, 2569 }, kNormalChannel = { 2543, 2544, 2542, 2570 },
 	kOpacityChannel = { 2546, 2547, 2545, 2571 }, kTransmissionChannel = { 2554, 2556, 2555, 2574 };
@@ -85,6 +92,15 @@ Vector BlackBody(Float kelvin, const BaseDocument* doc)
 	return Temperature(kelvin) * white * 1.2;
 }
 
+// The value of a texture where only one fits, such as in a medium. Patterns count as a medium grey.
+Vector Average(const BaseShader* shader, const Vector& fallback)
+{
+	if (!shader)
+		return fallback;
+	const BaseContainer& data = shader->GetDataInstanceRef();
+	return shader->GetType() == OCT_RGB ? data.GetVector(1200) : shader->GetType() == OCT_FLOAT ? Vector(data.GetFloat(1080)) : Vector(0.5);
+}
+
 struct LinkedNode
 {
 	Int32 id;
@@ -105,6 +121,8 @@ public:
 		switch (material->GetType())
 		{
 			case OCT_MATERIAL: break;
+			case OCT_STANDARD_SURFACE: return ReadStandardSurface(data);
+			case OCT_HAIR: return ReadHair(data);
 			case OCT_MIX_MATERIAL:
 			case OCT_COMPOSITE: return ReadStack(data, material->GetType() == OCT_MIX_MATERIAL);
 			case OCT_PORTAL: m.kind = SPK_KIND_PORTAL; return maxon::OK;
@@ -169,7 +187,25 @@ public:
 				}
 				else
 					m.metallic = float(maxon::Clamp01(data.GetFloat(kSpecularChannel.number, 1.0)));
-				Pin(data, kTransmissionChannel, SPK_PIN_TRANSMISSION, false, 0.0) iferr_return;
+				// Specular, diffuse, thin wall, thin wall with a diffuse interior.
+				const Int32 through = data.GetInt32(2632);
+				if (through % 2 == 1)
+				{
+					Transmit(data) iferr_return;
+				}
+				else
+				{
+					Pin(data, kTransmissionChannel, SPK_PIN_TRANSMISSION, false, 0.0) iferr_return;
+				}
+				if (through >= 2)
+					m.flags |= SPK_MATERIAL_THIN_WALL;
+				if (data.GetBool(2614, true))
+				{
+					Mix(data, { 2620, 2615 }, SPK_PIN_COAT, 0.0) iferr_return;
+					Mix(data, { 2616, 2621 }, SPK_PIN_COAT_ROUGHNESS, 0.0) iferr_return;
+					Mix(data, { 2617, 2650 }, SPK_PIN_COAT_IOR, 1.5) iferr_return;
+					Relief(data, 2622, 2623, SPK_PIN_COAT_BUMP, SPK_PIN_COAT_NORMAL) iferr_return;
+				}
 			}
 			else if (!metal)
 			{
@@ -178,36 +214,33 @@ public:
 			Pin(data, kRoughnessChannel, SPK_PIN_ROUGHNESS, false, 0.0) iferr_return;
 			Pin(data, kFilmChannel, SPK_PIN_FILM_THICKNESS, false, 0.0) iferr_return;
 			m.filmIor = float(maxon::Max(data.GetFloat(kFilmIndex, 1.45), 1.0));
-		}
-		Pin(data, kOpacityChannel, SPK_PIN_OPACITY, false, 1.0) iferr_return;
-		// Relief needs a texture to mean anything.
-		for (const auto& relief : { maxon::Pair<Channel, spkPin>(kBumpChannel, SPK_PIN_BUMP), maxon::Pair<Channel, spkPin>(kNormalChannel, SPK_PIN_NORMAL) })
-			if (BaseShader* shader = data.GetBool(relief.first.use, true) ? Link(data, relief.first.texture) : nullptr)
+			if (data.GetBool(2597, true))
 			{
-				const Bool normal = relief.second == SPK_PIN_NORMAL;
-				_plain = normal;
-				_relief = !normal;
-				UInt32 node = Texture(shader, true, 0) iferr_return;
-				_plain = _relief = false;
-				const Float strength = normal && shader->GetType() == OCT_IMAGE ? maxon::ClampValue(shader->GetDataInstanceRef().GetFloat(1109, 1.0), 0.0, 1.0) : 1.0;
-				if (strength < 1.0)
-				{
-					// Not in the scale of the material, which a bump map would share.
-					const UInt32 weak = _build.Add(SPK_NODE_MIX) iferr_return;
-					_build.SetInput(weak, 0, strength);
-					_build.SetInput(weak, 1, Vector(0.5, 0.5, 1.0));
-					_build.Connect(node, weak, 2);
-					node = weak;
-				}
-				if (relief.second == SPK_PIN_BUMP && shader->GetType() != OCT_IMAGE && shader->GetType() != Xbitmap)
-				{
-					const UInt32 flat = _build.Add(SPK_NODE_MULTIPLY) iferr_return;
-					_build.Connect(node, flat, 0);
-					_build.SetInput(flat, 1, kBumpHeight);
-					node = flat;
-				}
-				_build.Link(relief.second, node) iferr_return;
+				Mix(data, { 2590, 2647 }, SPK_PIN_ANISOTROPY, 0.0) iferr_return;
+				Mix(data, { NOTOK, 2591 }, SPK_PIN_ROTATION, 0.0) iferr_return;
+				RoundLobe();
 			}
+			if (!glass && data.GetBool(2604, true))
+			{
+				Mix(data, { 2624, 2605 }, SPK_PIN_SHEEN, 0.0) iferr_return;
+				Mix(data, { 2611, 2625 }, SPK_PIN_SHEEN_ROUGHNESS, 0.2) iferr_return;
+			}
+			// One index for every colour instead of a colour.
+			if ((metal || m.metallic > 0.0f) && data.GetInt32(2606) == 2)
+			{
+				auto reflectance = [&](Int32 index) {
+					const Float n = data.GetFloat(index), k = data.GetFloat(index + 1);
+					return ((n - 1.0) * (n - 1.0) + k * k) / maxon::Max((n + 1.0) * (n + 1.0) + k * k, 1e-9);
+				};
+				Unlink(SPK_PIN_BASE_COLOR);
+				StorePositive(Vector(reflectance(2588), reflectance(2607), reflectance(2609)), 1.0, m.baseColor);
+			}
+		}
+		if (glass && data.GetBool(2628))
+			m.flags |= SPK_MATERIAL_THIN_WALL;
+		Pin(data, kOpacityChannel, SPK_PIN_OPACITY, false, 1.0) iferr_return;
+		Relief(data, data.GetBool(kBumpChannel.use, true) ? kBumpChannel.texture : NOTOK, data.GetBool(kNormalChannel.use, true) ? kNormalChannel.texture : NOTOK,
+			SPK_PIN_BUMP, SPK_PIN_NORMAL) iferr_return;
 		if (matte)
 		{
 			Transmit(data) iferr_return;
@@ -225,6 +258,304 @@ public:
 	}
 
 private:
+	// Relief needs a texture to mean anything.
+	maxon::Result<void> Relief(const BaseContainer& data, Int32 bump, Int32 direction, spkPin bumpPin, spkPin normalPin)
+	{
+		iferr_scope;
+		for (const auto& relief : { maxon::Pair<Int32, spkPin>(bump, bumpPin), maxon::Pair<Int32, spkPin>(direction, normalPin) })
+			if (BaseShader* shader = relief.first != NOTOK ? Link(data, relief.first) : nullptr)
+			{
+				const Bool normal = relief.second == normalPin;
+				_plain = normal;
+				_relief = !normal;
+				UInt32 node = Texture(shader, true, 0) iferr_return;
+				_plain = _relief = false;
+				const Float strength = normal && shader->GetType() == OCT_IMAGE ? maxon::ClampValue(shader->GetDataInstanceRef().GetFloat(1109, 1.0), 0.0, 1.0) : 1.0;
+				if (strength < 1.0)
+				{
+					// Not in the scale of the material, which a bump map would share.
+					const UInt32 weak = _build.Add(SPK_NODE_MIX) iferr_return;
+					_build.SetInput(weak, 0, strength);
+					_build.SetInput(weak, 1, Vector(0.5, 0.5, 1.0));
+					_build.Connect(node, weak, 2);
+					node = weak;
+				}
+				if (!normal && shader->GetType() != OCT_IMAGE && shader->GetType() != Xbitmap)
+				{
+					const UInt32 flat = _build.Add(SPK_NODE_MULTIPLY) iferr_return;
+					_build.Connect(node, flat, 0);
+					_build.SetInput(flat, 1, kBumpHeight);
+					node = flat;
+				}
+				_build.Link(relief.second, node) iferr_return;
+			}
+		return maxon::OK;
+	}
+
+	// The lobe that matches Octane's reflections is round and cannot be stretched.
+	void RoundLobe()
+	{
+		if (_build.values.anisotropy != 0.0f || _build.HasLink(SPK_PIN_ANISOTROPY))
+			_build.values.flags &= ~SPK_MATERIAL_CLEAR_GRAZING;
+	}
+
+	void Unlink(spkPin pin)
+	{
+		for (Int i = _build.links.GetCount() - 1; i >= 0; --i)
+			if (_build.links[i].pin == pin)
+				_build.links.Erase(i) iferr_ignore("removing never fails"_s);
+	}
+
+	// What a parameter is: a number of the material, a constant node, or a texture.
+	struct Value
+	{
+		Vector constant;
+		UInt32 node = SPK_NONE;
+	};
+	maxon::Result<Value> Read(const BaseContainer& data, Int32 number, Int32 texture, Float fallback, Bool color)
+	{
+		iferr_scope;
+		Value value;
+		if (BaseShader* shader = texture != NOTOK ? Link(data, texture) : nullptr)
+		{
+			const BaseContainer& d = shader->GetDataInstanceRef();
+			if (shader->GetType() == OCT_RGB)
+				value.constant = Linear(d.GetVector(1200));
+			else if (shader->GetType() == OCT_FLOAT)
+				value.constant = Vector(d.GetFloat(1080));
+			else
+			{
+				value.node = Texture(shader, !color, 0) iferr_return;
+			}
+			return value;
+		}
+		// Some shares are numbers although their textures are colours.
+		value.constant = number == NOTOK ? Vector(fallback) : data.GetType(number) == DA_VECTOR ? Linear(data.GetVector(number)) : Vector(data.GetFloat(number, fallback));
+		return value;
+	}
+
+	maxon::Result<Value> Times(const Value& a, const Value& b)
+	{
+		iferr_scope;
+		Value value;
+		if (a.node == SPK_NONE && b.node == SPK_NONE)
+		{
+			value.constant = Vector(a.constant.x * b.constant.x, a.constant.y * b.constant.y, a.constant.z * b.constant.z);
+			return value;
+		}
+		const Bool first = a.node != SPK_NONE;
+		if (!(first && b.node != SPK_NONE) && (first ? b : a).constant == Vector(1.0))
+			return first ? a : b;
+		value.node = _build.Add(SPK_NODE_MULTIPLY) iferr_return;
+		Int32 input = 0;
+		for (const Value* v : { &a, &b })
+		{
+			if (v->node != SPK_NONE)
+				_build.Connect(v->node, value.node, input);
+			else
+				_build.SetInput(value.node, input, v->constant);
+			++input;
+		}
+		return value;
+	}
+
+	maxon::Result<void> Set(spkPin pin, const Value& value)
+	{
+		if (value.node != SPK_NONE)
+			return _build.Link(pin, value.node);
+		spkMaterial& m = _build.values;
+		const Float number = value.constant.GetAverage();
+		switch (pin)
+		{
+			case SPK_PIN_BASE_COLOR: StorePositive(value.constant, 1.0, m.baseColor); break;
+			case SPK_PIN_SPECULAR: StorePositive(value.constant, 1.0, m.specular); break;
+			case SPK_PIN_SHEEN: StorePositive(value.constant, 1.0, m.sheen); break;
+			case SPK_PIN_COAT_COLOR: StorePositive(value.constant, 1.0, m.coatColor); break;
+			case SPK_PIN_TRANSMISSION_COLOR: StorePositive(value.constant, 1.0, m.transmissionColor); break;
+			case SPK_PIN_EMISSION: StorePositive(value.constant, 1.0, m.emission); break;
+			case SPK_PIN_METALLIC: m.metallic = float(maxon::Clamp01(number)); break;
+			case SPK_PIN_ROUGHNESS: m.roughness = float(maxon::Clamp01(number)); break;
+			case SPK_PIN_ANISOTROPY: m.anisotropy = float(maxon::ClampValue(number, -1.0, 1.0)); break;
+			case SPK_PIN_ROTATION: m.rotation = float(number * PI2); break;
+			case SPK_PIN_IOR: m.ior = float(maxon::Max(number, 1.0001)); break;
+			case SPK_PIN_TRANSMISSION: m.transmission = float(maxon::Clamp01(number)); break;
+			case SPK_PIN_COAT: m.coat = float(maxon::Clamp01(number)); break;
+			case SPK_PIN_COAT_ROUGHNESS: m.coatRoughness = float(maxon::Clamp01(number)); break;
+			case SPK_PIN_COAT_IOR: m.coatIor = float(maxon::Max(number, 1.0001)); break;
+			case SPK_PIN_SHEEN_ROUGHNESS: m.sheenRoughness = float(maxon::Clamp01(number)); break;
+			case SPK_PIN_FILM_THICKNESS: m.filmThickness = float(maxon::Max(number, 0.0)); break;
+			case SPK_PIN_OPACITY: m.opacity = float(maxon::Clamp01(number)); break;
+			case SPK_PIN_MELANIN: m.melanin = float(maxon::Clamp01(number)); break;
+			case SPK_PIN_PHEOMELANIN: m.pheomelanin = float(maxon::Clamp01(number)); break;
+			case SPK_PIN_AZIMUTHAL_ROUGHNESS: m.azimuthalRoughness = float(maxon::Clamp01(number)); break;
+			case SPK_PIN_CUTICLE_TILT: m.cuticleTilt = float(number); break;
+			default: break;
+		}
+		return maxon::OK;
+	}
+
+	maxon::Result<void> Mix(const BaseContainer& data, const Share& share, spkPin pin, Float fallback, Bool color = false)
+	{
+		iferr_scope;
+		const Value value = Read(data, share.number, share.texture, fallback, color || pin == SPK_PIN_SHEEN) iferr_return;
+		return Set(pin, value);
+	}
+
+	// Octane's Standard Surface follows that of Autodesk, and so does the universal surface of the engine.
+	maxon::Result<void> ReadStandardSurface(const BaseContainer& data)
+	{
+		iferr_scope;
+		spkMaterial& m = _build.values;
+		m.flags |= SPK_MATERIAL_CLEAR_GRAZING;
+		auto weighted = [&](spkPin pin, Int32 use, const Share& color, const Share& weight, Float fallback) -> maxon::Result<void> {
+			iferr_scope;
+			if (!data.GetBool(use, true))
+				return Set(pin, Value());
+			const Value tint = ReadColor(data, color) iferr_return;
+			const Value amount = Read(data, weight.number, weight.texture, fallback, false) iferr_return;
+			const Value both = Times(tint, amount) iferr_return;
+			return Set(pin, both);
+		};
+		weighted(SPK_PIN_BASE_COLOR, 2615, { 2517, 2518 }, { 2515, 2516 }, 1.0) iferr_return;
+		weighted(SPK_PIN_SPECULAR, 2616, { 2525, 2526 }, { 2523, 2524 }, 1.0) iferr_return;
+		weighted(SPK_PIN_SHEEN, 2618, { 2573, 2574 }, { 2571, 2572 }, 0.0) iferr_return;
+		Mix(data, { 2521, 2522 }, SPK_PIN_METALLIC, 0.0) iferr_return;
+		Mix(data, { 2527, 2528 }, SPK_PIN_ROUGHNESS, 0.2) iferr_return;
+		Mix(data, { 2529, 2530 }, SPK_PIN_IOR, 1.5) iferr_return;
+		Mix(data, { 2531, 2532 }, SPK_PIN_ANISOTROPY, 0.0) iferr_return;
+		Mix(data, { 2533, 2534 }, SPK_PIN_ROTATION, 0.0) iferr_return;
+		RoundLobe();
+		Mix(data, { 2575, 2576 }, SPK_PIN_SHEEN_ROUGHNESS, 0.3) iferr_return;
+		if (data.GetBool(2622, true))
+		{
+			Mix(data, { 2535, 2536 }, SPK_PIN_TRANSMISSION, 0.0) iferr_return;
+			// Without a depth the colour belongs to the surface.
+			const Float depth = maxon::Max(data.GetFloat(2539), 0.0) * 100.0;
+			if (depth > 0.0)
+			{
+				m.transmissionDepth = float(depth);
+				Mix(data, { 2537, 2538 }, SPK_PIN_TRANSMISSION_COLOR, 1.0, true) iferr_return;
+			}
+			else if (!_build.HasLink(SPK_PIN_TRANSMISSION) && m.transmission > 0.999f)
+			{
+				Unlink(SPK_PIN_BASE_COLOR);
+				Mix(data, { 2537, 2538 }, SPK_PIN_BASE_COLOR, 1.0, true) iferr_return;
+				m.flags |= SPK_MATERIAL_TINT;
+			}
+			const Float abbe = data.GetFloat(2544);
+			if (abbe > 0.0)
+				m.dispersion = spkDispersionFromAbbe(m.ior, float(abbe));
+		}
+		if (data.GetBool(2619, true))
+		{
+			const Value share = Read(data, 2549, 2550, 0.0, false) iferr_return;
+			const Float weight = share.node != SPK_NONE ? 1.0 : share.constant.GetAverage();
+			if (weight > 0.0 && m.transmission <= 0.0f && !_build.HasLink(SPK_PIN_TRANSMISSION))
+			{
+				// Light enters and wanders about inside. The radii are metres times the scale.
+				const Value color = ReadColor(data, { 2551, 2552 }) iferr_return;
+				const Value radius = ReadColor(data, { 2553, 2554 }) iferr_return;
+				const Float scale = maxon::Max(data.GetFloat(2555, 1.0), 0.0) * 100.0;
+				Set(SPK_PIN_TRANSMISSION, share) iferr_return;
+				m.flags |= SPK_MATERIAL_SCATTER;
+				// The colour is what comes back after many turns. What one turn leaves follows from the fit of Kulla and Conty (2017).
+				if (color.node != SPK_NONE)
+				{
+					// The same curve as a power of the complement, good to a few hundredths.
+					const UInt32 rest = _build.Add(SPK_NODE_INVERT) iferr_return;
+					_build.Connect(color.node, rest, 0);
+					const UInt32 power = Correct(rest, 1.0, 3.3, 1.0, false) iferr_return;
+					const UInt32 albedo = _build.Add(SPK_NODE_INVERT) iferr_return;
+					_build.Connect(power, albedo, 0);
+					_build.Link(SPK_PIN_MEDIUM_ALBEDO, albedo) iferr_return;
+				}
+				else
+					for (Int32 k = 0; k < 3; ++k)
+					{
+						const Float a = maxon::Clamp01(color.constant[k]);
+						m.mediumAlbedo[k] = float(1.0 - Exp(-5.09406 * a + 2.61188 * a * a - 4.31805 * a * a * a));
+					}
+				const Vector r = (radius.node != SPK_NONE ? Vector(1.0) : radius.constant) * scale;
+				for (Int32 k = 0; k < 3; ++k)
+					m.mediumRadius[k] = float(maxon::Max(r[k], 1e-4));
+				if (radius.node != SPK_NONE)
+				{
+					_build.Link(SPK_PIN_MEDIUM_RADIUS, radius.node) iferr_return;
+				}
+				m.mediumAnisotropy = float(maxon::ClampValue(data.GetFloat(2556), -0.95, 0.95));
+			}
+		}
+		if (data.GetBool(2617, true))
+		{
+			Mix(data, { 2557, 2558 }, SPK_PIN_COAT, 0.0) iferr_return;
+			Mix(data, { 2559, 2560 }, SPK_PIN_COAT_COLOR, 1.0, true) iferr_return;
+			Mix(data, { 2561, 2562 }, SPK_PIN_COAT_ROUGHNESS, 0.1) iferr_return;
+			Mix(data, { 2563, 2564 }, SPK_PIN_COAT_IOR, 1.5) iferr_return;
+			Relief(data, 2569, 2570, SPK_PIN_COAT_BUMP, SPK_PIN_COAT_NORMAL) iferr_return;
+		}
+		if (data.GetBool(2620, true))
+		{
+			Mix(data, { 2581, 2582 }, SPK_PIN_FILM_THICKNESS, 0.0) iferr_return;     // nanometres here
+			m.filmIor = float(maxon::Max(data.GetFloat(2583, 1.5), 1.0));
+		}
+		if (data.GetBool(2623, true))
+		{
+			weighted(SPK_PIN_EMISSION, 2623, { 2579, 2580 }, { 2577, 2578 }, 0.0) iferr_return;
+			if (_build.HasLink(SPK_PIN_EMISSION))
+				StorePositive(Vector(1.0), 1.0, m.emission);
+			if (BaseShader* emission = Link(data, 2661))
+			{
+				Emission(emission) iferr_return;
+			}
+		}
+		if (data.GetBool(2584))
+			m.flags |= SPK_MATERIAL_THIN_WALL;
+		if (data.GetBool(2614))
+			m.flags |= SPK_MATERIAL_FAKE_SHADOWS;
+		Mix(data, { 2591, 2592 }, SPK_PIN_OPACITY, 1.0) iferr_return;
+		Relief(data, 2585, 2586, SPK_PIN_BUMP, SPK_PIN_NORMAL) iferr_return;
+		if (BaseShader* displacement = Link(data, 2587))
+		{
+			Displace(displacement) iferr_return;
+		}
+		return maxon::OK;
+	}
+
+	maxon::Result<Value> ReadColor(const BaseContainer& data, const Share& color) { return Read(data, color.number, color.texture, 1.0, true); }
+
+	// A colour for the whole hair, or the pigments that make it.
+	maxon::Result<void> ReadHair(const BaseContainer& data)
+	{
+		iferr_scope;
+		spkMaterial& m = _build.values;
+		m.kind = SPK_KIND_HAIR;
+		m.melanin = m.pheomelanin = -1.0f;
+		if (data.GetInt32(2606) == 1)
+		{
+			Mix(data, { 2603, 2602 }, SPK_PIN_MELANIN, 0.3) iferr_return;
+			Mix(data, { 2605, 2604 }, SPK_PIN_PHEOMELANIN, 0.3) iferr_return;
+		}
+		else
+		{
+			Mix(data, { 2601, 2600 }, SPK_PIN_BASE_COLOR, 0.7, true) iferr_return;
+		}
+		Mix(data, { 2618, 2617 }, SPK_PIN_SPECULAR, 1.0, true) iferr_return;
+		Mix(data, { 2608, 2607 }, SPK_PIN_ROUGHNESS, 0.3) iferr_return;
+		Mix(data, { 2610, 2609 }, SPK_PIN_AZIMUTHAL_ROUGHNESS, 0.3) iferr_return;
+		m.cuticleTilt = float(DegToRad(data.GetFloat(2612, 2.0)));
+		if (data.GetBool(2632, true))
+			m.ior = float(maxon::Max(data.GetFloat(2619, 1.55), 1.0001));
+		if (data.GetBool(2634, true))
+		{
+			Mix(data, { 2627, 2626 }, SPK_PIN_OPACITY, 1.0) iferr_return;
+		}
+		if (BaseShader* emission = data.GetBool(2635, true) ? Link(data, 2628) : nullptr)
+		{
+			Emission(emission) iferr_return;
+		}
+		return maxon::OK;
+	}
+
 	BaseShader* Link(const BaseContainer& data, Int32 id) const
 	{
 		return static_cast<BaseShader*>(const_cast<BaseList2D*>(data.GetLink(id, _sync.GetDocument(), Xbase)));
@@ -404,25 +735,32 @@ private:
 	// The interior: what it absorbs and scatters along a metre.
 	maxon::Result<void> Medium(const BaseContainer& data)
 	{
-		iferr_scope;
 		const BaseShader* medium = data.GetBool(kUseMedium, true) ? Link(data, kMedium) : nullptr;
-		if (!medium || medium->GetType() != OCT_SCATTERING)
+		const Int32 type = medium ? medium->GetType() : 0;
+		if (type != OCT_SCATTERING && type != OCT_ABSORPTION && type != OCT_RANDOM_WALK)
 			return maxon::OK;
 		const BaseContainer& d = medium->GetDataInstanceRef();
-		const Float density = maxon::Max(d.GetFloat(2024, 1.0), 0.0) * 0.01;
+		const Float density = maxon::Max(d.GetFloat(type == OCT_ABSORPTION ? 2001 : type == OCT_RANDOM_WALK ? 2350 : 2024, 1.0), 0.0) * 0.01;
 		if (density <= 0.0)
 			return maxon::OK;
-		auto constant = [&](Int32 id) {
-			const BaseShader* shader = Link(d, id);
-			if (!shader)
-				return Vector(0.0);
-			const BaseContainer& s = shader->GetDataInstanceRef();
-			return shader->GetType() == OCT_RGB ? Linear(s.GetVector(1200)) : shader->GetType() == OCT_FLOAT ? Vector(s.GetFloat(1080)) : Vector(0.5);
-		};
+		auto constant = [&](Int32 id, Int32 value = NOTOK) { return Average(Link(d, id), value == NOTOK ? Vector(0.0) : d.GetVector(value)); };
 		spkMaterial& m = _build.values;
-		Vector absorption = constant(2020);
-		const Vector scattering = constant(2021) * density;
-		if (Link(d, 2020) && d.GetBool(2026))
+		if (type == OCT_RANDOM_WALK)
+		{
+			// Radius and density give the way between two turns in metres.
+			const Vector albedo = constant(2351, 2352), radius = constant(2353, 2354);
+			StorePositive(albedo, 1.0, m.mediumAlbedo);
+			for (Int32 k = 0; k < 3; ++k)
+				m.mediumRadius[k] = float(maxon::Max(radius[k], 1e-6) / density);
+			m.flags |= SPK_MATERIAL_SCATTER;
+			if (m.transmission <= 0.0f)
+				m.transmission = 1.0f;
+			return maxon::OK;
+		}
+		const Bool scatters = type == OCT_SCATTERING;
+		Vector absorption = constant(scatters ? 2020 : 2000);
+		const Vector scattering = scatters ? constant(2021) * density : Vector(0.0);
+		if (Link(d, scatters ? 2020 : 2000) && d.GetBool(scatters ? 2026 : 2003))
 			absorption = Vector(1.0) - absorption;
 		absorption = Vector(maxon::Max(absorption.x, 0.0), maxon::Max(absorption.y, 0.0), maxon::Max(absorption.z, 0.0)) * density;
 		if (scattering.GetMax() > 1e-9)
@@ -929,7 +1267,9 @@ Bool IsOctaneMaterial(const BaseMaterial* material)
 		case OCT_PORTAL:
 		case OCT_COMPOSITE:
 		case OCT_CLIPPING:
-		case OCT_SHADOW_CATCHER: return true;
+		case OCT_SHADOW_CATCHER:
+		case OCT_STANDARD_SURFACE:
+		case OCT_HAIR: return true;
 		default: return false;
 	}
 }
@@ -993,6 +1333,161 @@ Float GetOctaneEmitterArea(BaseMaterial* material, const TextureTag* tag)
 maxon::Result<void> TranslateOctaneMaterial(BaseMaterial* material, const TextureTag* tag, MaterialSync& sync, const ColorSpace& colors, MaterialBuild& build)
 {
 	return Reader(sync, colors, tag, build, 0, GetOctaneEmitterArea(material, tag)).Read(material);
+}
+
+void ReadOctaneObjectTag(BaseObject* op, ObjectOptions& options)
+{
+	const BaseContainer* data = FindTag(op, OCT_OBJECT_TAG);
+	if (!data)
+		return;
+	options.visibility = data->GetFloat(1282, 1.0) <= 0.0 ? 0u : (data->GetBool(1283, true) ? SPK_VISIBLE_CAMERA : 0u) | SPK_VISIBLE_INDIRECT
+		| (data->GetBool(1284, true) ? SPK_VISIBLE_SHADOW : 0u);
+	if (data->GetBool(1303))
+	{
+		// Thickness is measured across.
+		options.curves = options.hair = true;
+		options.curveRoot = 0.5 * maxon::Max(data->GetFloat(1305, 0.1), 1e-4);
+		options.curveTip = 0.5 * maxon::Max(data->GetFloat(1306, 0.1), 0.0);
+	}
+}
+
+Bool ReadOctaneParticles(BaseObject* op, OctaneParticles& particles)
+{
+	const BaseContainer* data = FindTag(op, OCT_OBJECT_TAG);
+	constexpr Int32 kGeometry = 1;      // the others build volumes
+	if (!data || data->GetInt32(1295) != kGeometry)
+		return false;
+	particles.size = maxon::Max(data->GetFloat(1301, 1.0), 0.0);
+	const GeData& list = data->GetData(1302);
+	particles.models = list.GetType() == CUSTOMDATATYPE_INEXCLUDE_LIST ? list.GetCustomDataType<InExcludeData>() : nullptr;
+	return particles.size > 0.0;
+}
+
+Bool IsOctaneVolume(const BaseObject* op) { return op->GetType() == OCT_VOLUME; }
+
+// The file of a sequence for the time of the document.
+static Filename GetFrameFile(const BaseContainer& data, const BaseDocument* doc)
+{
+	Filename name = data.GetFilename(10003);
+	if (!name.IsPopulated())
+		name = Filename(data.GetString(10003));
+	const Int32 first = data.GetInt32(10013), last = data.GetInt32(10014);
+	if (last > first)
+	{
+		Int32 frame = doc->GetTime().GetFrame(doc->GetFps()) + data.GetInt32(10012);
+		const Int32 count = last - first + 1;
+		frame = data.GetBool(10032) ? first + ((frame - first) % count + count) % count : maxon::ClampValue(frame, first, last);
+		// The last number of the name counts.
+		const String suffix = name.GetSuffix();
+		Filename plain = name;
+		plain.ClearSuffix();
+		const String text = plain.GetFileString();
+		Int32 end = Int32(text.GetLength());
+		auto digit = [&](Int32 i) { return text[i] >= '0' && text[i] <= '9'; };
+		while (end > 0 && !digit(end - 1))
+			--end;
+		Int32 begin = end;
+		while (begin > 0 && digit(begin - 1))
+			--begin;
+		if (end > begin)
+		{
+			String number = String::IntToString(frame);
+			while (number.GetLength() < maxon::Max(end - begin, data.GetInt32(10015)))
+				number = FormatString("0@", number);
+			String renamed = text.SubStr(0, begin);
+			renamed += number;
+			renamed += text.SubStr(end, text.GetLength() - end);
+			plain.SetFile(Filename(renamed));
+			plain.SetSuffix(suffix);
+			name = plain;
+		}
+	}
+	Filename path;
+	if (name.IsPopulated() && (GenerateTexturePath(doc->GetDocumentPath(), name, Filename(), &path) || GenerateTexturePath(doc->GetDocumentPath(), name.GetFile(), Filename(), &path)))
+		return path;
+	return name;
+}
+
+Bool ReadOctaneVolume(BaseObject* op, OctaneVolume& volume)
+{
+	const BaseDocument* doc = op->GetDocument();
+	const BaseContainer& data = op->GetDataInstanceRef();
+	constexpr Int32 kFile = 2;
+	if (!doc || data.GetInt32(10031, kFile) != kFile)
+		return false;
+	volume.file = GetFrameFile(data, doc);
+	// Millimetre, centimetre, decimetre, metre, .. , inch, foot, yard, furlong, mile.
+	constexpr Float kUnits[] = { 0.1, 1.0, 10.0, 100.0, 1e3, 1e4, 1e5, 2.54, 30.48, 91.44, 20116.8, 160934.4 };
+	volume.unit = kUnits[maxon::ClampValue(data.GetInt32(10011, 4), Int32(1), Int32(SIZEOF(kUnits) / SIZEOF(Float))) - 1];
+	auto link = [doc](const BaseContainer& c, Int32 id) { return static_cast<const BaseShader*>(c.GetLink(id, doc, Xbase)); };
+	const Float scales[3] = { data.GetFloat(10020, 1.0), data.GetFloat(10021, 1.0), data.GetFloat(10022, 1.0) };
+	Vector absorption(1.0), scattering(1.0);
+	Float density = 1.0;
+	const BaseShader* emission = nullptr;
+	const BaseShader* medium = link(data, 10024);
+	const Int32 type = medium ? medium->GetType() : 0;
+	if (type == OCT_STANDARD_VOLUME)
+	{
+		const BaseContainer& d = medium->GetDataInstanceRef();
+		// Weight and colour of the scattering; the rest of the density absorbs.
+		density = Average(link(d, 2021), Vector(d.GetFloat(2020, 1.0))).x;
+		const Float weight = Average(link(d, 2029), Vector(d.GetFloat(2028, 1.0))).x;
+		scattering = Average(link(d, 2031), d.GetVector(2030, Vector(0.5))) * weight;
+		scattering = Vector(maxon::Clamp01(scattering.x), maxon::Clamp01(scattering.y), maxon::Clamp01(scattering.z));
+		absorption = Vector(1.0) - scattering;
+		volume.anisotropy = d.GetFloat(2033);
+		const Int32 mode = d.GetInt32(2040);
+		if (mode == 3)
+		{
+			volume.kelvin = d.GetFloat(2047, 1.0) * d.GetFloat(2050, 5000.0);
+			volume.flame = d.GetFloat(2041, 1.0) * d.GetFloat(2051, 1.0);
+		}
+		else if (mode > 0)
+		{
+			volume.kelvin = 6500.0;
+			volume.flame = d.GetFloat(2041, 1.0) * Average(link(d, 2044), d.GetVector(2043, Vector(1.0))).GetAverage();
+		}
+	}
+	else if (type == OCT_VOLUME_MEDIUM || type == OCT_SCATTERING || type == OCT_ABSORPTION)
+	{
+		const BaseContainer& d = medium->GetDataInstanceRef();
+		const Bool full = type == OCT_VOLUME_MEDIUM, clear = type == OCT_ABSORPTION;
+		density = d.GetFloat(full ? 2322 : clear ? 2001 : 2024, 1.0);
+		absorption = Average(link(d, full ? 2320 : clear ? 2000 : 2020), Vector(0.0));
+		if (d.GetBool(full ? 2323 : clear ? 2003 : 2026))
+			absorption = Vector(1.0) - absorption;
+		scattering = clear ? Vector(0.0) : Average(link(d, full ? 2324 : 2021), Vector(0.0));
+		volume.anisotropy = clear ? 0.0 : d.GetFloat(full ? 2326 : 2022);
+		emission = clear ? nullptr : link(d, full ? 2327 : 2023);
+	}
+	else
+	{
+		// Objects from before the medium had a node of its own.
+		absorption = Average(link(data, 10004), absorption);
+		scattering = Average(link(data, 10005), scattering);
+		emission = link(data, 10006);
+		volume.anisotropy = data.GetFloat(10016);
+	}
+	absorption *= scales[0];
+	scattering *= scales[1];
+	const Vector sum = absorption + scattering;
+	// One density for all colours: the strongest decides, and the others lose in the colour of the smoke.
+	volume.extinction = maxon::Max(sum.GetMax(), 0.0) * maxon::Max(density, 0.0) * 0.01;
+	for (Int32 k = 0; k < 3; ++k)
+		volume.albedo[k] = sum[k] > 0.0 ? maxon::Clamp01(scattering[k] / sum[k]) : 0.0;
+	volume.anisotropy = maxon::ClampValue(volume.anisotropy, -0.95, 0.95);
+	volume.densityGrid = data.GetInt32(scattering.GetMax() > 0.0 ? 10018 : 10017, 1);
+	volume.flameGrid = data.GetInt32(10019, 5);
+	if (emission && (emission->GetType() == OCT_BLACK_BODY || emission->GetType() == OCT_TEXTURE_EMISSION))
+	{
+		const BaseContainer& d = emission->GetDataInstanceRef();
+		const Bool body = emission->GetType() == OCT_BLACK_BODY;
+		volume.kelvin = body ? d.GetFloat(2020, 6500.0) : 6500.0;
+		// The same rule as for surfaces; how Octane weighs the light of a flame has not been measured.
+		volume.flame = d.GetFloat(body ? 2021 : 2171, 100.0) / PI * Average(link(d, body ? 2024 : 2170), Vector(kEfficiency)).GetAverage();
+	}
+	volume.flame *= scales[2];
+	return volume.file.IsPopulated() && volume.extinction > 0.0;
 }
 
 Bool ReadOctaneLight(BaseObject* op, Float area, OctaneLight& light)

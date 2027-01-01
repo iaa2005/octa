@@ -1621,91 +1621,6 @@ maxon::Result<void> CreateNodeGraph(BaseMaterial* material, const Char* node)
 	return maxon::OK;
 }
 
-// Octane's materials cannot hold a node graph, so new ones take their place everywhere. Node materials
-// know no tiling of tags: every tiling in use gets a material of its own.
-static maxon::Result<void> ReplaceOctaneMaterial(BaseMaterial* material, BaseDocument* doc, BaseMaterial*& last)
-{
-	iferr_scope;
-	maxon::BaseArray<TextureTag*> tags;
-	std::function<maxon::Result<void>(BaseObject*)> collect = [&](BaseObject* first) -> maxon::Result<void> {
-		iferr_scope;
-		for (BaseObject* op = first; op; op = op->GetNext())
-		{
-			for (BaseTag* tag = op->GetFirstTag(); tag; tag = tag->GetNext())
-				if (tag->IsInstanceOf(Ttexture) && static_cast<TextureTag*>(tag)->GetMaterial() == material)
-				{
-					tags.Append(static_cast<TextureTag*>(tag)) iferr_return;
-				}
-			collect(op->GetDown()) iferr_return;
-		}
-		return maxon::OK;
-	};
-	collect(doc->GetFirstObject()) iferr_return;
-	auto same = [](const TextureTag* a, const TextureTag* b) {
-		for (const auto& value : { maxon::Pair<Int32, Float>(TEXTURETAG_LENGTHX, 1.0), maxon::Pair<Int32, Float>(TEXTURETAG_LENGTHY, 1.0),
-				maxon::Pair<Int32, Float>(TEXTURETAG_OFFSETX, 0.0), maxon::Pair<Int32, Float>(TEXTURETAG_OFFSETY, 0.0) })
-			if (Abs(GetFloat(a, value.first, value.second) - GetFloat(b, value.first, value.second)) > 1e-6)
-				return false;
-		return true;
-	};
-	ColorSpace colors;
-	colors.Init(doc);
-	Int32 number = 0;
-	do
-	{
-		const TextureTag* placement = tags.IsEmpty() ? nullptr : tags[0];
-		MaterialSync recorder(nullptr);
-		recorder.Begin(doc, colors) iferr_return;
-		MaterialBuild build;
-		TranslateOctaneMaterial(material, placement, recorder, colors, build) iferr_return;
-		BaseMaterial* target = BaseMaterial::Alloc(Mmaterial);
-		if (!target)
-			return maxon::OutOfMemoryError(MAXON_SOURCE_LOCATION);
-		++number;
-		target->SetName(number == 1 ? maxon::String(material->GetName()) : FormatString("@ @", material->GetName(), number));
-		iferr (WriteNodeMaterial(target, recorder, colors, build, [&recorder](UInt32 index) { return &recorder.GetBuild(index); }))
-		{
-			BaseMaterial::Free(target);
-			return err;
-		}
-		doc->InsertMaterial(target, last ? last : material);
-		doc->AddUndo(UNDOTYPE::NEWOBJ, target);
-		last = target;
-		maxon::BaseArray<TextureTag*> rest;
-		for (TextureTag* tag : tags)
-		{
-			if (!same(tag, placement))
-			{
-				rest.Append(tag) iferr_return;
-				continue;
-			}
-			doc->AddUndo(UNDOTYPE::CHANGE, tag);
-			tag->SetMaterial(target);
-		}
-		tags = std::move(rest);
-	}
-	while (!tags.IsEmpty());
-	return maxon::OK;
-}
-
-maxon::Result<void> ConvertToNodes(BaseMaterial* material, BaseDocument* doc)
-{
-	iferr_scope;
-	NodeMaterial* target = GetNodeMaterial(material);
-	if (!target)
-		return maxon::UnsupportedOperationError(MAXON_SOURCE_LOCATION, "Only standard materials can be converted."_s);
-	if (target->HasSpace(GetNodeSpaceId()))
-		return maxon::OK;
-	ColorSpace colors;
-	colors.Init(doc);
-	// Without an engine the translator records the pictures instead of uploading them.
-	MaterialSync recorder(nullptr);
-	recorder.Begin(doc, colors) iferr_return;
-	MaterialBuild build;
-	recorder.TranslateStandard(material, nullptr, build) iferr_return;
-	return WriteNodeMaterial(material, recorder, colors, build, maxon::Delegate<const MaterialBuild*(UInt32)>());
-}
-
 // ---- Commands ----------------------------------------------------------------------------------
 
 namespace
@@ -1724,53 +1639,13 @@ public:
 	}
 };
 
-class ConvertCommand : public CommandData
+class SettingsCommand : public CommandData
 {
-	INSTANCEOF(ConvertCommand, CommandData)
+	INSTANCEOF(SettingsCommand, CommandData)
 
 public:
-	// The settings window borrows the id of this command, see plugin_ids.h.
 	virtual Bool RestoreLayout(void* secret) override { return RestoreSettingsWindow(secret); }
-	// Converts the selected materials, or all of them when none is selected.
-	virtual Bool Execute(BaseDocument* doc, GeDialog* parentManager) override
-	{
-		StopAllThreads();
-		Bool selection = false;
-		for (BaseMaterial* m = doc->GetFirstMaterial(); m; m = m->GetNext())
-			selection |= m->GetBit(BIT_ACTIVE);
-		doc->StartUndo();
-		for (BaseMaterial* m = doc->GetFirstMaterial(); m; m = m->GetNext())
-		{
-			if (selection && !m->GetBit(BIT_ACTIVE))
-				continue;
-			if (IsOctaneMaterial(m))
-			{
-				BaseMaterial* replacement = nullptr;
-				Bool complete = true;
-				iferr (ReplaceOctaneMaterial(m, doc, replacement))
-				{
-					GePrint(FormatString("Octa: @: @", m->GetName(), err));
-					complete = false;
-				}
-				if (replacement && complete)
-				{
-					doc->AddUndo(UNDOTYPE::DELETEOBJ, m);
-					m->Remove();
-					BaseMaterial::Free(m);
-					m = replacement;
-				}
-				continue;
-			}
-			if (!m->IsInstanceOf(Mmaterial))
-				continue;
-			doc->AddUndo(UNDOTYPE::CHANGE, m);
-			iferr (ConvertToNodes(m, doc))
-				GePrint(FormatString("Octa: @: @", m->GetName(), err));
-		}
-		doc->EndUndo();
-		EventAdd();
-		return true;
-	}
+	virtual Bool Execute(BaseDocument* doc, GeDialog* parentManager) override { return ToggleSettingsWindow(); }
 };
 
 } // namespace
@@ -1780,6 +1655,6 @@ Bool RegisterSpektraNodeCommands()
 {
 	return spektra::RegisterCommand(ID_SPEKTRA_NEW_MATERIAL, GeLoadString(IDS_SPEKTRA_NEW_MATERIAL), GeLoadString(IDS_SPEKTRA_NEW_MATERIAL_HELP),
 			NewObjClear(spektra::NewMaterialCommand))
-		&& spektra::RegisterCommand(ID_SPEKTRA_CONVERT_MATERIALS, GeLoadString(IDS_SPEKTRA_CONVERT), GeLoadString(IDS_SPEKTRA_CONVERT_HELP),
-			NewObjClear(spektra::ConvertCommand));
+		&& spektra::RegisterCommand(ID_SPEKTRA_SETTINGS, GeLoadString(IDS_SPEKTRA_SETTINGS), GeLoadString(IDS_SPEKTRA_SETTINGS_HELP),
+			NewObjClear(spektra::SettingsCommand));
 }

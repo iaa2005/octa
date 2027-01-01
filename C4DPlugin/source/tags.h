@@ -15,6 +15,7 @@ struct ObjectOptions
 	UInt32 lightMask = 0;           // engine ids of the lights that do not reach it: 0..7, sun, environment
 	Bool curves = false;
 	Float curveRoot = 0.5, curveTip = 0.5;
+	Bool hair = false;              // these sizes go for hair objects as well
 	Float volumeDensity = 0.1;
 	Vector volumeAlbedo = Vector(0.8);
 	Float volumeAnisotropy = 0.0;

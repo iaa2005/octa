@@ -13,7 +13,7 @@ static constexpr Int32 ID_SPEKTRA_MESSAGES = 1000005;
 // id. There are only ten ids for development, so the number of the messages serves twice.
 static constexpr Int32 ID_SPEKTRA_NODE_EDITOR = ID_SPEKTRA_MESSAGES;
 static constexpr Int32 ID_SPEKTRA_NEW_MATERIAL = 1000006;
-static constexpr Int32 ID_SPEKTRA_CONVERT_MATERIALS = 1000007;
+static constexpr Int32 ID_SPEKTRA_SETTINGS = 1000007;
 static constexpr Int32 ID_SPEKTRA_OCTANE_LOADER = 1000008;
 static constexpr Int32 ID_SPEKTRA_OCTANE_SAVER = 1000009;
 static constexpr Int32 ID_SPEKTRA_VECTRON = 1000010;

@@ -1,5 +1,7 @@
 #include "material_sync.h"
 
+#include "collect.h"
+
 #include <cmath>
 #include <cstring>
 
@@ -255,9 +257,7 @@ maxon::Result<void> MaterialSync::LoadHeights(const Filename& name, Displacement
 		target.key = 1;
 		return maxon::OK;
 	}
-	Filename path;
-	if (!GenerateTexturePath(_doc ? _doc->GetDocumentPath() : Filename(), name, Filename(), &path))
-		path = name;
+	const Filename path = FindFile(_doc, name);
 	const maxon::String text = path.GetString();
 	const maxon::BaseArray<Char> bytes = text.GetCString() iferr_return;
 	target.picture = path;
@@ -315,9 +315,7 @@ maxon::Result<UInt32> MaterialSync::GetPicture(const Filename& name, Bool data, 
 		Record(name, data, wrap) iferr_return;
 		return UInt32(_recorded.GetCount() - 1);
 	}
-	Filename path;
-	if (!GenerateTexturePath(_doc ? _doc->GetDocumentPath() : Filename(), name, Filename(), &path))
-		path = name;
+	const Filename path = FindFile(_doc, name);
 	const maxon::String text = path.GetString();
 	const maxon::BaseArray<Char> bytes = text.GetCString() iferr_return;
 	UInt64 key = HashArray(bytes, data ? 3 : 5);
@@ -424,9 +422,7 @@ maxon::Result<UInt32> MaterialSync::GetIes(const Filename& name, Float& candela)
 	candela = 1.0;
 	if (!name.IsPopulated())
 		return UInt32(SPK_NONE);
-	Filename path;
-	if (!GenerateTexturePath(_doc ? _doc->GetDocumentPath() : Filename(), name, Filename(), &path))
-		path = name;
+	const Filename path = FindFile(_doc, name);
 	const maxon::String text = path.GetString();
 	const maxon::BaseArray<Char> bytes = text.GetCString() iferr_return;
 	const UInt64 key = HashArray(bytes, 7);

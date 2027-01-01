@@ -152,48 +152,7 @@ def displacement():
     check("displacement of a procedural node", all(abs(h - 30.0 * (x + 0.5) / 64) < 0.4 for h, x in zip(heights, (8, 24, 40, 56))), heights)
 
 
-def similar(doc, name, m, settings=None, tolerance=0.01):
-    before = render(doc, samples=256, settings=settings)
-    c4d.documents.InsertBaseDocument(doc)
-    c4d.documents.SetActiveDocument(doc)
-    c4d.CallCommand(1000007)
-    check(name + ": converted", m.GetNodeMaterialReference().HasSpace(SPACE))
-    after = render(doc, samples=256, settings=settings)
-    worst = max(abs(a - b) for y in range(2, 62, 6) for x in range(2, 62, 6) for a, b in zip(before.mean(x - 1, y - 1, x + 2, y + 2), after.mean(x - 1, y - 1, x + 2, y + 2)))
-    check(name + ": renders the same", worst < tolerance, worst)
-    after.save("c4d_convert_" + name.replace(" ", "_"))
-
-
-def conversion():
-    path = write_test_picture("c4d_nodes.png", [[(255, 0, 0), (0, 255, 0)], [(0, 0, 255), (255, 255, 0)]])
-    sky = {ENV_POWER: 1.0}
-    doc = document()
-    m = material(doc, c4d.Vector(0.7, 0.3, 0.1))
-    card(doc, m)
-    similar(doc, "colour", m, sky, 0.02)
-
-    doc = document()
-    m = material(doc, MATERIAL_USE_COLOR=False, MATERIAL_USE_LUMINANCE=True)
-    picture(m, c4d.MATERIAL_LUMINANCE_SHADER, path)
-    card(doc, m)
-    similar(doc, "picture", m)
-
-    doc = document()
-    m = material(doc, MATERIAL_USE_COLOR=False, MATERIAL_USE_LUMINANCE=True, MATERIAL_LUMINANCE_BRIGHTNESS=0.8)
-    shader = c4d.BaseShader(c4d.Xcheckerboard)
-    m.InsertShader(shader)
-    m[c4d.MATERIAL_LUMINANCE_SHADER] = shader
-    card(doc, m)
-    similar(doc, "baked shader", m, None, 0.02)
-
-    doc = document()
-    m = material(doc, c4d.Vector(0.2), MATERIAL_USE_ALPHA=True)
-    picture(m, c4d.MATERIAL_ALPHA_SHADER, path)
-    card(doc, m)
-    similar(doc, "alpha", m, sky, 0.05)
-
-
-for test in (space, constants, textures, mix, conversion, displacement):
+for test in (space, constants, textures, mix, displacement):
     print("[%s]" % test.__name__)
     try:
         test()

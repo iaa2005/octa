@@ -1,6 +1,7 @@
 #include "viewer_settings.h"
 
 #include "c4d_symbols.h"
+#include "octane_editor.h"
 #include "plugin_ids.h"
 #include "viewer_create.h"
 
@@ -17,6 +18,8 @@ enum
 	ID_TABS = 1000,
 	ID_TAB_KERNEL,
 	ID_TAB_CAMERA,
+	ID_TAB_OCTANE,
+	ID_OCTANE,
 	ID_KERNEL,
 	ID_CAMERA,
 	ID_CAMERA_HINT,
@@ -33,10 +36,21 @@ BaseTag* FindCameraTag(BaseDocument* doc)
 class SettingsDialog : public GeDialog
 {
 public:
+	virtual ~SettingsDialog() { DeleteObj(_octane); }
+
 	virtual Bool CreateLayout() override
 	{
 		SetTitle(GeLoadString(IDS_LV_SETTINGS_TITLE));
 		TabGroupBegin(ID_TABS, BFH_SCALEFIT | BFV_SCALEFIT, TAB_TABS);
+		GroupBegin(ID_TAB_OCTANE, BFH_SCALEFIT | BFV_SCALEFIT, 1, 0, GeLoadString(IDS_LV_TAB_OCTANE), 0);
+		if (!_octane)
+			_octane = CreateOctaneEditor();
+		if (_octane)
+		{
+			AddSubDialog(ID_OCTANE, BFH_SCALEFIT | BFV_SCALEFIT, 0, 0);
+			AttachSubDialog(_octane, ID_OCTANE);
+		}
+		GroupEnd();
 		GroupBegin(ID_TAB_KERNEL, BFH_SCALEFIT | BFV_SCALEFIT, 1, 0, GeLoadString(IDS_LV_TAB_KERNELS), 0);
 		_kernel = AddDescription(ID_KERNEL);
 		GroupEnd();
@@ -125,6 +139,7 @@ private:
 		}
 	}
 
+	SubDialog* _octane = nullptr;
 	DescriptionCustomGui* _kernel = nullptr;
 	DescriptionCustomGui* _camera = nullptr;
 	AutoAlloc<BaseLink> _shownPost, _shownTag;
@@ -146,14 +161,14 @@ Bool ToggleSettingsWindow()
 	doc->StartUndo();
 	GetRenderSettings(doc, true);
 	doc->EndUndo();
-	return g_dialog->Open(DLG_TYPE::ASYNC, ID_SPEKTRA_CONVERT_MATERIALS, -1, -1, 520, 620);
+	return g_dialog->Open(DLG_TYPE::ASYNC, ID_SPEKTRA_SETTINGS, -1, -1, 520, 620);
 }
 
 Bool RestoreSettingsWindow(void* secret)
 {
 	if (!g_dialog)
 		g_dialog = NewObjClear(SettingsDialog);
-	return g_dialog && g_dialog->RestoreLayout(ID_SPEKTRA_CONVERT_MATERIALS, 0, secret);
+	return g_dialog && g_dialog->RestoreLayout(ID_SPEKTRA_SETTINGS, 0, secret);
 }
 
 void FreeSettingsWindow()

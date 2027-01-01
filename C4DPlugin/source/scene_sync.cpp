@@ -1,8 +1,11 @@
 #include "scene_sync.h"
 
+#include "collect.h"
 #include "plugin_ids.h"
 #include "vectron.h"
 
+#include "c4d_baseeffectordata.h"
+#include "c4d_particleobject.h"
 #include "customgui_inexclude.h"
 #include "lib_hair.h"
 #include "lib_instanceobject.h"
@@ -10,6 +13,7 @@
 #include <algorithm>
 #include "maxon/volumeaccessors.h"
 #include "maxon/volumeiterators.h"
+#include "maxon/volumetools.h"
 
 #include "ddoc.h"
 #include "mhairmaterial.h"
@@ -27,6 +31,7 @@ namespace spektra
 
 static constexpr Int32 kMaxHierarchyDepth = 256;
 static constexpr Int32 kPhysicalSky = 1011146;
+static constexpr Int32 kMatrixObject = 1018545;
 static constexpr Int kMaxVolumeCells = 512 * 512 * 512;
 
 // Position of an object among its siblings.
@@ -220,6 +225,7 @@ maxon::Result<void> SceneSync::ReadLightLists(BaseObject* first, Int32 lightId)
 	{
 		ObjectOptions options;
 		options.lightId = lightId;
+		ReadOctaneObjectTag(op, options);
 		ReadObjectTag(op, options);
 		ReadLightLists(op->GetDown(), options.lightId) iferr_return;
 		if (!op->IsInstanceOf(Olight))
@@ -305,6 +311,7 @@ maxon::Result<void> SceneSync::Walk(BaseObject* first, const Context& parent, Bo
 			context.listed = parent.listedBelow | (listing ? listing->GetValue().own : 0u);
 			context.listedBelow = parent.listedBelow | (listing ? listing->GetValue().below : 0u);
 		}
+		ReadOctaneObjectTag(op, context.options);
 		ReadObjectTag(op, context.options);
 		ObjectColorProperties color;
 		op->GetColorProperties(&color);
@@ -348,6 +355,7 @@ maxon::Result<void> SceneSync::Walk(BaseObject* first, const Context& parent, Bo
 		inner.key = Combine(context.key, 'c');
 		BaseObject* deformed = op->GetDeformCache();
 		BaseObject* cache = op->GetCache();
+		OctaneParticles particles;
 		const Bool generatesVolume = op->IsInstanceOf(Ovolume) || op->IsInstanceOf(Opyro);
 		if (op->IsInstanceOf(Osky) || op->GetType() == kPhysicalSky)
 		{
@@ -374,6 +382,17 @@ maxon::Result<void> SceneSync::Walk(BaseObject* first, const Context& parent, Bo
 			if (context.visible)
 			{
 				AddInstances(op, context) iferr_return;
+			}
+		}
+		else if ((op->IsInstanceOf(Oparticle) || op->GetType() == kMatrixObject) && context.visible && ReadOctaneParticles(op, particles))
+		{
+			AddParticles(op, particles, context) iferr_return;
+		}
+		else if (IsOctaneVolume(op))
+		{
+			if (context.visible)
+			{
+				AddOctaneVolume(op, context) iferr_return;
 			}
 		}
 		else if (op->GetType() == ID_SPEKTRA_VECTRON)
@@ -1413,6 +1432,11 @@ maxon::Result<void> SceneSync::AddHair(BaseObject* op, const Context& context)
 		root = 0.5 * GetFloat(source, HAIRMATERIAL_THICKNESS_ROOT, 1.0);
 		tip = 0.5 * GetFloat(source, HAIRMATERIAL_THICKNESS_TIP, 0.1);
 	}
+	if (context.options.hair)
+	{
+		root = context.options.curveRoot;
+		tip = context.options.curveTip;
+	}
 	const Vector* guides = strands->GetPoints();
 	const Int32 perStrand = strands->GetGuidePointCount();
 	const Int32 strandCount = strands->GetCount();
@@ -1466,78 +1490,18 @@ maxon::Result<void> SceneSync::AddVolumes(BaseObject* first, const Context& cont
 			densityObject = op;
 		}
 	}
-	if (!density)
+	if (!density || density->GetActiveVoxelCount() == 0)
 		return maxon::OK;
 
 	Bool extract = false;
 	const UInt64 stamp = Combine(HashBytes(&density, SIZEOF(density), context.stamp), UInt64(density->GetActiveVoxelCount()));
 	Geometry* geometry = Touch(Combine(context.key, 'v'), stamp, extract) iferr_return;
-	// Despite its name this is the range of active voxel indices, and the matrix of a volume
-	// object already contains the transformation of its grid.
-	const maxon::Range<Vector> bounds = density->GetWorldBoundingBox();
-	using Iterator = maxon::GridIteratorRef<Float32, maxon::ITERATORTYPE::ON>;
-	const maxon::IntVector32 lo(Int32(Floor(bounds.GetMin().x + 0.5)), Int32(Floor(bounds.GetMin().y + 0.5)), Int32(Floor(bounds.GetMin().z + 0.5)));
-	const maxon::IntVector32 hi(Int32(Floor(bounds.GetMax().x + 0.5)), Int32(Floor(bounds.GetMax().y + 0.5)), Int32(Floor(bounds.GetMax().z + 0.5)));
-	if (density->GetActiveVoxelCount() == 0)
-		return maxon::OK;
-	const maxon::IntVector32 size(hi.x - lo.x + 1, hi.y - lo.y + 1, hi.z - lo.z + 1);
-	if (size.x < 1 || size.y < 1 || size.z < 1)
-		return maxon::OK;
-	const Int cells = Int(size.x) * size.y * size.z;
-	if (cells > kMaxVolumeCells || size.x > 4096 || size.y > 4096 || size.z > 4096)
-	{
-		GePrint("Octa: a volume grid is too large and was skipped"_s);
-		return maxon::OK;
-	}
-
 	if (extract)
 	{
-		++_stats.geometryRead;
-		auto read = [&](const maxon::VolumeInterface* source, maxon::BaseArray<float>& target) -> maxon::Result<void> {
-			iferr_scope;
-			target.Resize(cells, maxon::COLLECTION_RESIZE_FLAGS::ON_GROW_FIT_TO_SIZE) iferr_return;
-			ClearMemType(target.GetFirst(), target.GetCount());
-			Iterator voxels = Iterator::Create() iferr_return;
-			voxels.Init(maxon::Volume(source)) iferr_return;
-			for (; voxels.IsNotAtEnd(); voxels.StepNext())
-			{
-				const maxon::IntVector32 c = voxels.GetCoords();
-				// Uniform tiles stand for whole blocks of voxels.
-				const Int32 extent = voxels.GetVoxelLevel() == maxon::TREEVOXELLEVEL::LEAF ? 1 : 8;
-				const float value = voxels.GetValue();
-				for (Int32 z = maxon::Max(c.z, lo.z); z < maxon::Min(c.z + extent, hi.z + 1); ++z)
-					for (Int32 y = maxon::Max(c.y, lo.y); y < maxon::Min(c.y + extent, hi.y + 1); ++y)
-						for (Int32 x = maxon::Max(c.x, lo.x); x < maxon::Min(c.x + extent, hi.x + 1); ++x)
-							target[(Int(z - lo.z) * size.y + (y - lo.y)) * size.x + (x - lo.x)] = value;
-			}
-			return maxon::OK;
-		};
-		maxon::BaseArray<float> densities, temperatures;
-		read(density, densities) iferr_return;
-		// Both grids have to share their lattice; Pyro writes them that way.
-		if (temperature)
-		{
-			read(temperature, temperatures) iferr_return;
-			for (float& t : temperatures)
-				t *= float(context.options.volumeTemperature);
-		}
-		spkVolumeDesc desc = {};
-		desc.density = densities.GetFirst();
-		desc.temperature = temperatures.GetFirst();
-		desc.sizeX = UInt32(size.x);
-		desc.sizeY = UInt32(size.y);
-		desc.sizeZ = UInt32(size.z);
-		const UInt32 old = geometry->id;
-		Check(spkCreateVolume(_engine, &desc, &geometry->id)) iferr_return;
-		++_stats.geometrySent;
-		_stats.changed = true;
-		if (old != SPK_NONE)
-		{
-			auto retired = NewObj(Geometry) iferr_return;
-			retired->id = old;
-			_geometries.Insert(Combine(HashBytes(&old, SIZEOF(old), context.key), 'r'), std::move(retired)) iferr_return;
-		}
+		SendVolume(context.key, *geometry, *density, temperature, context.options.volumeTemperature) iferr_return;
 	}
+	if (geometry->id == SPK_NONE)
+		return maxon::OK;
 	MaterialBuild build;
 	StorePositive(_colors.ToLinear(context.options.volumeAlbedo), 1.0, build.values.baseColor);
 	build.values.volumeDensity = float(context.options.volumeDensity);
@@ -1545,13 +1509,229 @@ maxon::Result<void> SceneSync::AddVolumes(BaseObject* first, const Context& cont
 	build.values.volumeEmission = temperature ? float(context.options.volumeEmission) : 0.0f;
 	const UInt32 material = _materials.AddBuild(std::move(build)) iferr_return;
 	const UInt32 slot = AddMaterialSlot(material) iferr_return;
-	// Unit cube -> voxel indices (cell i covers i - 0.5 .. i + 0.5) -> object -> world.
-	Matrix cube;
-	cube.off = Vector(lo.x - 0.5, lo.y - 0.5, lo.z - 0.5);
-	cube.sqmat.v1 = Vector(size.x, 0, 0);
-	cube.sqmat.v2 = Vector(0, size.y, 0);
-	cube.sqmat.v3 = Vector(0, 0, size.z);
-	return AddInstance(geometry->id, context.transform * densityObject->GetMg() * cube, slot, context, SPK_VISIBLE_ALL);
+	// The matrix of a volume object already contains the transformation of its grid.
+	return AddInstance(geometry->id, context.transform * densityObject->GetMg() * geometry->cube, slot, context, SPK_VISIBLE_ALL);
+}
+
+// Gives the engine the grids as boxes of numbers. Both have to share their lattice; those of one file do.
+maxon::Result<void> SceneSync::SendVolume(UInt64 key, Geometry& geometry, const maxon::VolumeInterface& density, const maxon::VolumeInterface* temperature, Float temperatureScale)
+{
+	iferr_scope;
+	++_stats.geometryRead;
+	// Despite its name this is the range of active voxel indices.
+	const maxon::Range<Vector> bounds = density.GetWorldBoundingBox();
+	using Iterator = maxon::GridIteratorRef<Float32, maxon::ITERATORTYPE::ON>;
+	const maxon::IntVector32 lo(Int32(Floor(bounds.GetMin().x + 0.5)), Int32(Floor(bounds.GetMin().y + 0.5)), Int32(Floor(bounds.GetMin().z + 0.5)));
+	const maxon::IntVector32 hi(Int32(Floor(bounds.GetMax().x + 0.5)), Int32(Floor(bounds.GetMax().y + 0.5)), Int32(Floor(bounds.GetMax().z + 0.5)));
+	const maxon::IntVector32 full(hi.x - lo.x + 1, hi.y - lo.y + 1, hi.z - lo.z + 1);
+	if (full.x < 1 || full.y < 1 || full.z < 1)
+		return maxon::OK;
+	// A grid that is too large comes with voxels of twice the size, or more.
+	Int32 step = 1;
+	maxon::IntVector32 size = full;
+	while (Int(size.x) * size.y * size.z > kMaxVolumeCells || size.x > 4096 || size.y > 4096 || size.z > 4096)
+	{
+		++step;
+		size = maxon::IntVector32((full.x + step - 1) / step, (full.y + step - 1) / step, (full.z + step - 1) / step);
+	}
+	if (step > 1)
+		GePrint(FormatString("Octa: a volume of @ x @ x @ voxels is read with every @ of them as one", full.x, full.y, full.z, step));
+	const Int cells = Int(size.x) * size.y * size.z;
+	auto read = [&](const maxon::VolumeInterface& source, maxon::BaseArray<float>& target) -> maxon::Result<void> {
+		iferr_scope;
+		target.Resize(cells, maxon::COLLECTION_RESIZE_FLAGS::ON_GROW_FIT_TO_SIZE) iferr_return;
+		ClearMemType(target.GetFirst(), target.GetCount());
+		const float share = 1.0f / float(step * step * step);
+		Iterator voxels = Iterator::Create() iferr_return;
+		voxels.Init(maxon::Volume(&source)) iferr_return;
+		for (; voxels.IsNotAtEnd(); voxels.StepNext())
+		{
+			const maxon::IntVector32 c = voxels.GetCoords();
+			// Uniform tiles stand for whole blocks of voxels.
+			const Int32 extent = voxels.GetVoxelLevel() == maxon::TREEVOXELLEVEL::LEAF ? 1 : 8;
+			const float value = voxels.GetValue() * share;
+			for (Int32 z = maxon::Max(c.z, lo.z); z < maxon::Min(c.z + extent, hi.z + 1); ++z)
+				for (Int32 y = maxon::Max(c.y, lo.y); y < maxon::Min(c.y + extent, hi.y + 1); ++y)
+					for (Int32 x = maxon::Max(c.x, lo.x); x < maxon::Min(c.x + extent, hi.x + 1); ++x)
+						target[(Int((z - lo.z) / step) * size.y + (y - lo.y) / step) * size.x + (x - lo.x) / step] += value;
+		}
+		return maxon::OK;
+	};
+	maxon::BaseArray<float> densities, temperatures;
+	read(density, densities) iferr_return;
+	if (temperature)
+	{
+		read(*temperature, temperatures) iferr_return;
+		Float scale = temperatureScale;
+		if (scale < 0.0)
+		{
+			float hottest = 0.0f;
+			for (float t : temperatures)
+				hottest = maxon::Max(hottest, t);
+			scale = hottest > 0.0f ? -scale / hottest : 0.0;
+		}
+		for (float& t : temperatures)
+			t *= float(scale);
+	}
+	spkVolumeDesc desc = {};
+	desc.density = densities.GetFirst();
+	desc.temperature = temperatures.GetFirst();
+	desc.sizeX = UInt32(size.x);
+	desc.sizeY = UInt32(size.y);
+	desc.sizeZ = UInt32(size.z);
+	const UInt32 old = geometry.id;
+	Check(spkCreateVolume(_engine, &desc, &geometry.id)) iferr_return;
+	++_stats.geometrySent;
+	_stats.changed = true;
+	if (old != SPK_NONE)
+	{
+		auto retired = NewObj(Geometry) iferr_return;
+		retired->id = old;
+		_geometries.Insert(Combine(HashBytes(&old, SIZEOF(old), key), 'r'), std::move(retired)) iferr_return;
+	}
+	// Unit cube -> voxel indices (cell i covers i - 0.5 .. i + 0.5).
+	geometry.cube = Matrix();
+	geometry.cube.off = Vector(lo.x - 0.5, lo.y - 0.5, lo.z - 0.5);
+	geometry.cube.sqmat.v1 = Vector(size.x * step, 0, 0);
+	geometry.cube.sqmat.v2 = Vector(0, size.y * step, 0);
+	geometry.cube.sqmat.v3 = Vector(0, 0, size.z * step);
+	return maxon::OK;
+}
+
+// Balls or objects in place of the particles of an emitter or the points of a matrix object.
+maxon::Result<void> SceneSync::AddParticles(BaseObject* op, const OctaneParticles& particles, const Context& context)
+{
+	iferr_scope;
+	maxon::BaseArray<Matrix> places;
+	if (op->IsInstanceOf(Oparticle))
+	{
+		ParticleObject* emitter = static_cast<ParticleObject*>(op);
+		ParticleTag* tag = static_cast<ParticleTag*>(op->GetTag(Tparticle));
+		const Int32 count = tag ? emitter->GetParticleCount() : 0;
+		for (Int32 i = 0; i < count; ++i)
+		{
+			const Particle* p = emitter->GetParticleR(tag, i);
+			if (!p || !(p->bits & PARTICLEFLAGS::VISIBLE))
+				continue;
+			// Particles live in the world and look where they fly.
+			Matrix m;
+			m.off = p->off;
+			if (!p->v3.IsZero())
+			{
+				m.sqmat.v3 = !p->v3;
+				m.sqmat.v1 = !Cross(Abs(m.sqmat.v3.y) < 0.99 ? Vector(0, 1, 0) : Vector(1, 0, 0), m.sqmat.v3);
+				m.sqmat.v2 = Cross(m.sqmat.v3, m.sqmat.v1);
+			}
+			places.Append(context.transform * m) iferr_return;
+		}
+	}
+	else if (BaseTag* tag = op->GetTag(ID_MOTAGDATA))
+	{
+		GetMoDataMessage message;
+		tag->Message(MSG_GET_MODATA, &message);
+		if (message.modata)
+		{
+			const Matrix* matrices = static_cast<const Matrix*>(message.modata->GetArray(MODATA_MATRIX));
+			const Int32* flags = static_cast<const Int32*>(message.modata->GetArray(MODATA_FLAGS));
+			for (Int32 i = 0; matrices && i < message.modata->GetCount(); ++i)
+				if (!flags || ((flags[i] & MOGENFLAG_CLONE_ON) && !(flags[i] & MOGENFLAG_DISABLE)))
+				{
+					places.Append(context.transform * op->GetMg() * matrices[i]) iferr_return;
+				}
+		}
+	}
+	maxon::BaseArray<BaseObject*> models;
+	for (Int32 i = 0; particles.models && i < particles.models->GetObjectCount(); ++i)
+		if (BaseList2D* model = const_cast<BaseList2D*>(particles.models->ObjectFromIndex(static_cast<const BaseDocument*>(_doc), i)))
+			if (model->IsInstanceOf(Obase))
+			{
+				models.Append(static_cast<BaseObject*>(model)) iferr_return;
+			}
+	const Binding& binding = *context.binding;
+	UInt32 material = binding.material;
+	if (models.IsEmpty() && material == SPK_NONE)
+	{
+		material = _materials.Get(binding.base ? const_cast<TextureTag*>(binding.base)->GetMaterial() : nullptr, binding.base) iferr_return;
+	}
+	for (Int i = 0; i < places.GetCount(); ++i)
+	{
+		Context inner = context;
+		inner.index = UInt32(i);
+		const Matrix m = places[i] * MatrixScale(Vector(particles.size));
+		if (models.IsEmpty())
+		{
+			AddPrimitiveSphere(m, inner, material) iferr_return;
+			continue;
+		}
+		BaseObject* model = models[i % models.GetCount()];
+		inner.transform = m * ~model->GetMg();
+		Walk(model, inner, false) iferr_return;
+	}
+	return maxon::OK;
+}
+
+maxon::Result<void> SceneSync::AddOctaneVolume(BaseObject* op, const Context& context)
+{
+	iferr_scope;
+	OctaneVolume volume;
+	if (IsMotionPass() || !ReadOctaneVolume(op, volume))
+		return maxon::OK;
+	const maxon::String path = volume.file.GetString();
+	const maxon::BaseArray<Char> bytes = path.GetCString() iferr_return;
+	const Int32 grids[2] = { volume.densityGrid, volume.flame > 0.0 ? volume.flameGrid : 0 };
+	UInt64 stamp = HashBytes(grids, SIZEOF(grids), HashArray(bytes, 41));
+	stamp = HashBytes(&volume.kelvin, SIZEOF(volume.kelvin), HashBytes(&volume.unit, SIZEOF(volume.unit), stamp));
+	LocalFileTime time;
+	if (GeGetFileTime(volume.file, GE_FILETIME_MODIFIED, &time))
+		stamp = HashBytes(&time, SIZEOF(time), stamp);
+	Bool extract = false;
+	Geometry* geometry = Touch(Combine(context.key, 'v'), stamp, extract) iferr_return;
+	if (extract)
+	{
+		maxon::BaseArray<maxon::String> names;
+		iferr (const maxon::BaseArray<maxon::Volume> volumes = maxon::VolumeToolsInterface::LoadVDBFile(MaxonConvert(volume.file, MAXONCONVERTMODE::READ), volume.unit, &names))
+		{
+			GePrint(FormatString("Octa: cannot read the volume @: @", path, err));
+			return maxon::OK;
+		}
+		auto find = [&](Int32 wanted) -> const maxon::VolumeInterface* {
+			constexpr const Char* kNames[][3] = { { "", "", "" }, { "dens", "smoke", "" }, { "fuel", "", "" }, { "heat", "temp", "" }, { "burn", "flame", "fire" }, { "temp", "heat", "flame" },
+				{ "vel.x", "vel_x", "" }, { "vel.y", "vel_y", "" }, { "vel.z", "vel_z", "" }, { "smoke", "dens", "" } };
+			if (wanted < 1 || wanted >= Int32(SIZEOF(kNames) / SIZEOF(kNames[0])))
+				return nullptr;
+			for (const Char* part : kNames[wanted])
+				for (const maxon::Volume& v : volumes)
+					if (part[0] && v && v.GetGridType() == maxon::GRIDTYPE::FLOAT && v.GetGridClass() != maxon::GRIDCLASS::SDF && v.GetGridName().ToLower().Find(maxon::String(part), nullptr))
+						return v.GetPointer();
+			return nullptr;
+		};
+		const maxon::VolumeInterface* density = find(volume.densityGrid);
+		for (const maxon::Volume& v : volumes)
+			if (!density && v && v.GetGridType() == maxon::GRIDTYPE::FLOAT && v.GetGridClass() != maxon::GRIDCLASS::SDF)
+				density = v.GetPointer();
+		if (!density || density->GetActiveVoxelCount() == 0)
+		{
+			GePrint(FormatString("Octa: the volume @ has no grid with a density", path));
+			return maxon::OK;
+		}
+		// The hottest place gets the temperature of the emission, whatever unit the simulation used.
+		const maxon::VolumeInterface* flame = volume.flame > 0.0 ? find(volume.flameGrid) : nullptr;
+		SendVolume(context.key, *geometry, *density, flame, -volume.kelvin) iferr_return;
+		geometry->cube = density->GetGridTransform() * geometry->cube;
+		geometry->burns = flame != nullptr;
+	}
+	if (geometry->id == SPK_NONE)
+		return maxon::OK;
+	MaterialBuild build;
+	StorePositive(volume.albedo, 1.0, build.values.baseColor);
+	build.values.volumeDensity = float(volume.extinction);
+	build.values.volumeAnisotropy = float(volume.anisotropy);
+	// The engine measures black bodies against one of 6500 kelvin at 560 nanometres. Here the temperature only gives the colour.
+	auto planck = [](Float kelvin) { return Exp(1.438776877e7 / (560.0 * maxon::ClampValue(kelvin, 800.0, 20000.0))) - 1.0; };
+	build.values.volumeEmission = geometry->burns ? float(volume.flame * planck(volume.kelvin) / planck(6500.0)) : 0.0f;
+	const UInt32 material = _materials.AddBuild(std::move(build)) iferr_return;
+	const UInt32 slot = AddMaterialSlot(material) iferr_return;
+	return AddInstance(geometry->id, context.transform * op->GetMg() * geometry->cube, slot, context, SPK_VISIBLE_ALL);
 }
 
 // Emission of area lights is radiance; point and spot lights shine like one square metre of
@@ -1962,9 +2142,7 @@ maxon::Result<void> SceneSync::SendEnvironment()
 	maxon::BaseArray<float> pixels;
 	if (hasPicture && _skyPicture.IsPopulated())
 	{
-		Filename path;
-		if (!GenerateTexturePath(_doc->GetDocumentPath(), _skyPicture, Filename(), &path))
-			path = _skyPicture;
+		const Filename path = FindFile(_doc, _skyPicture);
 		AutoAlloc<BaseBitmap> bitmap;
 		if (bitmap && bitmap->Init(path) == IMAGERESULT::OK)
 		{

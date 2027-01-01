@@ -140,6 +140,7 @@ private:
 	void save();
 	void chooseLook();
 	void chooseColour(bool page);
+	void bringPicture();
 	void choosePicture();
 	void load();
 	void store();
@@ -346,6 +347,8 @@ void Window::load()
 		}
 	}
 	stored_ = options;
+	// Choices of before 0.5 name a picture somewhere else.
+	bringPicture();
 }
 
 void Window::store()
@@ -360,7 +363,12 @@ void Window::store()
 		<< o.lightHeight << ' ' << o.lightPower << ' ' << o.sunSize << "\ncamera " << o.focal << ' ' << o.blur << "\npicture " << o.exposure << ' ' << o.contrast << ' ' << o.saturation << ' ' << o.highlights << ' ' << o.bloom << ' '
 		<< o.vignette << '\n';
 	if (!o.picture.empty())
-		out << "map " << o.picture << '\n';
+	{
+		// Only the name of what lies next to the model: the folder may end up anywhere.
+		const std::filesystem::path map(wide(o.picture));
+		const bool together = !file_.empty() && map.parent_path() == std::filesystem::path(wide(file_)).parent_path();
+		out << "map " << (together ? reinterpret_cast<const char*>(map.filename().u8string().c_str()) : o.picture.c_str()) << '\n';
+	}
 	for (const auto& [t, f] : o.finishes)
 	{
 		const Paint p = t.paint.value_or(Paint{});
@@ -1167,6 +1175,21 @@ void Window::chooseColour(bool page)
 	post();
 }
 
+// The picture of the sky lies next to the model as well, so that the folder can be handed on.
+void Window::bringPicture()
+{
+	const std::filesystem::path folder = std::filesystem::path(wide(file_)).parent_path(), from(wide(options.picture));
+	if (options.picture.empty() || beside().empty() || from.parent_path() == folder)
+		return;
+	std::error_code error;
+	const std::filesystem::path to = folder / from.filename();
+	if (!std::filesystem::exists(to, error))
+		std::filesystem::copy_file(from, to, error);
+	// Where nothing may be written the picture stays where it was.
+	if (!error && std::filesystem::file_size(to, error) == std::filesystem::file_size(from, error) && !error)
+		options.picture = reinterpret_cast<const char*>(to.u8string().c_str());
+}
+
 void Window::choosePicture()
 {
 	wchar_t path[1024] = L"";
@@ -1183,6 +1206,7 @@ void Window::choosePicture()
 	name.pop_back();
 	options.picture = name;
 	options.surroundings = Surroundings::PICTURE;
+	bringPicture();
 	post();
 }
 
