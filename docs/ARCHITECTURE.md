@@ -118,7 +118,10 @@ How the values are meant was measured: eight scenes of several artists were rend
 | Channels of a material | each has a switch; one that is off counts as black, the transmission of glass as clear |
 | Normal maps | read as directions; gamma does not matter, power is the strength; the slopes of a bump map are added |
 | Bump maps | a white picture stands for a centimetre, procedural patterns for a tenth of that |
-| Noise | contrast around one half, then gamma |
+| Noise | contrast around one half, then gamma; as relief nothing is cut off, or flat places appear between the waves |
+| Turbulence as relief | without a projection, 16 waves across the mesh and about 8 cm high (fitted to one scene) |
+| Fake Shadows | light samples and paths from matte surfaces go straight through, tinted by the transmission at every surface |
+| Direct lighting | lights found through glass after a matte surface do not count, so glass without Fake Shadows casts dark shadows |
 | Dirt | the radius is in metres |
 | Colour correction | the gamma is an exponent; brightness and its scale multiply |
 | Displacement | black stays in place; an inverted picture pushes inwards |

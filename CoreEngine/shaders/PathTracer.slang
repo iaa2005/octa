@@ -377,8 +377,10 @@ SurfacePayload traceClipped(FrameRecord* frame, Ray ray, uint mask, uint seed)
 	return hit;
 }
 
-float traceVisibility(FrameRecord* frame, Ray ray, float tMax, inout Rng rng)
+// tint: what the glass on the way with fake shadows leaves of the light.
+float traceVisibility(FrameRecord* frame, Ray ray, float tMax, inout Rng rng, out float3 tint)
 {
+	tint = float3(1.0);
 	if (uses(kFeatureSpecial) && (frame.flags & kFrameClipping) != 0u)
 	{
 		SurfacePayload hit = traceClipped(frame, ray, kMaskShadow, rng.nextUint());
@@ -388,6 +390,7 @@ float traceVisibility(FrameRecord* frame, Ray ray, float tMax, inout Rng rng)
 	}
 	ShadowPayload payload;
 	payload.visible = 0u;
+	payload.tint = float3(1.0);
 	payload.seed = rng.nextUint();
 	RayDesc desc;
 	desc.Origin = ray.origin;
@@ -398,7 +401,15 @@ float traceVisibility(FrameRecord* frame, Ray ray, float tMax, inout Rng rng)
 		kMaskShadow, kRayShadow, kRayTypeCount, 1u, desc, payload);
 	if (payload.visible == 0u)
 		return 0.0;
+	tint = payload.tint;
 	return uses(kFeatureVolumes) && frame.volumeCount > 0u ? volumeTransmittance(frame, ray, tMax, rng) : 1.0;
+}
+
+float traceVisibility(FrameRecord* frame, Ray ray, float tMax, inout Rng rng)
+{
+	float3 tint;
+	float visibility = traceVisibility(frame, ray, tMax, rng, tint);
+	return visibility * luminance(tint);
 }
 
 // ---- Lights ----------------------------------------------------------------------------
@@ -1295,6 +1306,8 @@ PathResult tracePath(FrameRecord* frame, inout Rng rng, inout Film film, float h
 	uint walk = 0u;
 	uint diffuseEvents = 0u, specularEvents = 0u, scatterEvents = 0u;
 	bool afterDiffuse = false;      // the last event was diffuse
+	bool caustic = false;           // it met glass after a matte surface, which direct lighting does not follow to lights
+	float passed = 0.0;             // length of the ray in front of surfaces that let it through
 	bool passedThrough = false;     // it went into or out of a surface
 	// Photon tracing: light that met only casters since the last other surface comes from the photons.
 	bool shown = false, cast = false;
@@ -1415,7 +1428,7 @@ PathResult tracePath(FrameRecord* frame, inout Rng rng, inout Film film, float h
 		// Emitted light is split over the layers in the proportions of the first event.
 		float4 found = float4(0.0);
 		// Ambient occlusion: what is far away lets the environment through.
-		if (uses(kFeatureSpecial) && !missed && afterDiffuse && frame.kernel == kKernelDirectLighting && frame.giMode == kGiAmbientOcclusion && hit.distance > frame.aoDistance)
+		if (uses(kFeatureSpecial) && !missed && afterDiffuse && frame.kernel == kKernelDirectLighting && frame.giMode == kGiAmbientOcclusion && hit.distance + passed > frame.aoDistance)
 		{
 			missed = true;
 			previousPdf = 0.0;      // light samples do not find this light
@@ -1476,6 +1489,18 @@ PathResult tracePath(FrameRecord* frame, inout Rng rng, inout Film film, float h
 			roundEdges(frame, material, front, hit, rng);
 			if (uses(kFeatureSpecial) && frame.causticBlur > 0.0 && diffuseEvents > 0u)
 				material.roughness = max(material.roughness, frame.causticBlur);
+			if (uses(kFeatureSpecial) && afterDiffuse && (material.flags & kMaterialFakeShadow) != 0u)
+			{
+				// Light samples went straight through here, and so does the path that stands in for them.
+				if (++walk > 64u)
+					break;
+				throughput *= spectrum.reflectance(material.baseColor);
+				passed += hit.distance;
+				ray.origin = offsetRayOrigin(hit.position, front ? -hit.geometricNormal : hit.geometricNormal);
+				continue;
+			}
+			if (uses(kFeatureSpecial) && frame.kernel == kKernelDirectLighting && diffuseEvents > 0u && material.transmission > 0.5)
+				caustic = true;
 			if (uses(kFeatureSpecial) && kindOf(material) == kKindShadowCatcher)
 			{
 				float3 side = front ? hit.geometricNormal : -hit.geometricNormal;
@@ -1502,13 +1527,15 @@ PathResult tracePath(FrameRecord* frame, inout Rng rng, inout Film film, float h
 				if (previousPdf > 0.0 && frame.lightCount > 0u && (instance.flags & kInstanceNotSampled) == 0u && sampledPower > 0.0)
 				{
 					float pdf = lightOdds(frame, previousCell, instance.lightGroup) * frame.selectTriangles * sampledPower * frame.lightPowerInverse
-						* square(hit.distance) / max(abs(dot(hit.geometricNormal, wo)), 1e-6);
+						* square(hit.distance + passed) / max(abs(dot(hit.geometricNormal, wo)), 1e-6);
 					weight = powerHeuristic(previousPdf, pdf);
 				}
 				found += throughput * spectrum.emission(material.emission) * weight;
 			}
 		}
 
+		if (caustic)
+			found = float4(0.0);
 		if (any(found != 0.0))
 		{
 			if (depth == 0u)
@@ -1592,11 +1619,14 @@ PathResult tracePath(FrameRecord* frame, inout Rng rng, inout Film film, float h
 				value.limit(diffuseOver, specularOver);
 			if (!blocked && value.pdf > 0.0 && surface.consistent(light.direction, local))
 			{
-				float visibility = traceVisibility(frame, surface.spawn(light.direction), light.distance, rng);
+				float3 tint;
+				float visibility = traceVisibility(frame, surface.spawn(light.direction), light.distance, rng, tint);
 				if (visibility > 0.0)
 				{
 					float weight = light.delta ? 1.0 : powerHeuristic(light.pdf, value.pdf);
 					float4 arriving = throughput * spectrum.emission(light.radiance) * (visibility / light.pdf * weight);
+					if (uses(kFeatureSpecial) && any(tint != 1.0))
+						arriving *= spectrum.reflectance(tint);
 					if (uses(kFeatureSpecial) && previousCell != kNoCell && light.group < kLightGroups)
 						addFloat(frame.lightWeights + previousCell * kLightGroups + light.group, luminance(light.radiance) * average(value.total()) * visibility / light.pdf);
 					if (depth == 0u)
@@ -1650,6 +1680,7 @@ PathResult tracePath(FrameRecord* frame, inout Rng rng, inout Film film, float h
 			shown = shown || !caster;
 		}
 		ray = surface.spawn(wi);
+		passed = 0.0;
 		// Wider lobes look at blurrier textures; the exact growth is not critical.
 		coneSpread = max(coneSpread, localWi.z > 0.0 && average(value.glossy) > average(value.diffuse)
 			? 0.25 * roughness * roughness : average(value.transmitted) > 0.0 ? 0.25 * roughness * roughness : 0.2);

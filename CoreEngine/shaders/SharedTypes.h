@@ -110,6 +110,7 @@ SPK_CONST kLayerSheen = 3u;
 SPK_CONST kMaterialRoundEdges = 256u; // the row before graphParameters holds radius, samples, mode
 SPK_CONST kMaterialSeenOnly = 2048u; // emission that ends at the first matte surface
 SPK_CONST kMaterialClearGrazing = 1024u; // reflections keep the Fresnel term of the smooth surface
+SPK_CONST kMaterialFakeShadow = 4096u; // direct light goes straight through, tinted
 SPK_CONST kMaterialNotSampled = 16u;  // emission varies, so it is absent from the light list
 
 // The emitter is absent from the light list, so hits on it count fully.

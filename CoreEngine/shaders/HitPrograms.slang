@@ -7,7 +7,8 @@ float sdfScript(uint script, float3 p, float4* inputs) { return kInfinity; }
 // ---- Triangles -------------------------------------------------------------------------
 
 // Replaced by a generated version when a node graph drives the opacity of some material.
-bool isCutOut(float2 attribute, uint seed)
+// through: the colour of direct light behind a surface that lets it pass, or 0.
+bool isCutOut(float2 attribute, uint seed, out float3 through)
 {
 	InstanceRecord instance = gDispatch.frame.instances[InstanceID()];
 	GeometryRecord g = gDispatch.frame.geometries[instance.geometry];
@@ -15,21 +16,29 @@ bool isCutOut(float2 attribute, uint seed)
 	for (uint level = 0u; (m.flags & kMaterialMix) != 0u && level < kMaxMixDepth; ++level)
 		m = gDispatch.frame.materials[m.mixLayer != kLayerNone ? m.mixSecond : chooseMix(m, m.mixAmount, PrimitiveIndex(), InstanceID(), seed, level)];
 	float3 bary = float3(1.0 - attribute.x - attribute.y, attribute.x, attribute.y);
+	through = (m.flags & kMaterialFakeShadow) != 0u ? m.baseColor : float3(0.0);
 	return rejectsHit(materialOpacity(m, triangleUv(g, PrimitiveIndex(), bary)), seed);
 }
 
 [shader("anyhit")]
 void triangleAnyHit(inout SurfacePayload payload, in BuiltInTriangleIntersectionAttributes a)
 {
-	if (isCutOut(a.barycentrics, payload.seed))
+	float3 through;
+	if (isCutOut(a.barycentrics, payload.seed, through))
 		IgnoreHit();
 }
 
 [shader("anyhit")]
 void triangleShadowAnyHit(inout ShadowPayload payload, in BuiltInTriangleIntersectionAttributes a)
 {
-	if (isCutOut(a.barycentrics, payload.seed))
+	float3 through;
+	if (isCutOut(a.barycentrics, payload.seed, through))
 		IgnoreHit();
+	if (any(through > 0.0))
+	{
+		payload.tint *= through;
+		IgnoreHit();
+	}
 }
 
 [shader("closesthit")]

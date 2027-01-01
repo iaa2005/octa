@@ -78,6 +78,12 @@ gpu::float3 positive(const float* v) { return { std::max(v[0], 0.0f), std::max(v
 
 bool isMix(const spkMaterial& m) { return m.kind == SPK_KIND_UNIVERSAL && m.mixFirst != SPK_NONE && m.mixSecond != SPK_NONE; }
 
+// Only clear glass: inside a scattering body light does not go straight.
+bool fakeShadows(const spkMaterial& m)
+{
+	return (m.flags & SPK_MATERIAL_FAKE_SHADOWS) && !(m.flags & SPK_MATERIAL_SCATTER) && m.kind == SPK_KIND_UNIVERSAL && m.transmission > 0.0f;
+}
+
 gpu::MaterialRecord toRecord(const spkMaterial& m)
 {
 	auto unit = [](float v) { return std::clamp(v, 0.0f, 1.0f); };
@@ -112,6 +118,8 @@ gpu::MaterialRecord toRecord(const spkMaterial& m)
 	r.flags = m.flags & (gpu::kMaterialThinWall | gpu::kMaterialEmitFront | gpu::kMaterialScatter | gpu::kMaterialTint);
 	if (m.flags & SPK_MATERIAL_CLEAR_GRAZING)
 		r.flags |= gpu::kMaterialClearGrazing;
+	if (fakeShadows(m))
+		r.flags |= gpu::kMaterialFakeShadow;
 	if (m.flags & SPK_MATERIAL_EMIT_SEEN_ONLY)
 		r.flags |= gpu::kMaterialSeenOnly | gpu::kMaterialNotSampled;
 	r.baseColorTexture = m.baseColorTexture;
@@ -1313,6 +1321,11 @@ SceneTables Renderer::buildTables()
 			return cutOut(materials_[m.values.mixFirst]) || cutOut(materials_[m.values.mixSecond]);
 		return m.values.opacity < 1.0f || m.values.opacityTexture != SPK_NONE || linked(m, SPK_PIN_OPACITY);
 	};
+	std::function<bool(const StoredMaterial&)> letsThrough = [&](const StoredMaterial& m) -> bool {
+		if (isMix(m.values))
+			return (m.values.mixLayer == SPK_LAYER_NONE && letsThrough(materials_[m.values.mixFirst])) || letsThrough(materials_[m.values.mixSecond]);
+		return fakeShadows(m.values);
+	};
 	for (const StoredMaterial& m : materials_)
 	{
 		gpu::MaterialRecord record = toRecord(m.values);
@@ -1343,7 +1356,7 @@ SceneTables Renderer::buildTables()
 		const bool layered = v.coat > 0.0f || v.filmThickness > 0.0f || v.diffuseTransmission > 0.0f || v.sheen[0] + v.sheen[1] + v.sheen[2] > 0.0f
 			|| linked(m, SPK_PIN_COAT) || linked(m, SPK_PIN_FILM_THICKNESS) || linked(m, SPK_PIN_DIFFUSE_TRANSMISSION) || linked(m, SPK_PIN_SHEEN);
 		tables.features |= (m.active ? gpu::kFeatureGraphs : 0u) | (layered ? gpu::kFeatureLayers : 0u)
-			| (record.flags & gpu::kMaterialScatter ? gpu::kFeatureMedia : 0u) | (record.flags & gpu::kMaterialSeenOnly ? gpu::kFeatureSpecial : 0u)
+			| (record.flags & gpu::kMaterialScatter ? gpu::kFeatureMedia : 0u) | (record.flags & (gpu::kMaterialSeenOnly | gpu::kMaterialFakeShadow) ? gpu::kFeatureSpecial : 0u)
 			| (v.kind != SPK_KIND_UNIVERSAL || record.mixLayer > gpu::kLayerOpaque || (v.coat > 0.0f && v.coatColor[0] * v.coatColor[1] * v.coatColor[2] < 1.0f)
 				|| linked(m, SPK_PIN_COAT_COLOR) ? gpu::kFeatureSpecial : 0u);
 	}
@@ -1450,7 +1463,7 @@ SceneTables Renderer::buildTables()
 		for (uint32_t slot = 0; slot < g.slotCount; ++slot)
 		{
 			const StoredMaterial& m = materials_[materialTable_[instance.materialOffset + slot]];
-			target.cutOut |= cutOut(m);
+			target.cutOut |= cutOut(m) || letsThrough(m);
 			portal |= m.values.kind == SPK_KIND_PORTAL;
 			caster |= casts(m);
 			catcher &= m.values.kind == SPK_KIND_SHADOW_CATCHER;

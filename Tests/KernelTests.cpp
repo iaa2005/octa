@@ -101,6 +101,37 @@ void testDepths()
 	expect(lit > 0.4 && lit < 1.01, "irradiance mode turns the first mirror white", lit, 0.9);
 }
 
+void testFakeShadows()
+{
+	// A matte floor under a pane that is thin enough not to shift anything, lit by a small lamp.
+	auto floor = [](unsigned flags, spkKernel kernel, bool pane, unsigned samples) {
+		Scene s;
+		s.add(s.mesh(makeQuad({ -9, -9, 0 }, { 18, 0, 0 }, { 0, 18, 0 })), s.material(makeMaterial(0.5f, 0.5f, 0.5f)));
+		spkMaterial lamp = makeMaterial(0, 0, 0);
+		lamp.emission[0] = lamp.emission[1] = lamp.emission[2] = 40;
+		s.add(s.mesh(makeQuad({ -0.5f, -0.5f, 4 }, { 0, 1, 0 }, { 1, 0, 0 })), s.material(lamp));
+		spkMaterial glass = makeMaterial(0.64f, 0.64f, 0.64f);
+		glass.transmission = 1;
+		glass.roughness = 0;
+		glass.ior = 1.0001f;
+		glass.flags = SPK_MATERIAL_TINT | flags;
+		if (pane)
+			s.add(s.mesh(makeQuad({ -9, -9, 2 }, { 18, 0, 0 }, { 0, 18, 0 })), s.material(glass));
+		s.commit();
+		look(s, { 1, 0, 1 }, { 0, 0, 0 }, 10);
+		spkRenderSettings r = baseSettings(16, 8);
+		r.kernel = kernel;
+		r.giMode = SPK_GI_DIFFUSE;
+		apply(s, r);
+		return mean(s.render(samples), 1);
+	};
+	const double open = floor(0, SPK_KERNEL_PATH_TRACING, false, 64);
+	expectNear("a pane with fake shadows lets its colour through", floor(SPK_MATERIAL_FAKE_SHADOWS, SPK_KERNEL_PATH_TRACING, true, 64) / open, 0.64, 0.01);
+	expectNear("the same with direct lighting", floor(SPK_MATERIAL_FAKE_SHADOWS, SPK_KERNEL_DIRECT_LIGHTING, true, 64) / open, 0.64, 0.01);
+	expectNear("without them paths find the lamp", floor(0, SPK_KERNEL_PATH_TRACING, true, 2048) / open, 0.64, 0.04);
+	expectNear("and direct lighting leaves the floor dark", floor(0, SPK_KERNEL_DIRECT_LIGHTING, true, 64) / open, 0.0, 0.002);
+}
+
 void testInfoChannels()
 {
 	Scene s;
@@ -853,6 +884,7 @@ void testMetropolis()
 void addKernelTests(TestList& tests)
 {
 	tests.push_back({ "kernel depths", testDepths });
+	tests.push_back({ "kernel fake shadows", testFakeShadows });
 	tests.push_back({ "kernel information", testInfoChannels });
 	tests.push_back({ "kernel photons", testPhotons });
 	tests.push_back({ "kernel metropolis", testMetropolis });

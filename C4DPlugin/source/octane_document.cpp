@@ -118,6 +118,8 @@ public:
 			Pin(data, kTransmissionChannel, SPK_PIN_BASE_COLOR, true, 1.0) iferr_return;
 			m.transmission = 1.0f;
 			m.flags |= SPK_MATERIAL_TINT;
+			if (data.GetBool(2562) && data.GetBool(2577, true))
+				m.flags |= SPK_MATERIAL_FAKE_SHADOWS;
 			m.dispersion = float(maxon::Max(data.GetFloat(kDispersion), 0.0));
 		}
 		else if (metal)
@@ -172,8 +174,9 @@ public:
 			{
 				const Bool normal = relief.second == SPK_PIN_NORMAL && shader->GetType() == OCT_IMAGE;
 				_plain = normal;
+				_relief = !normal;
 				UInt32 node = Texture(shader, true, 0) iferr_return;
-				_plain = false;
+				_plain = _relief = false;
 				const Float strength = normal ? maxon::ClampValue(shader->GetDataInstanceRef().GetFloat(1109, 1.0), 0.0, 1.0) : 1.0;
 				if (strength < 1.0)
 				{
@@ -325,7 +328,10 @@ private:
 	{
 		iferr_scope;
 		const Bool used = data.GetBool(channel.use, true);
-		if (BaseShader* shader = used ? Link(data, channel.texture) : nullptr)
+		BaseShader* const shader = used ? Link(data, channel.texture) : nullptr;
+		const Int32 kind = shader ? shader->GetType() : 0;
+		const Bool plain = kind == OCT_RGB || kind == OCT_FLOAT;    // numbers need no node
+		if (shader && !plain)
 		{
 			const UInt32 node = Texture(shader, !color, 0) iferr_return;
 			return _build.Link(pin, node);
@@ -333,7 +339,8 @@ private:
 		// A black colour leaves it to the number. A channel that is switched off takes nothing away from glass and hides nothing.
 		const Vector c = used ? data.GetVector(channel.color) : Vector(0.0);
 		const Float number = used ? data.GetFloat(channel.number, fallback) : pin == SPK_PIN_OPACITY || channel.use == kTransmissionChannel.use && pin == SPK_PIN_BASE_COLOR ? 1.0 : 0.0;
-		const Vector value = !c.IsZero() ? Linear(c) : Vector(number);
+		const Vector value = kind == OCT_RGB ? Linear(shader->GetDataInstanceRef().GetVector(1200)) : kind == OCT_FLOAT ? Vector(shader->GetDataInstanceRef().GetFloat(1080))
+			: !c.IsZero() ? Linear(c) : Vector(number);
 		spkMaterial& m = _build.values;
 		switch (pin)
 		{
@@ -710,6 +717,10 @@ private:
 					const Vector s(maxon::Max(Abs(q.GetFloat(1372, 1.0)), 1e-4), maxon::Max(Abs(q.GetFloat(1373, 1.0)), 1e-4), maxon::Max(Abs(q.GetFloat(1374, 1.0)), 1e-4));
 					size = Vector(size.x * s.x, size.y * (even ? s.x : s.y), size.z * (even ? s.x : s.z)) * (solid ? 100.0 : 1.0);   // one unit is a metre
 				}
+				// Measured on finished water: on the coordinates of a mesh the waves of this node are short and steep.
+				const Bool waves = turbulence && !placed;
+				if (waves)
+					size /= 16.0;
 				const UInt32 node = _build.Add(SPK_NODE_NOISE) iferr_return;
 				_build.nodes[node].variant = marble ? 5u : turbulence ? 2u : kNoiseTypes[maxon::ClampValue(data.GetInt32(1226), Int32(0), Int32(3))];
 				_build.nodes[node].space = solid ? 0u : 2u;
@@ -739,12 +750,20 @@ private:
 				}
 				// The contrast comes before the gamma.
 				const Float contrast = plain ? 1.0 : 1.0 + maxon::Max(data.GetFloat(1232), 0.0);
-				if (contrast != 1.0)
+				if (contrast != 1.0 && !_relief)
 				{
 					source = Contrast(source, contrast) iferr_return;
 				}
-				return Correct(source, data.GetFloat(marble ? 1131 : turbulence ? 1232 : 1228, 1.0), marble ? 1.0 : data.GetFloat(turbulence ? 1239 : 1231, 1.0), 1.0,
-					!marble && data.GetBool(turbulence ? 1238 : 1227));
+				const UInt32 corrected = Correct(source, data.GetFloat(marble ? 1131 : turbulence ? 1232 : 1228, 1.0), marble ? 1.0 : data.GetFloat(turbulence ? 1239 : 1231, 1.0), 1.0,
+					!marble && data.GetBool(turbulence ? 1238 : 1227)) iferr_return;
+				const Float steepness = contrast * (waves ? 80.0 : 1.0);
+				if (steepness == 1.0 || !_relief)
+					return corrected;
+				// A surface only knows slopes: limits would leave flat places between the waves.
+				const UInt32 steep = _build.Add(SPK_NODE_MULTIPLY) iferr_return;
+				_build.Connect(corrected, steep, 0);
+				_build.SetInput(steep, 1, steepness);
+				return steep;
 			}
 			case OCT_RANDOM_COLOR:
 			case OCT_INSTANCE_COLOR:
@@ -847,6 +866,7 @@ private:
 	Int32 _depth;
 	Float _emitterArea;             // square metres; 0: power per square metre
 	Bool _plain = false;            // the picture holds directions
+	Bool _relief = false;          // heights: only slopes matter, so nothing is cut off
 };
 
 const BaseContainer* FindTag(BaseObject* op, Int32 type)

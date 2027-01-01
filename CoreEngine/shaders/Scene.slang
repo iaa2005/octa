@@ -30,6 +30,7 @@ struct ShadowPayload
 {
 	uint visible;
 	uint seed;
+	float3 tint;            // of the surfaces that let direct light through
 };
 
 struct VolumePayload

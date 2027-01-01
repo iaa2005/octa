@@ -464,7 +464,7 @@ GraphProgram ShaderGraphCompiler::compileOpacity(const std::map<uint32_t, const 
 		+ "\t\tdefault: return fallback;\n\t}\n}\n";
 	code += "float graphOpacity(uint graph, GraphContext c, float4* p)\n{\n\tswitch (graph)\n\t{\n" + opacity
 		+ "\t\tdefault: return 1.0;\n\t}\n}\n" R"(
-bool isCutOut(float2 attribute, uint seed)
+bool isCutOut(float2 attribute, uint seed, out float3 through)
 {
 	InstanceRecord instance = gDispatch.frame.instances[InstanceID()];
 	GeometryRecord g = gDispatch.frame.geometries[instance.geometry];
@@ -483,6 +483,7 @@ bool isCutOut(float2 attribute, uint seed)
 			amount = graphMix(m.graph, anyHitContext(instance, g, PrimitiveIndex(), bary, seed), gDispatch.frame.graphParameters + m.graphParameters, amount);
 		m = gDispatch.frame.materials[chooseMix(m, amount, PrimitiveIndex(), InstanceID(), seed, level)];
 	}
+	through = (m.flags & kMaterialFakeShadow) != 0u ? m.baseColor : float3(0.0);
 	float opacity = materialOpacity(m, triangleUv(g, PrimitiveIndex(), bary));
 	if ((m.flags & kMaterialGraphOpacity) != 0u)
 		opacity *= graphOpacity(m.graph, anyHitContext(instance, g, PrimitiveIndex(), bary, seed),
@@ -493,15 +494,22 @@ bool isCutOut(float2 attribute, uint seed)
 [shader("anyhit")]
 void graphAnyHit(inout SurfacePayload payload, in BuiltInTriangleIntersectionAttributes a)
 {
-	if (isCutOut(a.barycentrics, payload.seed))
+	float3 through;
+	if (isCutOut(a.barycentrics, payload.seed, through))
 		IgnoreHit();
 }
 
 [shader("anyhit")]
 void graphShadowAnyHit(inout ShadowPayload payload, in BuiltInTriangleIntersectionAttributes a)
 {
-	if (isCutOut(a.barycentrics, payload.seed))
+	float3 through;
+	if (isCutOut(a.barycentrics, payload.seed, through))
 		IgnoreHit();
+	if (any(through > 0.0))
+	{
+		payload.tint *= through;
+		IgnoreHit();
+	}
 }
 )";
 	GraphProgram program = build(code);
