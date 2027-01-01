@@ -160,6 +160,7 @@ private:
 	UInt32 GetLightId(const BaseObject* light, const Context& context) const;
 	UInt32 GetExcludedLights(const Context& context) const;
 	maxon::Result<void> Walk(BaseObject* first, const Context& parent, Bool siblings);
+	maxon::Result<void> AddScatter(BaseObject* op, const Context& context);
 	maxon::Result<void> AddInstances(BaseObject* op, const Context& context);
 	maxon::Result<void> AddPolygons(PolygonObject* op, const Context& context);
 	struct PolygonData

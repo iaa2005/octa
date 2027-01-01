@@ -1003,6 +1003,50 @@ void shadingFrame(SurfacePayload hit, MaterialRecord material, MaterialCall call
 		surface.frame = Frame::fromNormal(n);
 }
 
+// Closed dielectric shells, in crossing order. An air gap empties the
+// stack. Reflections, thin sheets and opacity skips never change it.
+struct Boundaries
+{
+	uint4 objects;
+	float4 indices;
+	uint count;
+
+	float outside(uint object, bool front)
+	{
+		if (front)
+			return count > 0u ? indices[count - 1u] : 1.0;
+		return count > 1u && objects[count - 1u] == object ? indices[count - 2u] : 1.0;
+	}
+
+	[mutating]
+	void crossSurface(uint object, bool front, float ior)
+	{
+		if (front)
+		{
+			if (count < 4u)
+			{
+				objects[count] = object;
+				indices[count] = ior;
+				++count;
+			}
+			return;
+		}
+		// If solids overlap, remove only the boundary that was crossed.
+		for (uint i = count; i > 0u; --i)
+		{
+			if (objects[i - 1u] != object)
+				continue;
+			for (uint j = i; j < count; ++j)
+			{
+				objects[j - 1u] = objects[j];
+				indices[j - 1u] = indices[j];
+			}
+			--count;
+			break;
+		}
+	}
+};
+
 // Prepares the scattering of light at a surface and returns the view in its frame. Dispersion leaves
 // one wavelength.
 float3 scatteringModel(FrameRecord* frame, SurfacePayload hit, MaterialRecord material, MaterialCall call, bool front, float3 wo, float3 smooth, float3 t, float3 b,
@@ -1302,6 +1346,7 @@ PathResult tracePath(FrameRecord* frame, inout Rng rng, inout Film film, float h
 	uint fixedLayer = kInvalidIndex;
 
 	Interior interior = {};
+	Boundaries boundaries = {};
 	uint depth = 0u;                // scattering events so far, not counting those inside media
 	uint walk = 0u;
 	uint diffuseEvents = 0u, specularEvents = 0u, scatterEvents = 0u;
@@ -1592,6 +1637,16 @@ PathResult tracePath(FrameRecord* frame, inout Rng rng, inout Film film, float h
 
 		bool thinWall = (material.flags & kMaterialThinWall) != 0u;
 		float3 localWo = scatteringModel(frame, hit, material, call, front, wo, smooth, t, b, spectrum, wavelengths, surface);
+		bool boundary = material.transmission > 0.0 && (material.flags & kMaterialThinWall) == 0u;
+		if (boundary)
+		{
+			float outside = boundaries.outside(hit.instance, front);
+			float ratio = surface.bsdf.ior / outside;
+			// Exactly matched indices make the microfacet half vector singular.
+			if (abs(ratio - 1.0) < 1e-5)
+				ratio = 1.00001;
+			surface.bsdf.eta = front ? ratio : 1.0 / ratio;
+		}
 		float roughness = surface.bsdf.roughness;
 		// Depths per kind of event only count where they end a path before maxDepth does.
 		bool diffuseOver = uses(kFeatureSpecial) && diffuseEvents >= frame.diffuseDepth, specularOver = uses(kFeatureSpecial) && specularEvents >= frame.specularDepth;
@@ -1679,6 +1734,8 @@ PathResult tracePath(FrameRecord* frame, inout Rng rng, inout Film film, float h
 			cast = caster;
 			shown = shown || !caster;
 		}
+		if (boundary && localWi.z < 0.0 && average(value.transmitted) > 0.0)
+			boundaries.crossSurface(hit.instance, front, surface.bsdf.ior);
 		ray = surface.spawn(wi);
 		passed = 0.0;
 		// Wider lobes look at blurrier textures; the exact growth is not critical.
@@ -2039,6 +2096,7 @@ void photonRaygen()
 	if (pdf <= 0.0 || all(radiance <= 0.0) || scale <= 0.0)
 		return;
 	float4 flux = spectrum.emission(radiance) * (scale / pdf);
+	Boundaries boundaries = {};
 
 	for (uint depth = 0u; depth <= frame.photonDepth; ++depth)
 	{
@@ -2086,6 +2144,16 @@ void photonRaygen()
 		float3 smooth, t, b;
 		shadingFrame(hit, material, call, front, wo, surface, smooth, t, b);
 		float3 localWo = scatteringModel(frame, hit, material, call, front, wo, smooth, t, b, spectrum, wavelengths, surface);
+		bool boundary = material.transmission > 0.0 && (material.flags & kMaterialThinWall) == 0u;
+		if (boundary)
+		{
+			float outside = boundaries.outside(hit.instance, front);
+			float ratio = surface.bsdf.ior / outside;
+			// Exactly matched indices make the microfacet half vector singular.
+			if (abs(ratio - 1.0) < 1e-5)
+				ratio = 1.00001;
+			surface.bsdf.eta = front ? ratio : 1.0 / ratio;
+		}
 		float3 localWi;
 		if (!surface.sample(localWo, rng, localWi))
 			return;
@@ -2098,6 +2166,8 @@ void photonRaygen()
 		if (rng.next() >= survive)
 			return;
 		flux *= share / survive;
+		if (boundary && localWi.z < 0.0 && average(value.transmitted) > 0.0)
+			boundaries.crossSurface(hit.instance, front, surface.bsdf.ior);
 		ray = surface.spawn(wi);
 	}
 }

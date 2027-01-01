@@ -235,7 +235,7 @@ struct Bsdf
 	{
 		if (!film.active())
 			return float4(fresnelDielectric(cosine, eta));
-		return film.reflectance(cosine, interior ? ior : 1.0, interior ? 1.0 : ior, false, float4(0.0));
+		return film.reflectance(cosine, interior ? ior : ior / eta, interior ? ior * eta : ior, false, float4(0.0));
 	}
 
 	// Light that the rough interface returns before it reaches the diffuse body.

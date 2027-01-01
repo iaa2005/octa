@@ -145,6 +145,29 @@ void testUniversalLayers()
 	expectNear("Cauchy B of BK7 from its Abbe number", spkDispersionFromAbbe(1.5168f, 64.17f), 0.0042, 0.0001);
 }
 
+void testNestedTransmission()
+{
+	// A light just inside two interfaces. At max depth two, a reflected
+	// path cannot reach it. At normal incidence transmission is 1 - F0.
+	Scene scene;
+	const auto plane = scene.mesh(makeQuad({ -2, -2, 0 }, { 4, 0, 0 }, { 0, 4, 0 }));
+	spkMaterial shell = makeMaterial(1, 1, 1);
+	shell.roughness = 0;
+	shell.transmission = 1;
+	shell.ior = 1.5f;
+	scene.add(plane, scene.material(shell), { 0, 0, 2 });
+	shell.ior = 2.25f;
+	scene.add(plane, scene.material(shell), { 0, 0, 1 });
+	spkMaterial lamp = makeMaterial(0, 0, 0);
+	lamp.emission[0] = lamp.emission[1] = lamp.emission[2] = 1;
+	scene.add(plane, scene.material(lamp));
+	scene.commit();
+	const spkCamera camera = Scene::lookAt({ 0, 0, 4 }, { 0, 0, 0 }, 1);
+	SPK_VERIFY(spkSetCamera(scene.engine, &camera));
+	scene.settings(16, 16, 2);
+	expectNear("two successive 1.5 index ratios", mean(scene.render(512), 1), 0.96 * 0.96, 0.012);
+}
+
 void testThinFilmColour()
 {
 	// Normal incidence on a black body under a film: Airy's formula per wavelength, integrated
@@ -966,7 +989,7 @@ void testDisplacement()
 
 void addMaterialTests(TestList& tests)
 {
-	tests.insert(tests.end(), { { "mix", testMix }, { "displacement", testDisplacement }, { "layers", testUniversalLayers }, { "thin film", testThinFilmColour }, { "subsurface", testSubsurface },
+	tests.insert(tests.end(), { { "mix", testMix }, { "displacement", testDisplacement }, { "layers", testUniversalLayers }, { "nested transmission", testNestedTransmission }, { "thin film", testThinFilmColour }, { "subsurface", testSubsurface },
 		{ "textures", testTextureFiltering }, { "nodes", testNodes }, { "instance nodes", testInstanceNodes },
 		{ "strand", testStrandCoordinate }, { "bump", testBumpAndNormal }, { "dirt", testDirt }, { "graph compiler", testGraphCompiler },
 		{ "graph alpha", testGraphOpacity }, { "graph check", testGraphValidation } });
