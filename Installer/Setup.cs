@@ -556,10 +556,38 @@ class MainWindow : Window
 
 	void Buttons(params Button[] buttons)
 	{
-		var row = new WrapPanel { Margin = new Thickness(0, 26, 0, 0) };
+		// All of one width, with the same space between them.
+		const double gap = 12, air = 8, room = 440;
+		double widest = 0;
 		foreach (var b in buttons)
+		{
+			b.Margin = new Thickness(0);
+			b.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+			widest = Math.Max(widest, b.DesiredSize.Width);
+		}
+		int columns = buttons.Length;
+		double tight = widest - 2 * (22 - air);
+		// Full lines only.
+		while (columns > 1 && (buttons.Length % columns != 0 || columns * tight + (columns - 1) * gap > room))
+			--columns;
+		double width = Math.Min(widest, Math.Floor((room - (columns - 1) * gap) / columns));
+		if (buttons.Length > 2)
+			width = Math.Floor((room - (columns - 1) * gap) / columns);
+		var rows = new StackPanel { Margin = new Thickness(0, 26, 0, 0) };
+		StackPanel row = null;
+		for (int i = 0; i < buttons.Length; ++i)
+		{
+			bool first = i % columns == 0;
+			if (first)
+				rows.Children.Add(row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, i == 0 ? 0 : gap, 0, 0) });
+			var b = buttons[i];
+			b.Template = Plate(0, 13);
+			b.Width = width;
+			b.Height = 56;
+			b.Margin = new Thickness(first ? 0 : gap, 0, 0, 0);
 			row.Children.Add(b);
-		page.Children.Add(row);
+		}
+		page.Children.Add(rows);
 	}
 
 	void Say(string text)
@@ -642,7 +670,9 @@ class MainWindow : Window
 		else
 		{
 			page.Children.Add(status);
-			var check = Primary(update == null ? "Update" : "Update to " + update.Version, (Action)(() => { if (update == null) Check(status); else Fetch(); }));
+			if (update != null)
+				status.Text = "Version " + update.Version + " is available.";
+			var check = Primary("Update", (Action)(() => { if (update == null) Check(status); else Fetch(); }));
 			Buttons(check, Second("Apply", install), Second("Uninstall", ShowRemove));
 		}
 	}
@@ -702,9 +732,9 @@ class MainWindow : Window
 	void ShowDone()
 	{
 		var used = Wanted();
-		Begin("Ready", string.Join("\n", used.Select(t => t.Hint).Distinct()));
+		Begin("Ready", string.Join("\n", used.Select(t => t.Hint).Distinct()) + "\n\nStart now:");
 		var start = used.Where(t => t.Program != null).GroupBy(t => t.GetType()).Select(g => g.First())
-			.Select(t => Second("Start " + (t is CinemaTarget ? "Cinema 4D" : t is NetworkTarget ? t.Name : "KOMPAS-3D"), () => { Process.Start(new ProcessStartInfo(t.Program) { UseShellExecute = true }); Close(); }));
+			.Select(t => Second(t is CinemaTarget ? "Cinema 4D" : t is NetworkTarget ? t.Name : "KOMPAS-3D", () => { Process.Start(new ProcessStartInfo(t.Program) { UseShellExecute = true }); Close(); }));
 		Buttons(start.Concat(new[] { Primary("Close", Close) }).ToArray());
 	}
 
