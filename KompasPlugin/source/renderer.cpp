@@ -5,6 +5,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <stdexcept>
@@ -41,6 +42,19 @@ std::string cacheFile()
 	const std::wstring path = std::wstring(folder) + L"\\Octa";
 	CreateDirectoryW(path.c_str(), nullptr);
 	return narrow(path + L"\\kompas-pipeline.cache");
+}
+
+// Lets other computers help, when Octa Network runs here.
+void shareEngine(spkEngine engine)
+{
+	wchar_t folder[MAX_PATH];
+	if (!GetEnvironmentVariableW(L"LOCALAPPDATA", folder, MAX_PATH))
+		return;
+	const std::wstring network = std::wstring(folder) + L"\\Octa\\network";
+	if (GetFileAttributesW((network + L"\\service.txt").c_str()) == INVALID_FILE_ATTRIBUTES)
+		return;
+	if (spkSetNetwork(engine, narrow(network).c_str(), "KOMPAS-3D") != SPK_OK)
+		writeLog(std::string("network: ") + spkGetLastError());
 }
 
 // An installed Cinema 4D brings Open Image Denoise along.
@@ -274,6 +288,7 @@ bool Renderer::run(double pieceSeconds)
 			throw std::runtime_error(spkGetLastError());
 		writeLog("the engine is ready");
 		spkSetInteractive(engine, 1, pieceSeconds);
+		shareEngine(engine);
 		engine_ = engine;
 		SceneBuilder scene(engine);
 		bool ready = false, moving = false, partial = false, first = true;
@@ -374,14 +389,18 @@ bool Renderer::run(double pieceSeconds)
 			if (result != SPK_OK)
 				throw std::runtime_error(spkGetLastError());
 			partial = false;
+			spkStats stats{};
+			const uint32_t before = samples;
 			++samples;
+			if (spkGetStats(engine, &stats) == SPK_OK)
+				samples = std::max(samples, stats.samples);     // other computers may help
 			if (std::exchange(first, false))
 				writeLog("first picture done");
 			const double took = now() - start;
 			speed = double(shownWidth_) * shownHeight_ / 1e6 / std::max(took, 1e-4);
 			// The better denoiser takes a while, so it only works at doublings of the samples.
-			const bool fine = samples >= 16 && (samples & (samples - 1)) == 0;
-			if (samples == 1 || samples >= limit || fine || (now() - shown > interval && (samples < 16 || now() - polished > 1.5)))
+			const bool fine = samples >= 16 && std::bit_width(samples) != std::bit_width(before);
+			if (before == 0 || samples >= limit || fine || (now() - shown > interval && (samples < 16 || now() - polished > 1.5)))
 			{
 				const double from = now();
 				develop(scene, samples >= limit || fine);

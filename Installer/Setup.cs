@@ -131,6 +131,8 @@ static class Setup
 			throw new IOException("Choose at least one program.");
 		var before = InstalledFolder();
 		progress(0.02, "Preparing");
+		foreach (var place in new[] { before, folder }.Where(f => f != null).Distinct(StringComparer.OrdinalIgnoreCase))
+			NetworkTarget.Stop(place);
 		foreach (var target in Target.All().Where(t => t.Connected))
 			target.Disconnect();
 		if (Directory.Exists(folder))
@@ -178,6 +180,8 @@ static class Setup
 		if (!string.Equals(self, tool, StringComparison.OrdinalIgnoreCase))
 			File.Copy(self, tool, true);
 		Register(folder, tool, targets);
+		if (targets.Any(t => t is NetworkTarget))
+			NetworkTarget.Start(folder);
 		progress(1.0, "Done");
 	}
 
@@ -255,6 +259,11 @@ static class Setup
 			target.Disconnect();
 		}
 		progress(0.4, "Removing files");
+		NetworkTarget.Stop(folder);
+		// Scenes of other computers are of no use any more; with the rest go the connections to them.
+		foreach (var part in keep ? new[] { "scenes", "received", "films", "incoming", "lists" } : new[] { "" })
+			if (Directory.Exists(IOPath.Combine(NetworkTarget.Data, part)))
+				Delete(new DirectoryInfo(IOPath.Combine(NetworkTarget.Data, part)));
 		RemoveProgram(folder);
 		var user = IOPath.Combine(folder, UserFolder);
 		if (Directory.Exists(user))
@@ -595,8 +604,8 @@ class MainWindow : Window
 			box.Unchecked += (s, e) => chosen.Remove(t.Id);
 			list.Children.Add(box);
 		}
-		if (targets.Count == 0)
-			list.Children.Add(new TextBlock { Text = "Neither Cinema 4D nor KOMPAS-3D was found. Install one of them and start it once.", Foreground = Hot, TextWrapping = TextWrapping.Wrap });
+		if (targets.All(t => t is NetworkTarget))
+			list.Children.Add(new TextBlock { Text = "Neither Cinema 4D nor KOMPAS-3D was found. This computer can still help others.", Foreground = Hot, TextWrapping = TextWrapping.Wrap });
 		page.Children.Add(new ScrollViewer { Content = list, MaxHeight = 170, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
 	}
 
@@ -693,8 +702,8 @@ class MainWindow : Window
 	{
 		var used = Wanted();
 		Begin("Ready", string.Join("\n", used.Select(t => t.Hint).Distinct()));
-		var start = used.Where(t => t.Program != null).GroupBy(t => t.GetType()).Select(g => g.First()).Take(2)
-			.Select(t => Second("Start " + (t is CinemaTarget ? "Cinema 4D" : "KOMPAS-3D"), () => { Process.Start(new ProcessStartInfo(t.Program) { UseShellExecute = true }); Close(); }));
+		var start = used.Where(t => t.Program != null).GroupBy(t => t.GetType()).Select(g => g.First())
+			.Select(t => Second("Start " + (t is CinemaTarget ? "Cinema 4D" : t is NetworkTarget ? t.Name : "KOMPAS-3D"), () => { Process.Start(new ProcessStartInfo(t.Program) { UseShellExecute = true }); Close(); }));
 		Buttons(start.Concat(new[] { Primary("Close", Close) }).ToArray());
 	}
 

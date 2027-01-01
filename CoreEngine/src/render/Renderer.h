@@ -54,6 +54,21 @@ public:
 	void processImage(const spkPostSettings& settings, float* rgba, size_t floatCount);
 	spkStats stats();
 
+	// For scenes from other computers, whose numbers have to be checked before they are used.
+	void checkPositions(uint32_t geometry, size_t positions, size_t normals, size_t keys);
+	void checkInstanceMotion(size_t count, uint32_t keyCount);
+
+	// The sums of this engine alone. False while there is nothing to read.
+	struct Film
+	{
+		uint32_t width = 0, height = 0, layers = 0, samples = 0;
+		FilmData data;          // without cryptomatte and depths
+	};
+	bool readFilm(Film& film);
+	// Samples that other computers have rendered of the same picture, all of them together. They replace the ones of before
+	// and are gone when the scene changes.
+	void setRemoteFilm(Film film);
+
 	struct Bounds
 	{
 		float lo[3] = { 1e30f, 1e30f, 1e30f }, hi[3] = { -1e30f, -1e30f, -1e30f };
@@ -151,6 +166,8 @@ private:
 	double throughput_ = 0.0;
 	FilmData film_;
 	uint32_t filmSamples_ = 0;
+	Film remote_;                           // samples 0: none
+	uint32_t total() const { return samples_ + remote_.samples; }
 };
 
 } // namespace spektra

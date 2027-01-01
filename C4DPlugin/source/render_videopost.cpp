@@ -242,6 +242,9 @@ private:
 		// One engine per render: material previews and Picture Viewer jobs may overlap.
 		spkEngine engine = spektra::CreateEngine(options.memoryLimit) iferr_return;
 		finally { spkDestroyEngine(engine); };
+		// Small previews are done before anybody could help.
+		if (vps->renderflags & RENDERFLAGS::EXTERNAL && options.samples > 8)
+			spektra::ShareEngine(engine, vps->doc->GetDocumentName().GetString());
 		if (pieceSeconds > 0.0)
 		{
 			spektra::Check(spkSetInteractive(engine, 0, pieceSeconds)) iferr_return;
@@ -284,12 +287,14 @@ private:
 		{
 			// Whole samples only, so a user break keeps the picture rendered so far.
 			spektra::Check(spkRender(engine, 1)) iferr_return;
-			++done;
+			spkStats stats = {};
+			spektra::Check(spkGetStats(engine, &stats)) iferr_return;
+			done = Int32(stats.samples);        // those of other computers count as well
 			const Bool stop = vps->thread && vps->thread->TestBreak();
-			const Bool last = done == options.samples || stop;
-			if (done == nextUpdate || last)
+			const Bool last = done >= options.samples || stop;
+			if (done >= nextUpdate || last)
 			{
-				nextUpdate *= 2;
+				nextUpdate = done * 2;
 				// The slow denoiser only runs on the final picture.
 				spkPostSettings settings = post;
 				if (!last && settings.denoiser == SPK_DENOISER_OIDN)

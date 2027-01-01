@@ -696,7 +696,17 @@ typedef struct spkStats
 	double convergedShare;          /* adaptive sampling: 0..1 of the picture has stopped */
 	uint32_t graphsPending;         /* interactive: 1 while node graphs are compiled, 2 when the next spkRender
 	                                   starts again with them */
+	uint32_t remoteSamples;         /* of samples: what other computers rendered */
 } spkStats;
+
+/* ---- Rendering on several computers ---- */
+
+typedef struct spkNetworkNode
+{
+	char name[64];                  /* UTF-8 */
+	uint32_t state;                 /* 0 waiting, 1 receiving the scene, 2 rendering, 3 cannot render it */
+	uint32_t samples;               /* of the picture as it is now */
+} spkNetworkNode;
 
 /* Returns the number of devices; fills up to capacity entries. */
 SPK_API uint32_t spkEnumerateDevices(spkDeviceInfo* devices, uint32_t capacity);
@@ -814,6 +824,21 @@ SPK_API const char* spkGetFilmName(uint32_t film);
 /* Denoised and developed picture, linear sRGB + alpha (gamma and LUT excepted). */
 SPK_API spkResult spkProcessImage(spkEngine engine, const spkPostSettings* settings, float* rgba, size_t floatCount);
 SPK_API spkResult spkGetStats(spkEngine engine, spkStats* stats);
+
+/* Shares the work with other computers through the program Octa Network. Call it before the scene is built: from then on
+ * everything the engine is told is also kept as files in folder (UTF-8), which that program hands on. Its pictures flow
+ * into those of this engine, see spkStats.remoteSamples. Without the program nothing else happens. Cryptomatte, deep
+ * images and adaptive sampling use the samples of this computer alone. */
+SPK_API spkResult spkSetNetwork(spkEngine engine, const char* folder, const char* job);
+SPK_API uint32_t spkGetNetworkNodes(spkEngine engine, spkNetworkNode* nodes, uint32_t capacity);
+
+/* For the other side. spkWriteScene gives the list of files of a shared scene, spkReadScene builds the scene in another
+ * engine or changes it there. Every engine needs a seed of its own. */
+SPK_API spkResult spkWriteScene(spkEngine engine, const char* listFile);
+SPK_API spkResult spkReadScene(spkEngine engine, const char* folder, const char* listFile, uint32_t seed);
+SPK_API spkResult spkWriteFilm(spkEngine engine, const char* file);
+/* Takes over the picture of another engine, in place of an earlier one. */
+SPK_API spkResult spkAddFilm(spkEngine engine, const char* file);
 
 typedef struct spkOslParameter
 {

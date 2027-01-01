@@ -5,6 +5,9 @@
 #include "plugin_ids.h"
 #include "vpspektra.h"
 
+#include <cstdlib>
+#include <filesystem>
+
 namespace spektra
 {
 
@@ -237,6 +240,24 @@ maxon::Result<spkEngine> CreateEngine(Int64 memoryLimit, Bool keepMeshes, Bool b
 	spkEngine engine = nullptr;
 	Check(spkCreateEngine(&desc, &engine)) iferr_return;
 	return engine;
+}
+
+void ShareEngine(spkEngine engine, const maxon::String& job)
+{
+	iferr_scope_handler { return; };
+	// Octa Network says there how it can be reached. Where it never ran nothing is written at all.
+	const wchar_t* folder = _wgetenv(L"LOCALAPPDATA");
+	if (!folder)
+		return;
+	const std::filesystem::path network = std::filesystem::path(folder) / L"Octa" / L"network";
+	std::error_code error;
+	if (!std::filesystem::exists(network / L"service.txt", error))
+		return;
+	const auto path = network.u8string();      // another type of text since C++20
+	maxon::BaseArray<Char> name = job.GetCString() iferr_return;
+	name.Append(0) iferr_return;
+	if (spkSetNetwork(engine, reinterpret_cast<const char*>(path.c_str()), name.GetFirst()) != SPK_OK)
+		GePrint(FormatString("Octa: @", String(spkGetLastError(), STRINGENCODING::UTF8)));
 }
 
 maxon::Result<maxon::BaseArray<Char>> GetOidnPath()

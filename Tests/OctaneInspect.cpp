@@ -5,6 +5,7 @@
 #include "SceneHelpers.h"
 #include "spektra/spektra_octane.h"
 
+#include <chrono>
 #include <algorithm>
 #include <cstdlib>
 
@@ -29,13 +30,32 @@ int main(int argc, char** argv)
 		if (argc > 3)
 		{
 			Scene s;
+			// The folder of Octa Network: other computers help, and the samples of all count.
+			const char* network = std::getenv("OCTA_NETWORK");
+			if (network)
+				SPK_VERIFY(spkSetNetwork(s.engine, network, "spektra_octane"));
 			SPK_VERIFY(spkOctaneLoad(scene, s.engine));
 			spkOctaneView view;
 			SPK_VERIFY(spkOctaneGetView(scene, &view));
 			const uint32_t width = argc > 5 ? uint32_t(std::atoi(argv[5])) : 960;
 			const uint32_t height = std::max(1u, uint32_t(uint64_t(width) * view.height / view.width));
 			s.settings(width, height, view.maxDepth);
-			SPK_VERIFY(spkRender(s.engine, argc > 4 ? uint32_t(std::atoi(argv[4])) : 64));
+			const uint32_t samples = argc > 4 ? uint32_t(std::atoi(argv[4])) : 64;
+			if (network)
+			{
+				const auto start = std::chrono::steady_clock::now();
+				while (s.stats().samples < samples)
+					SPK_VERIFY(spkRender(s.engine, 1));
+				const spkStats stats = s.stats();
+				std::printf("network: %u samples, %u of them from others, %.1f s\n", stats.samples, stats.remoteSamples,
+					std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count());
+				spkNetworkNode nodes[16]{};
+				const uint32_t count = std::min(spkGetNetworkNodes(s.engine, nodes, 16), 16u);
+				for (uint32_t i = 0; i < count; ++i)
+					std::printf("network: %s, state %u, %u samples\n", nodes[i].name, nodes[i].state, nodes[i].samples);
+			}
+			else
+				SPK_VERIFY(spkRender(s.engine, samples));
 			std::vector<float> image(s.pixels * 4);
 			SPK_VERIFY(spkReadImage(s.engine, SPK_IMAGE_BEAUTY, image.data(), image.size()));
 			double mean[3] = {};

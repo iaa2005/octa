@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml;
@@ -29,8 +30,68 @@ abstract class Target
 
 	public static List<Target> All()
 	{
-		return CinemaTarget.Find().Concat(KompasTarget.Find()).ToList();
+		var programs = CinemaTarget.Find().Concat(KompasTarget.Find()).ToList();
+		// A computer without any of them can still help the others.
+		programs.Add(new NetworkTarget { Recommended = !programs.Any(t => t.Usable) });
+		return programs;
 	}
+}
+
+// The program that lets computers render together. Being connected means that it starts with Windows or is in the start menu.
+class NetworkTarget : Target
+{
+	const string Run = @"Software\Microsoft\Windows\CurrentVersion\Run", RunName = "Octa Network", File2 = "OctaNetwork.exe";
+
+	public NetworkTarget()
+	{
+		Id = "network";
+		Name = "Octa Network";
+		Note = "render together with your other computers";
+	}
+
+	static string Shortcut { get { return IOPath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Octa Network.lnk"); } }
+	public static string Data { get { return IOPath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Octa", "network"); } }
+
+	public override bool Connected { get { return File.Exists(Shortcut); } }
+
+	public override void Connect(string folder)
+	{
+		var program = IOPath.Combine(folder, File2);
+		var type = Type.GetTypeFromProgID("WScript.Shell");
+		var shell = Activator.CreateInstance(type);
+		var link = type.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { Shortcut });
+		link.GetType().InvokeMember("TargetPath", BindingFlags.SetProperty, null, link, new object[] { program });
+		link.GetType().InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, link, new object[] { folder });
+		link.GetType().InvokeMember("Save", BindingFlags.InvokeMethod, null, link, null);
+		using (var key = Registry.CurrentUser.CreateSubKey(Run))
+			key.SetValue(RunName, "\"" + program + "\" /tray");
+	}
+
+	public override void Disconnect()
+	{
+		File.Delete(Shortcut);
+		using (var key = Registry.CurrentUser.CreateSubKey(Run))
+			key.DeleteValue(RunName, false);
+	}
+
+	// Asks it to end and waits, because its files are about to be replaced.
+	public static void Stop(string folder)
+	{
+		var program = IOPath.Combine(folder, File2);
+		if (!File.Exists(program))
+			return;
+		using (var asked = Process.Start(new ProcessStartInfo(program, "/quit") { UseShellExecute = false }))
+			asked.WaitForExit(15000);
+	}
+
+	public static void Start(string folder)
+	{
+		Process.Start(new ProcessStartInfo(IOPath.Combine(folder, File2), "/tray") { UseShellExecute = false, WorkingDirectory = folder }).Dispose();
+	}
+
+	public override bool Running { get { return false; } }       // it is closed without asking
+	public override string Program { get { return Connected ? Shortcut : null; } }
+	public override string Hint { get { return "Octa Network: it runs next to the clock. Start it on every computer and connect them with a code."; } }
 }
 
 // Cinema 4D finds the plugin in its preferences: 2024 through a link, 2025 in a folder with its own build of the plugin,

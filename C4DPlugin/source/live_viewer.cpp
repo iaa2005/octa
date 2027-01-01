@@ -2122,6 +2122,7 @@ maxon::Result<void> LiveViewerDialog::Create(BaseDocument* doc)
 	_thread.engine = spektra::CreateEngine(_options.memoryLimit, false, true) iferr_return;
 	// Short pieces of work: the engine lets go quickly, and the desktop stays smooth.
 	spektra::Check(spkSetInteractive(_thread.engine, 1, 0.012 / (1 + _losses))) iferr_return;
+	spektra::ShareEngine(_thread.engine, doc->GetDocumentName().GetString());
 	_thread.oidn = spektra::GetOidnPath() iferr_return;
 	_thread.error = maxon::String();
 	_thread.lost = false;
@@ -2445,6 +2446,10 @@ void LiveViewerDialog::ShowStatus()
 	put(p, "   Ms/sec: "_s, FormatString("@{.2}", stats.megaSamplesPerSecond)) iferr_return;
 	put(p, "   Time: "_s, clock(seconds) + "/"_s + clock(seconds + remaining)) iferr_return;
 	put(p, "   Spp/maxspp: "_s, FormatString("@/@", samples, total)) iferr_return;
+	if (stats.remoteSamples > 0)
+	{
+		put(p, "   Network: "_s, FormatString("+@", stats.remoteSamples)) iferr_return;
+	}
 	if (_settings.noiseThreshold > 0.0f)
 	{
 		put(p, "   Converged: "_s, maxon::String::IntToString(Int32(stats.convergedShare * 100.0)) + "%"_s) iferr_return;

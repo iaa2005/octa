@@ -15,6 +15,13 @@ add_library(spektra_engine SHARED
 	src/Guard.h
 	src/geometry/Displacement.cpp
 	src/geometry/Displacement.h
+	src/network/Archive.h
+	src/network/Cluster.cpp
+	src/network/Cluster.h
+	src/network/Film.cpp
+	src/network/Film.h
+	src/network/SceneLog.cpp
+	src/network/SceneLog.h
 	src/octane/Exr.cpp
 	src/octane/Exr.h
 	src/octane/ImageCodec.cpp
@@ -78,7 +85,7 @@ spektra_embed_slang(spektra_engine SdfLibrary.h kSdfLibrary shaders/Sdf.slang sh
 
 find_library(SPEKTRA_SLANG_LIBRARY NAMES slang-compiler slang HINTS ENV VULKAN_SDK PATH_SUFFIXES Lib lib REQUIRED)
 if(WIN32)
-	target_link_libraries(spektra_engine PRIVATE windowscodecs ole32 delayimp)
+	target_link_libraries(spektra_engine PRIVATE windowscodecs ole32 delayimp ws2_32 bcrypt)
 	# Only needed for node materials and OSL.
 	target_link_options(spektra_engine PRIVATE /DELAYLOAD:slang-compiler.dll)
 	find_file(SPEKTRA_SLANG_RUNTIME slang-compiler.dll HINTS ENV VULKAN_SDK PATH_SUFFIXES Bin REQUIRED)
@@ -95,3 +102,7 @@ if(MSVC)
 else()
 	target_compile_options(spektra_engine PRIVATE -Wall -Wextra)
 endif()
+
+# Renders for other computers, see worker/Worker.cpp.
+add_executable(octa_worker worker/Worker.cpp)
+target_link_libraries(octa_worker PRIVATE spektra_engine)

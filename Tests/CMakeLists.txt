@@ -1,4 +1,4 @@
-add_executable(spektra_tests KernelTests.cpp OslTests.cpp LightTests.cpp MaterialTests.cpp OctaneTests.cpp PostTests.cpp RenderTests.cpp SceneHelpers.h TestFramework.cpp TestFramework.h)
+add_executable(spektra_tests KernelTests.cpp OslTests.cpp LightTests.cpp MaterialTests.cpp NetworkTests.cpp OctaneTests.cpp PostTests.cpp RenderTests.cpp SceneHelpers.h TestFramework.cpp TestFramework.h)
 target_include_directories(spektra_tests PRIVATE "${PROJECT_SOURCE_DIR}/CoreEngine/src/scene")
 target_compile_definitions(spektra_tests PRIVATE "SPEKTRA_TEST_DATA=\"${CMAKE_CURRENT_SOURCE_DIR}/data\"")
 add_executable(spektra_demo DemoScene.cpp PngWriter.h SceneHelpers.h)

@@ -469,6 +469,7 @@ int main(int argc, char** argv)
 	addMaterialTests(tests);
 	addLightTests(tests);
 	addPostTests(tests);
+	addNetworkTests(tests);
 	addKernelTests(tests);
 	addOslTests(tests);
 	addOctaneTests(tests);

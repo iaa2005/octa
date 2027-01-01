@@ -63,6 +63,8 @@ Filename GetLogName();
 void WriteLog(const maxon::String& text);
 
 maxon::Result<spkEngine> CreateEngine(Int64 memoryLimit, Bool keepMeshes = false, Bool background = false);
+// Lets other computers help, when Octa Network runs here. Before the engine gets its scene.
+void ShareEngine(spkEngine engine, const maxon::String& job);
 // Path of the OpenImageDenoise library that ships with Cinema 4D, UTF-8, zero terminated.
 maxon::Result<maxon::BaseArray<Char>> GetOidnPath();
 

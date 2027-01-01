@@ -1,9 +1,10 @@
 # Packs the built plugins into one setup program:
-# Installer\build.ps1 [-Plugin build\plugin\Release\spektra] [-Plugin2025 build2025\plugin\Release\spektra\spektra.xdl64] [-Kompas build\bin\Release\octa.rtw] [-Out build\OctaSetup.exe]
+# Installer\build.ps1 [-Plugin build\plugin\Release\spektra] [-Plugin2025 build2025\plugin\Release\spektra\spektra.xdl64] [-Kompas build\bin\Release\octa.rtw] [-Worker build\bin\Release\octa_worker.exe] [-Out build\OctaSetup.exe]
 param(
 	[string]$Plugin = (Join-Path $PSScriptRoot '..\build\plugin\Release\spektra'),
 	[string]$Plugin2025 = (Join-Path $PSScriptRoot '..\build2025\plugin\Release\spektra\spektra.xdl64'),
 	[string]$Kompas = (Join-Path $PSScriptRoot '..\build\bin\Release\octa.rtw'),
+	[string]$Worker = (Join-Path $PSScriptRoot '..\build\bin\Release\octa_worker.exe'),
 	[string]$Out = (Join-Path $PSScriptRoot '..\build\OctaSetup.exe')
 )
 $ErrorActionPreference = 'Stop'
@@ -21,9 +22,11 @@ $stage = New-Item -ItemType Directory -Force (Join-Path $work 'stage')
 Copy-Item (Join-Path $Plugin '*') $stage -Recurse -Exclude '*.pdb', '*.lib', '*.exp', '*.ilk'
 Copy-Item $Kompas, (Join-Path $root 'KompasPlugin\octa.xml'), (Join-Path $root 'LICENSE') $stage
 Copy-Item (Join-Path $PSScriptRoot 'bitcount-OFL.txt'), (Join-Path $PSScriptRoot 'golos-OFL.txt') $stage
+& (Join-Path $root 'Network\build.ps1') -Out (Join-Path $stage 'OctaNetwork.exe') | Out-Null
+Copy-Item $Worker $stage
 # Another ending, so that Cinema 4D 2024 does not try to load it.
 Copy-Item $Plugin2025 (Join-Path $stage 'spektra.2025')
-foreach ($name in 'spektra.xdl64', 'spektra.2025', 'spektra_engine.dll', 'slang-compiler.dll', 'octa.rtw', 'octa.xml') {
+foreach ($name in 'spektra.xdl64', 'spektra.2025', 'spektra_engine.dll', 'slang-compiler.dll', 'octa.rtw', 'octa.xml', 'octa_worker.exe', 'OctaNetwork.exe') {
 	if (-not (Test-Path (Join-Path $stage $name))) { throw "$name is missing in $Plugin." }
 }
 $payload = Join-Path $work 'payload.zip'

@@ -19,5 +19,6 @@ void addMaterialTests(TestList& tests);
 void addLightTests(TestList& tests);
 void addOctaneTests(TestList& tests);
 void addPostTests(TestList& tests);
+void addNetworkTests(TestList& tests);
 void addOslTests(TestList& tests);
 void addKernelTests(TestList& tests);

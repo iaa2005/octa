@@ -1763,6 +1763,7 @@ void Renderer::prepare()
 	forEachBackend([&](RenderBackend& backend) { backend.beginAccumulation(frame_, cameraKeys_); });
 	samples_ = 0;
 	filmSamples_ = 0;
+	remote_ = {};
 	film_ = {};
 	restart_ = false;
 	partial_ = false;
@@ -1842,6 +1843,75 @@ void Renderer::collectFilm()
 	for (auto& backend : backends_)
 		backend->accumulateInto(film_);
 	filmSamples_ = samples_;
+	if (remote_.samples)
+	{
+		const auto add = [](std::vector<gpu::float4>& sum, const std::vector<gpu::float4>& more) {
+			for (size_t i = 0; i < sum.size(); ++i)
+			{
+				sum[i].x += more[i].x;
+				sum[i].y += more[i].y;
+				sum[i].z += more[i].z;
+				sum[i].w += more[i].w;
+			}
+		};
+		add(film_.color, remote_.data.color);
+		add(film_.albedo, remote_.data.albedo);
+		add(film_.normalDepth, remote_.data.normalDepth);
+		add(film_.aovs, remote_.data.aovs);
+	}
+}
+
+bool Renderer::readFilm(Film& film)
+{
+	std::lock_guard lock(mutex_);
+	if (!samples_ || restart_ || partial_)
+		return false;
+	// Without what came from elsewhere, which would count twice.
+	const Film remote = std::exchange(remote_, {});
+	filmSamples_ = 0;
+	collectFilm();
+	film.width = frame_.width;
+	film.height = frame_.height;
+	film.samples = samples_;
+	film.layers = uint32_t(film_.aovs.size() / (size_t(frame_.width) * frame_.height));
+	film.data.color = film_.color;
+	film.data.albedo = film_.albedo;
+	film.data.normalDepth = film_.normalDepth;
+	film.data.aovs = film_.aovs;
+	if (remote.samples)
+	{
+		remote_ = remote;
+		filmSamples_ = 0;
+	}
+	return true;
+}
+
+void Renderer::setRemoteFilm(Film film)
+{
+	std::lock_guard lock(mutex_);
+	const size_t pixels = size_t(frame_.width) * frame_.height;
+	size_t layers = 0;
+	for (uint32_t layer : frame_.aovLayer)
+		layers += layer != gpu::kInvalidIndex;
+	if (restart_ || film.width != frame_.width || film.height != frame_.height || film.data.color.size() != pixels || film.data.albedo.size() != pixels
+		|| film.data.normalDepth.size() != pixels || film.data.aovs.size() != pixels * layers)
+		return;
+	remote_ = std::move(film);
+	filmSamples_ = 0;
+}
+
+void Renderer::checkPositions(uint32_t id, size_t positions, size_t normals, size_t keys)
+{
+	std::lock_guard lock(mutex_);
+	const GeometryData& data = geometry(id).data;
+	const size_t corners = data.kind == gpu::kGeometryTriangles ? size_t(data.primitiveCount) * 9 : 0;
+	require(keys > 0 && positions == data.positions.size() * keys && (normals == 0 || normals == corners * keys), "the points of a shape do not fit it");
+}
+
+void Renderer::checkInstanceMotion(size_t count, uint32_t keyCount)
+{
+	std::lock_guard lock(mutex_);
+	require(keyCount >= 2 && keyCount <= 64 && count == instances_.size() * 12 * (keyCount - 1), "the motion does not fit the instances");
 }
 
 namespace
@@ -1864,7 +1934,7 @@ void Renderer::readImage(spkImage image, float* rgba, size_t floatCount)
 	require(rgba && floatCount >= pixels * 4, "the image buffer is too small");
 	collectFilm();
 
-	const float scale = 1.0f / float(samples_);
+	const float scale = 1.0f / float(total());
 	const gpu::float4* source = film_.color.data();
 	bool light = true;
 	if (image == SPK_IMAGE_ALBEDO || image == SPK_IMAGE_NORMAL_DEPTH)
@@ -2001,13 +2071,13 @@ void Renderer::processImage(const spkPostSettings& settings, float* rgba, size_t
 	require(samples_ > 0 && !restart_, "nothing has been rendered since the last scene change");
 	require(!partial_, "a cancelled sample has to be finished first");
 	// One device can develop its film where it is.
-	const bool live = backends_.size() == 1 && settings.denoiser != SPK_DENOISER_OIDN;
+	const bool live = backends_.size() == 1 && !remote_.samples && settings.denoiser != SPK_DENOISER_OIDN;
 	if (!live)
 		collectFilm();
 
 	PostInput input;
 	input.film = live ? nullptr : &film_;
-	input.samples = samples_;
+	input.samples = total();
 	input.camera = frame_.camera;
 	input.settings = settings;
 	input.regionX = frame_.regionX;
@@ -2027,7 +2097,7 @@ void Renderer::processImage(const spkPostSettings& settings, float* rgba, size_t
 		}
 		if (oidn_)
 		{
-			const float scale = 1.0f / float(samples_);
+			const float scale = 1.0f / float(total());
 			std::vector<gpu::float4> albedo(pixels), normal(pixels);
 			color.resize(pixels);
 			for (size_t i = 0; i < pixels; ++i)
@@ -2060,7 +2130,8 @@ spkStats Renderer::stats()
 	std::lock_guard lock(mutex_);
 	spkStats s{};
 	s.deviceCount = uint32_t(backends_.size());
-	s.samples = restart_ ? 0 : samples_;
+	s.samples = restart_ ? 0 : total();
+	s.remoteSamples = restart_ ? 0 : remote_.samples;
 	s.megaSamplesPerSecond = throughput_;
 	double converged = 0.0;
 	for (const auto& backend : backends_)

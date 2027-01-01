@@ -1,5 +1,7 @@
 #include "Guard.h"
 #include "geometry/Displacement.h"
+#include "network/Cluster.h"
+#include "network/Film.h"
 #include "octane/Exr.h"
 #include "render/Renderer.h"
 
@@ -15,7 +17,20 @@
 struct spkEngineT
 {
 	spektra::Renderer renderer;
+	std::unique_ptr<spektra::net::Cluster> cluster;     // when the work is shared
+	spektra::net::SceneReader reader;                   // of a scene that comes from elsewhere
+	spektra::LogFunction log;
+	bool interactive = false;
 };
+
+namespace
+{
+std::filesystem::path pathOf(const char* text)
+{
+	const std::string_view view(text);
+	return std::filesystem::path(std::u8string(view.begin(), view.end()));
+}
+} // namespace
 
 std::string& spektra::lastError()
 {
@@ -51,7 +66,7 @@ spkResult spkCreateEngine(const spkEngineDesc* desc, spkEngine* engine)
 				callback(isError ? 1 : 0, message.c_str(), user);
 			};
 		auto backends = spektra::vk::createBackends(*desc, log);
-		*engine = new spkEngineT{ spektra::Renderer(std::move(backends), std::move(log)) };
+		*engine = new spkEngineT{ spektra::Renderer(std::move(backends), log), nullptr, {}, log };
 		(*engine)->renderer.keepMeshes = desc->keepMeshes != 0;
 		return SPK_OK;
 	});
@@ -65,6 +80,8 @@ spkResult spkCreateMesh(spkEngine engine, const spkMeshDesc* desc, uint32_t* geo
 	return guard([&] {
 		requireArguments(engine, desc, geometry);
 		*geometry = engine->renderer.createMesh(*desc);
+		if (engine->cluster)
+			engine->cluster->scene().mesh(*geometry, *desc);
 		return SPK_OK;
 	});
 }
@@ -74,6 +91,8 @@ spkResult spkCreateCurves(spkEngine engine, const spkCurvesDesc* desc, uint32_t*
 	return guard([&] {
 		requireArguments(engine, desc, geometry);
 		*geometry = engine->renderer.createCurves(*desc);
+		if (engine->cluster)
+			engine->cluster->scene().curves(*geometry, *desc);
 		return SPK_OK;
 	});
 }
@@ -83,6 +102,8 @@ spkResult spkCreateVolume(spkEngine engine, const spkVolumeDesc* desc, uint32_t*
 	return guard([&] {
 		requireArguments(engine, desc, geometry);
 		*geometry = engine->renderer.createVolume(*desc);
+		if (engine->cluster)
+			engine->cluster->scene().volume(*geometry, *desc);
 		return SPK_OK;
 	});
 }
@@ -92,6 +113,8 @@ spkResult spkUpdatePositions(spkEngine engine, uint32_t geometry, const float* p
 	return guard([&] {
 		requireArguments(engine, positions);
 		engine->renderer.updatePositions(geometry, positions, normals);
+		if (engine->cluster)
+			engine->cluster->scene().positions(geometry, positions, normals);
 		return SPK_OK;
 	});
 }
@@ -101,6 +124,8 @@ spkResult spkDestroyGeometry(spkEngine engine, uint32_t geometry)
 	return guard([&] {
 		requireArguments(engine);
 		engine->renderer.destroyGeometry(geometry);
+		if (engine->cluster)
+			engine->cluster->scene().destroyGeometry(geometry);
 		return SPK_OK;
 	});
 }
@@ -110,6 +135,8 @@ spkResult spkCreateTexture(spkEngine engine, const spkTextureDesc* desc, uint32_
 	return guard([&] {
 		requireArguments(engine, desc, texture);
 		*texture = engine->renderer.createTexture(*desc);
+		if (engine->cluster)
+			engine->cluster->scene().texture(*texture, *desc);
 		return SPK_OK;
 	});
 }
@@ -119,6 +146,8 @@ spkResult spkDestroyTexture(spkEngine engine, uint32_t texture)
 	return guard([&] {
 		requireArguments(engine);
 		engine->renderer.destroyTexture(texture);
+		if (engine->cluster)
+			engine->cluster->scene().destroyTexture(texture);
 		return SPK_OK;
 	});
 }
@@ -128,6 +157,8 @@ spkResult spkCreateSdf(spkEngine engine, const spkSdfDesc* desc, uint32_t* geome
 	return guard([&] {
 		requireArguments(engine, desc, geometry);
 		*geometry = engine->renderer.createSdf(*desc);
+		if (engine->cluster)
+			engine->cluster->scene().sdf(*geometry, *desc);
 		return SPK_OK;
 	});
 }
@@ -186,6 +217,8 @@ spkResult spkSetMaterials(spkEngine engine, const spkMaterial* materials, uint32
 	return guard([&] {
 		requireArguments(engine);
 		engine->renderer.setMaterials(materials, count);
+		if (engine->cluster)
+			engine->cluster->scene().materials(materials, count);
 		return SPK_OK;
 	});
 }
@@ -196,6 +229,8 @@ spkResult spkSetInstances(spkEngine engine, const spkInstance* instances, uint32
 	return guard([&] {
 		requireArguments(engine);
 		engine->renderer.setInstances(instances, instanceCount, materialTable, materialTableCount);
+		if (engine->cluster)
+			engine->cluster->scene().instances(instances, instanceCount, materialTable, materialTableCount);
 		return SPK_OK;
 	});
 }
@@ -205,6 +240,8 @@ spkResult spkSetCamera(spkEngine engine, const spkCamera* camera)
 	return guard([&] {
 		requireArguments(engine, camera);
 		engine->renderer.setCamera(*camera);
+		if (engine->cluster)
+			engine->cluster->scene().camera(*camera);
 		return SPK_OK;
 	});
 }
@@ -214,6 +251,8 @@ spkResult spkSetEnvironment(spkEngine engine, const spkEnvironment* environment)
 	return guard([&] {
 		requireArguments(engine, environment);
 		engine->renderer.setEnvironment(*environment);
+		if (engine->cluster)
+			engine->cluster->scene().environment(*environment);
 		return SPK_OK;
 	});
 }
@@ -223,6 +262,8 @@ spkResult spkSetRenderSettings(spkEngine engine, const spkRenderSettings* settin
 	return guard([&] {
 		requireArguments(engine, settings);
 		engine->renderer.setSettings(*settings);
+		if (engine->cluster)
+			engine->cluster->scene().settings(*settings);
 		return SPK_OK;
 	});
 }
@@ -231,7 +272,12 @@ spkResult spkRender(spkEngine engine, uint32_t samples)
 {
 	return guard([&] {
 		requireArguments(engine);
-		return engine->renderer.render(samples) ? SPK_OK : SPK_CANCELLED;
+		if (engine->cluster)
+			engine->cluster->offer(engine->interactive);
+		const bool whole = engine->renderer.render(samples);
+		if (whole && engine->cluster)
+			engine->cluster->collect(engine->renderer);
+		return whole ? SPK_OK : SPK_CANCELLED;
 	});
 }
 
@@ -259,11 +305,80 @@ spkResult spkGetStats(spkEngine engine, spkStats* stats)
 	});
 }
 
+spkResult spkSetNetwork(spkEngine engine, const char* folder, const char* job)
+{
+	return guard([&] {
+		requireArguments(engine, folder);
+		engine->cluster = std::make_unique<spektra::net::Cluster>(pathOf(folder), job ? job : "", engine->log);
+		return SPK_OK;
+	});
+}
+
+uint32_t spkGetNetworkNodes(spkEngine engine, spkNetworkNode* nodes, uint32_t capacity)
+{
+	uint32_t count = 0;
+	guard([&] {
+		if (!engine || !engine->cluster)
+			return SPK_OK;
+		const auto found = engine->cluster->nodes();
+		count = uint32_t(found.size());
+		if (nodes)
+			std::copy_n(found.begin(), std::min(count, capacity), nodes);
+		return SPK_OK;
+	});
+	return count;
+}
+
+spkResult spkWriteScene(spkEngine engine, const char* listFile)
+{
+	return guard([&] {
+		requireArguments(engine, listFile);
+		if (!engine->cluster)
+			throw spektra::Error(SPK_ERROR_INVALID_ARGUMENT, "the engine does not share its scene");
+		const std::string list = engine->cluster->scene().manifest();
+		spektra::net::writeFile(pathOf(listFile), list.data(), list.size());
+		return SPK_OK;
+	});
+}
+
+spkResult spkReadScene(spkEngine engine, const char* folder, const char* listFile, uint32_t seed)
+{
+	return guard([&] {
+		requireArguments(engine, folder, listFile);
+		const std::vector<uint8_t> list = spektra::net::readFile(pathOf(listFile));
+		engine->reader.apply(engine->renderer, pathOf(folder), std::string(list.begin(), list.end()), seed);
+		return SPK_OK;
+	});
+}
+
+spkResult spkWriteFilm(spkEngine engine, const char* file)
+{
+	return guard([&] {
+		requireArguments(engine, file);
+		spektra::Renderer::Film film;
+		if (!engine->renderer.readFilm(film))
+			throw spektra::Error(SPK_ERROR_INVALID_ARGUMENT, "nothing has been rendered since the last scene change");
+		spektra::net::writeFilm(pathOf(file), film);
+		return SPK_OK;
+	});
+}
+
+spkResult spkAddFilm(spkEngine engine, const char* file)
+{
+	return guard([&] {
+		requireArguments(engine, file);
+		engine->renderer.setRemoteFilm(spektra::net::readFilm(pathOf(file)));
+		return SPK_OK;
+	});
+}
+
 spkResult spkSetGeometryMotion(spkEngine engine, uint32_t geometry, const float* positions, const float* normals, uint32_t keyCount)
 {
 	return guard([&] {
 		requireArguments(engine);
 		engine->renderer.setGeometryMotion(geometry, positions, normals, keyCount);
+		if (engine->cluster)
+			engine->cluster->scene().geometryMotion(geometry, positions, normals, keyCount);
 		return SPK_OK;
 	});
 }
@@ -273,6 +388,8 @@ spkResult spkSetInstanceMotion(spkEngine engine, const float* transforms, uint32
 	return guard([&] {
 		requireArguments(engine);
 		engine->renderer.setInstanceMotion(transforms, keyCount);
+		if (engine->cluster)
+			engine->cluster->scene().instanceMotion(transforms, keyCount);
 		return SPK_OK;
 	});
 }
@@ -282,6 +399,8 @@ spkResult spkSetCameraMotion(spkEngine engine, const spkCamera* cameras, uint32_
 	return guard([&] {
 		requireArguments(engine);
 		engine->renderer.setCameraMotion(cameras, keyCount);
+		if (engine->cluster)
+			engine->cluster->scene().cameraMotion(cameras, keyCount);
 		return SPK_OK;
 	});
 }
@@ -291,6 +410,8 @@ spkResult spkSetLights(spkEngine engine, const spkLight* lights, uint32_t count)
 	return guard([&] {
 		requireArguments(engine);
 		engine->renderer.setLights(lights, count);
+		if (engine->cluster)
+			engine->cluster->scene().lights(lights, count);
 		return SPK_OK;
 	});
 }
@@ -300,6 +421,8 @@ spkResult spkSetBackplate(spkEngine engine, const spkBackplate* backplate)
 	return guard([&] {
 		requireArguments(engine, backplate);
 		engine->renderer.setBackplate(*backplate);
+		if (engine->cluster)
+			engine->cluster->scene().backplate(*backplate);
 		return SPK_OK;
 	});
 }
@@ -309,6 +432,8 @@ spkResult spkSetDaylight(spkEngine engine, const spkDaylight* daylight)
 	return guard([&] {
 		requireArguments(engine, daylight);
 		engine->renderer.setDaylight(*daylight);
+		if (engine->cluster)
+			engine->cluster->scene().daylight(*daylight);
 		return SPK_OK;
 	});
 }
@@ -318,6 +443,8 @@ spkResult spkCreateIesTexture(spkEngine engine, const char* text, size_t length,
 	return guard([&] {
 		requireArguments(engine, text, texture);
 		*texture = engine->renderer.createIesTexture(text, length, peakCandela);
+		if (engine->cluster)
+			engine->cluster->scene().ies(*texture, text, length);
 		return SPK_OK;
 	});
 }
@@ -519,6 +646,7 @@ spkResult spkSetInteractive(spkEngine engine, uint32_t interactive, double piece
 	return guard([&] {
 		requireArguments(engine);
 		engine->renderer.setInteractive(interactive != 0, pieceSeconds);
+		engine->interactive = interactive != 0;
 		return SPK_OK;
 	});
 }
