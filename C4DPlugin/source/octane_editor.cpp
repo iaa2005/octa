@@ -75,6 +75,7 @@ constexpr Row kMaterial[] = {
 	{ 2576, "Medium", Kind::HEAD, 0, 0, 0, nullptr, D | S | U }, { 2560, "Medium", Kind::TEXTURE, 0, 0, 0, nullptr, D | S | U },
 	{ 2575, "Emission", Kind::HEAD }, { 2557, "Emission", Kind::TEXTURE },
 	{ 2577, "Fake Shadows", Kind::HEAD, 0, 0, 0, nullptr, S }, { 2562, "Fake Shadows", Kind::SWITCH, 0, 0, 0, nullptr, S }, { 2628, "Thin Wall", Kind::SWITCH, 0, 0, 0, nullptr, S },
+	{ 2630, "Material Layer", Kind::TEXTURE }
 };
 
 constexpr Row kStandardSurface[] = {
@@ -91,12 +92,41 @@ constexpr Row kStandardSurface[] = {
 	{ 2623, "Emission", Kind::HEAD }, { 2577, "Weight", Kind::NUMBER }, { 2579, "Color", Kind::COLOR }, { 2661, "Emission", Kind::TEXTURE },
 	{ 2620, "Thin Film", Kind::HEAD }, { 2581, "Thickness", Kind::NUMBER, 0, 2000, 1 }, { 2583, "Film IOR", Kind::NUMBER, 1, 8, 0.01 },
 	{ 0, "Geometry", Kind::HEAD }, { 2584, "Thin Wall", Kind::SWITCH }, { 2591, "Opacity", Kind::NUMBER }, { 2592, "Opacity Texture", Kind::TEXTURE }, { 2585, "Bump", Kind::TEXTURE }, { 2586, "Normal", Kind::TEXTURE }, { 2587, "Displacement", Kind::TEXTURE },
+	{ 2593, "Material Layer", Kind::TEXTURE }
 };
 
 constexpr Row kHair[] = {
 	{ 2606, "Mode", Kind::CHOICE, 0, 0, 0, "0:Albedo|1:Melanin + Pheomelanin" }, { 2601, "Albedo", Kind::COLOR }, { 2600, "Albedo Texture", Kind::TEXTURE }, { 2603, "Melanin", Kind::NUMBER }, { 2605, "Pheomelanin", Kind::NUMBER },
 	{ 2618, "Specular", Kind::COLOR }, { 2608, "Longitudinal Roughness", Kind::NUMBER }, { 2610, "Azimuthal Roughness", Kind::NUMBER }, { 2612, "Offset", Kind::NUMBER, -90, 90, 0.5 }, { 2619, "Index", Kind::NUMBER, 1, 3, 0.01 },
 	{ 2627, "Opacity", Kind::NUMBER }, { 2628, "Emission", Kind::TEXTURE },
+};
+constexpr Row kLayer[] = {
+	{ 1194, "Enabled", Kind::SWITCH },
+	{ 1191, "Type", Kind::CHOICE, 0, 0, 0, "1:Diffuse|2:Group|4:Metallic|8:Sheen|16:Specular|32:Coating" },
+	{ 2000, "Color", Kind::TEXTURE }, { 2003, "Roughness", Kind::TEXTURE },
+	{ 2004, "Bump", Kind::TEXTURE }, { 2005, "Normal", Kind::TEXTURE }, { 2006, "Opacity", Kind::TEXTURE },
+	{ 2050, "Layer 1", Kind::TEXTURE },
+	{ 2051, "Layer 2", Kind::TEXTURE },
+	{ 2052, "Layer 3", Kind::TEXTURE },
+	{ 2053, "Layer 4", Kind::TEXTURE },
+	{ 2054, "Layer 5", Kind::TEXTURE },
+	{ 2055, "Layer 6", Kind::TEXTURE },
+	{ 2056, "Layer 7", Kind::TEXTURE },
+	{ 2057, "Layer 8", Kind::TEXTURE },
+};
+constexpr Row kLayered[] = {
+	{ 1300, "Layer 1", Kind::TEXTURE },
+	{ 1301, "Layer 2", Kind::TEXTURE },
+	{ 1302, "Layer 3", Kind::TEXTURE },
+	{ 1303, "Layer 4", Kind::TEXTURE },
+	{ 1304, "Layer 5", Kind::TEXTURE },
+	{ 1305, "Layer 6", Kind::TEXTURE },
+	{ 1306, "Layer 7", Kind::TEXTURE },
+	{ 1307, "Layer 8", Kind::TEXTURE },
+	{ 1308, "Layer 9", Kind::TEXTURE },
+	{ 1309, "Layer 10", Kind::TEXTURE },
+	{ 1310, "Layer 11", Kind::TEXTURE },
+	{ 1311, "Layer 12", Kind::TEXTURE },
 };
 constexpr Row kMix[] = { { 1277, "Amount", Kind::NUMBER }, { 1270, "Amount Texture", Kind::TEXTURE } };
 
@@ -163,6 +193,7 @@ struct Page
 template <Int N> constexpr Page page(Int32 type, const Char* name, const Row (&rows)[N]) { return { type, name, rows, N }; }
 
 constexpr Page kPages[] = {
+	page(1052932, "Material Layer", kLayer), page(1052933, "Layered Material", kLayered),
 	page(1029501, "Octane Material", kMaterial), page(1058763, "Standard Surface", kStandardSurface), page(1054119, "Hair Material", kHair), page(1029622, "Mix Material", kMix),
 	page(1029508, "Image Texture", kImage), page(1029504, "RGB Spectrum", kColor), page(1029506, "Float", kFloat), page(1029513, "Gradient", kGradient), page(1029516, "Multiply", kMultiply), page(1029503, "Falloff Map", kFalloff),
 	page(1029512, "Color Correction", kCorrection), page(1030961, "Transform", kTransform), page(1033698, "Noise", kNoise), page(1029522, "Turbulence", kTurbulence), page(1029523, "Marble", kMarble), page(1029975, "Dirt", kDirt),

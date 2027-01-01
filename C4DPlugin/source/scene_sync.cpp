@@ -6,6 +6,9 @@
 
 #include "c4d_baseeffectordata.h"
 #include "c4d_particleobject.h"
+#if API_VERSION >= 2025000
+#include "lib_particlegroupobject.h"
+#endif
 #include "customgui_inexclude.h"
 #include "lib_hair.h"
 #include "lib_instanceobject.h"
@@ -384,6 +387,17 @@ maxon::Result<void> SceneSync::Walk(BaseObject* first, const Context& parent, Bo
 				AddInstances(op, context) iferr_return;
 			}
 		}
+#if API_VERSION >= 2025000
+		else if (op->GetType() == Ofpgroup && context.visible)
+		{
+			if (!ReadOctaneParticles(op, particles))
+			{
+				particles.size = 1.0;
+				particles.models = nullptr;
+			}
+			AddParticles(op, particles, context) iferr_return;
+		}
+#endif
 		else if ((op->IsInstanceOf(Oparticle) || op->GetType() == kMatrixObject) && context.visible && ReadOctaneParticles(op, particles))
 		{
 			AddParticles(op, particles, context) iferr_return;
@@ -1602,6 +1616,62 @@ maxon::Result<void> SceneSync::SendVolume(UInt64 key, Geometry& geometry, const 
 maxon::Result<void> SceneSync::AddParticles(BaseObject* op, const OctaneParticles& particles, const Context& context)
 {
 	iferr_scope;
+	maxon::BaseArray<BaseObject*> models;
+	for (Int32 i = 0; particles.models && i < particles.models->GetObjectCount(); ++i)
+		if (BaseList2D* model = const_cast<BaseList2D*>(particles.models->ObjectFromIndex(static_cast<const BaseDocument*>(_doc), i)))
+			if (model->IsInstanceOf(Obase))
+			{
+				models.Append(static_cast<BaseObject*>(model)) iferr_return;
+			}
+	const Binding& binding = *context.binding;
+	UInt32 material = binding.material;
+	if (models.IsEmpty() && material == SPK_NONE)
+	{
+		material = _materials.Get(binding.base ? const_cast<TextureTag*>(binding.base)->GetMaterial() : nullptr, binding.base) iferr_return;
+	}
+	auto place = [&](Int i, const Matrix& transform, Context inner) -> maxon::Result<void> {
+		inner.index = UInt32(i);
+		const Matrix m = transform * MatrixScale(Vector(particles.size));
+		if (models.IsEmpty())
+			return AddPrimitiveSphere(m, inner, material);
+		BaseObject* model = models[i % models.GetCount()];
+		inner.transform = m * ~model->GetMg();
+		return Walk(model, inner, false);
+	};
+#if API_VERSION >= 2025000
+	if (op->GetType() == Ofpgroup)
+	{
+		const auto* group = static_cast<const ParticleGroupObject*>(op);
+		const auto positions = group->GetParticlePositionsR();
+		const auto radii = group->GetParticleRadiiR();
+		const auto alignments = group->GetParticleAlignmentsR();
+		const auto colors = group->GetParticleColorsR();
+		const Matrix world = context.transform * op->GetMg();
+		for (Int i = 0; i < positions.GetCount(); ++i)
+		{
+			const Float radius = i < radii.GetCount() ? radii[i] : 1.0;
+			if (radius <= 0.0)
+				continue;
+			Matrix m;
+			if (i < alignments.GetCount())
+			{
+				const auto rotation = alignments[i].GetMatrix();
+				m.sqmat.v1 = Vector(rotation.v1);
+				m.sqmat.v2 = Vector(rotation.v2);
+				m.sqmat.v3 = Vector(rotation.v3);
+			}
+			m.off = positions[i];
+			Context inner = context;
+			if (i < colors.GetCount())
+			{
+				inner.color = Vector(colors[i].r, colors[i].g, colors[i].b);
+				inner.hasColor = true;
+			}
+			place(i, world * m * MatrixScale(Vector(radius)), inner) iferr_return;
+		}
+		return maxon::OK;
+	}
+#endif
 	maxon::BaseArray<Matrix> places;
 	if (op->IsInstanceOf(Oparticle))
 	{
@@ -1640,32 +1710,9 @@ maxon::Result<void> SceneSync::AddParticles(BaseObject* op, const OctaneParticle
 				}
 		}
 	}
-	maxon::BaseArray<BaseObject*> models;
-	for (Int32 i = 0; particles.models && i < particles.models->GetObjectCount(); ++i)
-		if (BaseList2D* model = const_cast<BaseList2D*>(particles.models->ObjectFromIndex(static_cast<const BaseDocument*>(_doc), i)))
-			if (model->IsInstanceOf(Obase))
-			{
-				models.Append(static_cast<BaseObject*>(model)) iferr_return;
-			}
-	const Binding& binding = *context.binding;
-	UInt32 material = binding.material;
-	if (models.IsEmpty() && material == SPK_NONE)
-	{
-		material = _materials.Get(binding.base ? const_cast<TextureTag*>(binding.base)->GetMaterial() : nullptr, binding.base) iferr_return;
-	}
 	for (Int i = 0; i < places.GetCount(); ++i)
 	{
-		Context inner = context;
-		inner.index = UInt32(i);
-		const Matrix m = places[i] * MatrixScale(Vector(particles.size));
-		if (models.IsEmpty())
-		{
-			AddPrimitiveSphere(m, inner, material) iferr_return;
-			continue;
-		}
-		BaseObject* model = models[i % models.GetCount()];
-		inner.transform = m * ~model->GetMg();
-		Walk(model, inner, false) iferr_return;
+		place(i, places[i], context) iferr_return;
 	}
 	return maxon::OK;
 }
@@ -1684,9 +1731,75 @@ maxon::Result<void> SceneSync::AddOctaneVolume(BaseObject* op, const Context& co
 	LocalFileTime time;
 	if (GeGetFileTime(volume.file, GE_FILETIME_MODIFIED, &time))
 		stamp = HashBytes(&time, SIZEOF(time), stamp);
+	const BaseContainer& data = op->GetDataInstanceRef();
+	const Bool generated = data.GetInt32(10031) == 1;
+	const auto* shader = static_cast<const BaseShader*>(data.GetLink(10002, op->GetDocument(), Xbase));
+	if (generated)
+	{
+		stamp = Combine(stamp, DirtyOf(op));
+		if (shader)
+			stamp = Combine(stamp, shader->GetDirty(DIRTYFLAGS::ALL));
+	}
 	Bool extract = false;
 	Geometry* geometry = Touch(Combine(context.key, 'v'), stamp, extract) iferr_return;
-	if (extract)
+	if (extract && generated)
+	{
+		const Vector size = data.GetVector(10000, Vector(100));
+		if (size.GetMin() <= 0.0)
+			return maxon::OK;
+		const Float spacing = maxon::Max(data.GetFloat(10033, 1.0), 0.001);
+		const Int32 n = Int32(maxon::ClampValue(Ceil(size.GetMax() / spacing), 64.0, 256.0));
+		const Float feather = data.GetFloat(10010), gamma = maxon::Max(data.GetFloat(10045, 1.0), 0.001);
+		const Int32 coordinates = data.GetInt32(10044, 1);
+		const Int32 type = shader ? shader->GetType() : 0;
+		const BaseContainer& texture = shader ? shader->GetDataInstanceRef() : data;
+		const Bool noise = type == 1033698 || type == 1058853 || type == 1029522;
+		const Float constant = type == 1029506 ? texture.GetFloat(1080) : type == 1029504 ? texture.GetVector(1200).GetAverage() : 1.0;
+		const Bool cinema = type == 1058853;
+		const Float frequency = cinema ? 1.0 / maxon::Max(texture.GetFloat(2006, 1.0), 0.001) : 1.0;
+		const Int32 octaves = maxon::ClampValue(cinema ? Int32(texture.GetFloat(2003, 5)) : texture.GetInt32(type == 1029522 ? 1222 : 1225, 5), Int32(1), Int32(16));
+		maxon::Volume grid = maxon::VolumeToolsInterface::CreateNewFloat32Volume(0.0f) iferr_return;
+		{
+			auto access = maxon::GridAccessorRef<Float32>::Create() iferr_return;
+			access.InitWithWriteAccess(grid) iferr_return;
+			for (Int32 z = 0; z < n; ++z)
+				for (Int32 y = 0; y < n; ++y)
+					for (Int32 x = 0; x < n; ++x)
+					{
+						const Vector uv = Vector(x + 0.5, y + 0.5, z + 0.5) / Float(n);
+						const Vector local = uv - Vector(0.5);
+						Float value = constant;
+						if (noise)
+						{
+							Vector p = coordinates == 1 ? uv : coordinates == 2 ? local * 2.0 : Vector(local.x * size.x, local.y * size.y, local.z * size.z);
+							p *= frequency;
+							Float sum = 0.0, weight = 1.0;
+							value = 0.0;
+							for (Int32 i = 0; i < octaves; ++i)
+							{
+								const Float sample = Noise(p);
+								value += weight * (type == 1029522 ? Abs(2.0 * sample - 1.0) : sample);
+								sum += weight;
+								p *= 2.0;
+								weight *= 0.5;
+							}
+							value /= sum;
+						}
+						value = Pow(maxon::Max(value, 0.0), gamma);
+						if (feather > 0.0)
+							value *= maxon::Clamp01(maxon::Min(uv.GetMin(), 1.0 - uv.GetMax()) / feather);
+						access.SetValue(maxon::IntVector32(x, y, z), Float32(value)) iferr_return;
+					}
+		}
+		SendVolume(context.key, *geometry, *grid.GetPointer(), nullptr, 0.0) iferr_return;
+		geometry->cube = Matrix();
+		geometry->cube.off = size * -0.5;
+		geometry->cube.sqmat.v1.x = size.x;
+		geometry->cube.sqmat.v2.y = size.y;
+		geometry->cube.sqmat.v3.z = size.z;
+		geometry->burns = false;
+	}
+	else if (extract)
 	{
 		maxon::BaseArray<maxon::String> names;
 		iferr (const maxon::BaseArray<maxon::Volume> volumes = maxon::VolumeToolsInterface::LoadVDBFile(MaxonConvert(volume.file, MAXONCONVERTMODE::READ), volume.unit, &names))

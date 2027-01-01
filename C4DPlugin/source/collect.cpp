@@ -7,6 +7,8 @@
 namespace spektra
 {
 
+Filename OctaneFrameName(Filename name, Int32 frame, Int32 padding);
+
 namespace
 {
 
@@ -101,28 +103,22 @@ private:
 	}
 
 	// All frames of a fog that moves: the last number of the name counts up.
-	maxon::Result<void> AddFrames(const BaseContainer& data)
+	maxon::Result<void> AddFrames(const BaseContainer& data, Bool image = false)
 	{
 		iferr_scope;
-		const Int32 first = data.GetInt32(10013), last = maxon::Min(data.GetInt32(10014), first + 10000);
-		const Filename name = data.GetFilename(10003);
-		const String text = name.GetString();
-		Int32 end = text.GetLength() - name.GetSuffix().GetLength() - 1;
-		auto digit = [&](Int32 i) { return text[i] >= '0' && text[i] <= '9'; };
-		Int32 begin = end;
-		while (begin > 0 && digit(begin - 1))
-			--begin;
-		if (last <= first || begin == end)
+		const Int32 first = data.GetInt32(image ? 2000 : 10013), last = data.GetInt32(image ? 2001 : 10014);
+		const Int32 id = image ? 1100 : 10003;
+		Filename name = data.GetFilename(id);
+		if (!name.IsPopulated())
+			name = Filename(data.GetString(id));
+		if (last <= first || !name.IsPopulated() || name.GetString().Find("<UDIM>"_s, nullptr))
 			return maxon::OK;
-		for (Int32 frame = first; frame <= last; ++frame)
+		const Int32 padding = image ? 0 : data.GetInt32(10015);
+		if (OctaneFrameName(name, first, padding) == OctaneFrameName(name, last, padding))
+			return maxon::OK;
+		for (Int64 frame = first; frame <= last && frame <= Int64(first) + 10000; ++frame)
 		{
-			String number = String::IntToString(frame);
-			while (number.GetLength() < end - begin)
-				number = FormatString("0@", number);
-			String one = text.SubStr(0, begin);
-			one += number;
-			one += text.SubStr(end, text.GetLength() - end);
-			Add(Filename(one)) iferr_return;
+			Add(OctaneFrameName(name, Int32(frame), padding)) iferr_return;
 		}
 		return maxon::OK;
 	}
@@ -151,6 +147,10 @@ private:
 		for (BaseShader* s = first; s; s = s->GetNext())
 		{
 			Read(s->GetDataInstanceRef()) iferr_return;
+			if (s->GetType() == 1029508)
+			{
+				AddFrames(s->GetDataInstanceRef(), true) iferr_return;
+			}
 			Shaders(s->GetDown()) iferr_return;
 		}
 		return maxon::OK;

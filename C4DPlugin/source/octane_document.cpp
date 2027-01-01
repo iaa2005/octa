@@ -11,13 +11,74 @@
 namespace spektra
 {
 
+Filename OctaneFrameName(Filename name, Int32 frame, Int32 padding)
+{
+	// The last number of the name counts.
+	const String suffix = name.GetSuffix();
+	Filename plain = name;
+	plain.ClearSuffix();
+	const String text = plain.GetFileString();
+	Int32 end = Int32(text.GetLength());
+	auto digit = [&](Int32 i) { return text[i] >= '0' && text[i] <= '9'; };
+	while (end > 0 && !digit(end - 1))
+		--end;
+	Int32 begin = end;
+	while (begin > 0 && digit(begin - 1))
+		--begin;
+	if (end > begin)
+	{
+		String number = String::IntToString(frame);
+		while (number.GetLength() < maxon::Max(end - begin, padding))
+			number = FormatString("0@", number);
+		String renamed = text.SubStr(0, begin);
+		renamed += number;
+		renamed += text.SubStr(end, text.GetLength() - end);
+		plain.SetFile(Filename(renamed));
+		plain.SetSuffix(suffix);
+		name = plain;
+	}
+	return name;
+}
+
 namespace
 {
+
+Int32 PictureFrame(const BaseContainer& data, const BaseDocument* doc)
+{
+	const Int32 first = data.GetInt32(2000), last = data.GetInt32(2001);
+	const Int64 count = Int64(last) - first + 1;
+	if (count <= 1)
+		return first;
+	const Int32 fps = doc->GetFps(), timing = data.GetInt32(2004);
+	const Float rate = data.GetType(2002) == DA_REAL ? data.GetFloat(2002) : data.GetInt32(2002, fps);
+	const BaseTime now = doc->GetTime();
+	Int64 offset = now.GetFrame(fps);
+	if (timing == 1)
+		offset = Int64(std::floor(now.Get() * (rate > 0 ? rate : fps)));
+	else if (timing == 2)
+	{
+		auto frame = [&](Int32 id) { return data.GetType(id) == DA_TIME ? data.GetTime(id).GetFrame(fps) : data.GetInt32(id); };
+		const Int32 start = frame(2006), end = frame(2007);
+		if (end > start)
+			offset = Int64(std::floor((offset - start) * Float(count - 1) / (Int64(end) - start)));
+	}
+	if (offset <= 0)
+		return first;
+	const Int32 mode = data.GetInt32(2005), loops = data.GetInt32(2003);
+	const Int64 period = mode == 2 ? 2 * (count - 1) : count;
+	if (!mode)
+		return offset < count ? Int32(first + offset) : last;
+	if (loops > 0 && offset / period >= loops)
+		return mode == 2 ? first : last;
+	offset %= period;
+	return Int32(first + (offset >= count ? period - offset : offset));
+}
+
 
 // Plugin ids of the parts of Octane, as they appear in documents.
 enum : Int32
 {
-	OCT_MATERIAL = 1029501, OCT_MIX_MATERIAL = 1029622, OCT_PORTAL = 1029623, OCT_COMPOSITE = 1040075, OCT_CLIPPING = 1056989, OCT_SHADOW_CATCHER = 1057003,
+	OCT_MATERIAL = 1029501, OCT_MIX_MATERIAL = 1029622, OCT_PORTAL = 1029623, OCT_COMPOSITE = 1040075, OCT_LAYERED = 1052933, OCT_LAYER = 1052932, OCT_CLIPPING = 1056989, OCT_SHADOW_CATCHER = 1057003,
 	OCT_STANDARD_SURFACE = 1058763, OCT_HAIR = 1054119,
 	OCT_MIX = 1029505, OCT_CLAMP = 1029511, OCT_INVERT = 1029514, OCT_ADD = 1038877, OCT_SUBTRACT = 1038878, OCT_TRIPLANAR = 1038882,
 	OCT_INSTANCE_HIGHLIGHT = 1060155,
@@ -129,6 +190,112 @@ public:
 		: _sync(sync), _colors(colors), _tag(tag), _build(build), _depth(depth), _emitterArea(emitterArea) { }
 
 	maxon::Result<void> Read(BaseMaterial* material)
+	{
+		iferr_scope;
+		const BaseContainer& data = material->GetDataInstanceRef();
+		const Int32 type = material->GetType();
+		if (_depth > 7)
+			return maxon::OK;
+		if (type != OCT_LAYERED && type != OCT_MATERIAL && type != OCT_STANDARD_SURFACE)
+			return ReadBase(material);
+
+		maxon::BaseArray<BaseShader*> layers;
+		BaseMaterial* base = material;
+		if (type == OCT_LAYERED)
+		{
+			base = nullptr;
+			maxon::BaseArray<LinkedNode> parts;
+			CollectLinks(data, true, parts) iferr_return;
+			if (!parts.IsEmpty())
+				base = static_cast<BaseMaterial*>(parts[0].node);
+			for (Int32 i = 0; i < 12; ++i)
+			{
+				if (data.GetBool(1280 + i, true))
+				{
+					CollectLayers(Link(data, 1300 + i), layers, 0) iferr_return;
+				}
+			}
+		}
+		else
+		{
+			CollectLayers(Link(data, type == OCT_MATERIAL ? 2630 : 2593), layers, 0) iferr_return;
+		}
+		if (layers.IsEmpty())
+		{
+			if (base == material)
+				return ReadBase(material);
+			if (base)
+				return Reader(_sync, _colors, _tag, _build, _depth + 1, _emitterArea).Read(base);
+			return maxon::OK;
+		}
+
+		MaterialBuild backing;
+		Reader reader(_sync, _colors, _tag, backing, _depth + 1, _emitterArea);
+		if (base == material)
+		{
+			reader.ReadBase(base) iferr_return;
+		}
+		else if (base)
+		{
+			reader.Read(base) iferr_return;
+		}
+		UInt32 below = _sync.AddBuild(std::move(backing)) iferr_return;
+		for (Int i = 0; i < layers.GetCount(); ++i)
+		{
+			const BaseContainer& layer = layers[i]->GetDataInstanceRef();
+			const Int32 kind = layer.GetInt32(1191, layer.GetInt32(1190, 1));
+			const Bool glass = kind == 16 || kind == 32;
+			MaterialBuild top, step;
+			Reader surface(_sync, _colors, _tag, top, _depth + 1);
+			const Value tint = surface.Read(layer, NOTOK, 2000, 1.0, true) iferr_return;
+			surface.Set(SPK_PIN_BASE_COLOR, tint) iferr_return;
+			if (glass)
+			{
+				surface.Set(SPK_PIN_SPECULAR, tint) iferr_return;
+				top.values.ior = 1.5f;
+			}
+			top.values.metallic = kind == 4 ? 1.0f : 0.0f;
+			const Value rough = surface.Read(layer, NOTOK, 2003, 0.2, false) iferr_return;
+			surface.Set(kind == 8 ? SPK_PIN_SHEEN_ROUGHNESS : SPK_PIN_ROUGHNESS, rough) iferr_return;
+			surface.Relief(layer, 2004, 2005, SPK_PIN_BUMP, SPK_PIN_NORMAL) iferr_return;
+
+			MaterialBuild& target = i + 1 == layers.GetCount() ? _build : step;
+			target.values.mixFirst = _sync.AddBuild(std::move(top)) iferr_return;
+			target.values.mixSecond = below;
+			target.values.mixLayer = glass ? SPK_LAYER_SPECULAR : kind == 8 ? SPK_LAYER_SHEEN : SPK_LAYER_OPAQUE;
+			Reader blend(_sync, _colors, _tag, target, _depth);
+			const Value mask = blend.Read(layer, NOTOK, 2006, 1.0, false) iferr_return;
+			blend.Set(SPK_PIN_MIX_AMOUNT, mask) iferr_return;
+			if (i + 1 < layers.GetCount())
+			{
+				below = _sync.AddBuild(std::move(step)) iferr_return;
+			}
+		}
+		return maxon::OK;
+	}
+
+	maxon::Result<void> CollectLayers(BaseShader* shader, maxon::BaseArray<BaseShader*>& layers, Int32 depth)
+	{
+		iferr_scope;
+		if (!shader || shader->GetType() != OCT_LAYER || depth >= 8 || layers.GetCount() >= 12)
+			return maxon::OK;
+		const BaseContainer& data = shader->GetDataInstanceRef();
+		const Int32 kind = data.GetInt32(1191, data.GetInt32(1190, 1));
+		if (!kind || !data.GetBool(1194, true))
+			return maxon::OK;
+		if (kind != 2)
+		{
+			layers.Append(shader) iferr_return;
+			return maxon::OK;
+		}
+		for (Int32 i = 0; i < 8; ++i)
+		{
+			CollectLayers(Link(data, 2050 + i), layers, depth + 1) iferr_return;
+		}
+		return maxon::OK;
+	}
+
+	maxon::Result<void> ReadBase(BaseMaterial* material)
 	{
 		iferr_scope;
 		const BaseContainer& data = material->GetDataInstanceRef();
@@ -388,6 +555,7 @@ private:
 			case SPK_PIN_COAT_COLOR: StorePositive(value.constant, 1.0, m.coatColor); break;
 			case SPK_PIN_TRANSMISSION_COLOR: StorePositive(value.constant, 1.0, m.transmissionColor); break;
 			case SPK_PIN_EMISSION: StorePositive(value.constant, 1.0, m.emission); break;
+			case SPK_PIN_MIX_AMOUNT: m.mixAmount = float(maxon::Clamp01(number)); break;
 			case SPK_PIN_METALLIC: m.metallic = float(maxon::Clamp01(number)); break;
 			case SPK_PIN_ROUGHNESS: m.roughness = float(maxon::Clamp01(number)); break;
 			case SPK_PIN_ANISOTROPY: m.anisotropy = float(maxon::ClampValue(number, -1.0, 1.0)); break;
@@ -863,6 +1031,8 @@ private:
 		Filename name = data.GetFilename(1100);
 		if (!name.IsPopulated())
 			name = Filename(data.GetString(1100));
+		if (data.GetInt32(2001) > data.GetInt32(2000) && !name.GetString().Find("<UDIM>"_s, nullptr))
+			name = OctaneFrameName(name, PictureFrame(data, _sync.GetDocument()), 0);
 		Filename path;
 		if (name.IsPopulated() && GenerateTexturePath(_sync.GetDocument()->GetDocumentPath(), name.GetFile(), Filename(), &path))
 			return path;
@@ -1528,6 +1698,7 @@ Bool IsOctaneMaterial(const BaseMaterial* material)
 		case OCT_MIX_MATERIAL:
 		case OCT_PORTAL:
 		case OCT_COMPOSITE:
+		case OCT_LAYERED:
 		case OCT_CLIPPING:
 		case OCT_SHADOW_CATCHER:
 		case OCT_STANDARD_SURFACE:
@@ -1639,30 +1810,7 @@ static Filename GetFrameFile(const BaseContainer& data, const BaseDocument* doc)
 		Int32 frame = doc->GetTime().GetFrame(doc->GetFps()) + data.GetInt32(10012);
 		const Int32 count = last - first + 1;
 		frame = data.GetBool(10032) ? first + ((frame - first) % count + count) % count : maxon::ClampValue(frame, first, last);
-		// The last number of the name counts.
-		const String suffix = name.GetSuffix();
-		Filename plain = name;
-		plain.ClearSuffix();
-		const String text = plain.GetFileString();
-		Int32 end = Int32(text.GetLength());
-		auto digit = [&](Int32 i) { return text[i] >= '0' && text[i] <= '9'; };
-		while (end > 0 && !digit(end - 1))
-			--end;
-		Int32 begin = end;
-		while (begin > 0 && digit(begin - 1))
-			--begin;
-		if (end > begin)
-		{
-			String number = String::IntToString(frame);
-			while (number.GetLength() < maxon::Max(end - begin, data.GetInt32(10015)))
-				number = FormatString("0@", number);
-			String renamed = text.SubStr(0, begin);
-			renamed += number;
-			renamed += text.SubStr(end, text.GetLength() - end);
-			plain.SetFile(Filename(renamed));
-			plain.SetSuffix(suffix);
-			name = plain;
-		}
+		name = OctaneFrameName(name, frame, data.GetInt32(10015));
 	}
 	Filename path;
 	if (name.IsPopulated() && (GenerateTexturePath(doc->GetDocumentPath(), name, Filename(), &path) || GenerateTexturePath(doc->GetDocumentPath(), name.GetFile(), Filename(), &path)))
@@ -1675,9 +1823,11 @@ Bool ReadOctaneVolume(BaseObject* op, OctaneVolume& volume)
 	const BaseDocument* doc = op->GetDocument();
 	const BaseContainer& data = op->GetDataInstanceRef();
 	constexpr Int32 kFile = 2;
-	if (!doc || data.GetInt32(10031, kFile) != kFile)
+	const Bool generated = data.GetInt32(10031, kFile) == 1;
+	if (!doc || (!generated && data.GetInt32(10031, kFile) != kFile))
 		return false;
-	volume.file = GetFrameFile(data, doc);
+	if (!generated)
+		volume.file = GetFrameFile(data, doc);
 	// Millimetre, centimetre, decimetre, metre, .. , inch, foot, yard, furlong, mile.
 	constexpr Float kUnits[] = { 0.1, 1.0, 10.0, 100.0, 1e3, 1e4, 1e5, 2.54, 30.48, 91.44, 20116.8, 160934.4 };
 	volume.unit = kUnits[maxon::ClampValue(data.GetInt32(10011, 4), Int32(1), Int32(SIZEOF(kUnits) / SIZEOF(Float))) - 1];
@@ -1749,7 +1899,7 @@ Bool ReadOctaneVolume(BaseObject* op, OctaneVolume& volume)
 		volume.flame = d.GetFloat(body ? 2021 : 2171, 100.0) / PI * Average(link(d, body ? 2024 : 2170), Vector(kEfficiency)).GetAverage();
 	}
 	volume.flame *= scales[2];
-	return volume.file.IsPopulated() && volume.extinction > 0.0;
+	return (generated || volume.file.IsPopulated()) && volume.extinction > 0.0;
 }
 
 Bool ReadOctaneLight(BaseObject* op, Float area, OctaneLight& light)
@@ -1836,7 +1986,11 @@ Bool ReadOctaneSky(BaseObject* op, OctaneSky& sky)
 		else if (shader->GetType() == OCT_FLOAT)
 			sky.color = Vector(s.GetFloat(1080));
 		else
+		{
 			sky.picture = shader->GetType() == Xbitmap ? GetFilename(shader, BITMAPSHADER_FILENAME) : s.GetFilename(1100);
+			if (shader->GetType() == OCT_IMAGE && s.GetInt32(2001) > s.GetInt32(2000))
+				sky.picture = OctaneFrameName(sky.picture, PictureFrame(s, op->GetDocument()), 0);
+		}
 	}
 	return true;
 }
