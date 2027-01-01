@@ -36,8 +36,6 @@ _COM_SMARTPTR_TYPEDEF(IDWriteFactory, __uuidof(IDWriteFactory));
 _COM_SMARTPTR_TYPEDEF(IDWriteFactory5, __uuidof(IDWriteFactory5));
 _COM_SMARTPTR_TYPEDEF(IDWriteInMemoryFontFileLoader, __uuidof(IDWriteInMemoryFontFileLoader));
 _COM_SMARTPTR_TYPEDEF(IDWriteFontFile, __uuidof(IDWriteFontFile));
-_COM_SMARTPTR_TYPEDEF(IDWriteFontFamily, __uuidof(IDWriteFontFamily));
-_COM_SMARTPTR_TYPEDEF(IDWriteLocalizedStrings, __uuidof(IDWriteLocalizedStrings));
 _COM_SMARTPTR_TYPEDEF(IDWriteFontSet, __uuidof(IDWriteFontSet));
 _COM_SMARTPTR_TYPEDEF(IDWriteFontSetBuilder1, __uuidof(IDWriteFontSetBuilder1));
 _COM_SMARTPTR_TYPEDEF(IDWriteFontCollection1, __uuidof(IDWriteFontCollection1));
@@ -53,7 +51,7 @@ _COM_SMARTPTR_TYPEDEF(IShellItem, __uuidof(IShellItem));
 constexpr UINT kPictureReady = WM_APP + 1;
 enum Command { UPDATE = 1, SAVE, LOOK, COLOUR, PAGE, FILE_, FIT };
 constexpr UINT_PTR kTimer = 1;
-constexpr float kPanel = 364.0f;
+constexpr float kPanel = 340.0f;
 
 const D2D1_COLOR_F kInk = D2D1::ColorF(0x0b0b0b), kPaper = D2D1::ColorF(0xffffff), kHot = D2D1::ColorF(0xff4d00), kQuiet = D2D1::ColorF(0x9a9a96), kEdge = D2D1::ColorF(0x2a2a29),
 	kRaised = D2D1::ColorF(0x1a1a1a);
@@ -130,7 +128,7 @@ public:
 	LRESULT message(UINT id, WPARAM w, LPARAM l);
 
 private:
-	IDWriteFontCollection1Ptr loadFaces();
+	IDWriteFontCollection1Ptr loadFace();
 	void tick();
 	void paint();
 	void panel(float left, float height);
@@ -198,8 +196,8 @@ private:
 	ID2D1HwndRenderTargetPtr target_;
 	ID2D1SolidColorBrushPtr brush_;
 	ID2D1BitmapPtr bitmap_;
-	IDWriteInMemoryFontFileLoaderPtr faces_;
-	IDWriteTextFormatPtr text13_, small11_, display16_;
+	IDWriteInMemoryFontFileLoaderPtr face_;
+	IDWriteTextFormatPtr text13_, button12_, small11_;
 };
 
 std::unique_ptr<Window> g_window;
@@ -214,22 +212,19 @@ LRESULT CALLBACK procedure(HWND window, UINT id, WPARAM w, LPARAM l)
 	return DefWindowProcW(window, id, w, l);
 }
 
-// The faces come with the library and are not installed. Nothing on Windows before 10, 1703: then those of the system do.
-IDWriteFontCollection1Ptr Window::loadFaces()
+// The face comes with the library and is not installed. Nothing on Windows before 10, 1703: then that of the system does.
+IDWriteFontCollection1Ptr Window::loadFace()
 {
 	IDWriteFontCollection1Ptr collection;
 	const IDWriteFactory5Ptr factory = write_;
 	IDWriteFontSetBuilder1Ptr builder;
-	if (!factory || FAILED(factory->CreateInMemoryFontFileLoader(&faces_)) || FAILED(factory->RegisterFontFileLoader(faces_)) || FAILED(factory->CreateFontSetBuilder(&builder)))
+	if (!factory || FAILED(factory->CreateInMemoryFontFileLoader(&face_)) || FAILED(factory->RegisterFontFileLoader(face_)) || FAILED(factory->CreateFontSetBuilder(&builder)))
 		return collection;
-	for (const int id : { 201, 202 })
-	{
-		const HRSRC place = FindResourceW(module_, MAKEINTRESOURCEW(id), RT_RCDATA);
-		const HGLOBAL data = place ? LoadResource(module_, place) : nullptr;
-		IDWriteFontFilePtr file;
-		if (!data || FAILED(faces_->CreateInMemoryFontFileReference(factory, LockResource(data), SizeofResource(module_, place), nullptr, &file)) || FAILED(builder->AddFontFile(file)))
-			return collection;
-	}
+	const HRSRC place = FindResourceW(module_, MAKEINTRESOURCEW(201), RT_RCDATA);
+	const HGLOBAL data = place ? LoadResource(module_, place) : nullptr;
+	IDWriteFontFilePtr file;
+	if (!data || FAILED(face_->CreateInMemoryFontFileReference(factory, LockResource(data), SizeofResource(module_, place), nullptr, &file)) || FAILED(builder->AddFontFile(file)))
+		return collection;
 	IDWriteFontSetPtr set;
 	if (SUCCEEDED(builder->CreateFontSet(&set)))
 		factory->CreateFontCollectionFromFontSet(set, &collection);
@@ -240,21 +235,10 @@ Window::Window(HINSTANCE module) : module_(module)
 {
 	_com_util::CheckError(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, __uuidof(ID2D1Factory), nullptr, reinterpret_cast<void**>(&factory_)));
 	_com_util::CheckError(DWriteCreateFactory(DWRITE_FACTORY_TYPE_ISOLATED, __uuidof(IDWriteFactory), reinterpret_cast<IUnknown**>(&write_)));
-	const IDWriteFontCollection1Ptr own = loadFaces();
-	// The dotted face goes by the name of its only style here.
-	std::wstring dotted = L"Segoe UI";
-	for (UINT32 i = 0; own && i < own->GetFontFamilyCount(); ++i)
-	{
-		IDWriteFontFamilyPtr family;
-		IDWriteLocalizedStringsPtr names;
-		wchar_t name[128];
-		if (SUCCEEDED(static_cast<IDWriteFontCollection*>(own)->GetFontFamily(i, &family)) && SUCCEEDED(family->GetFamilyNames(&names)) && SUCCEEDED(names->GetString(0, name, 128))
-			&& std::wstring_view(name).starts_with(L"Bitcount"))
-			dotted = name;
-	}
-	const auto format = [&](const wchar_t* family, float size, DWRITE_FONT_WEIGHT weight) {
+	const IDWriteFontCollection1Ptr own = loadFace();
+	const auto format = [&](float size) {
 		IDWriteTextFormatPtr f;
-		_com_util::CheckError(write_->CreateTextFormat(own ? family : L"Segoe UI", own, weight, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"en-us", &f));
+		_com_util::CheckError(write_->CreateTextFormat(own ? L"Golos Text" : L"Segoe UI", own, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"en-us", &f));
 		f->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
 		f->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
 		IDWriteInlineObjectPtr dots;
@@ -263,9 +247,9 @@ Window::Window(HINSTANCE module) : module_(module)
 			f->SetTrimming(&trimming, dots);
 		return f;
 	};
-	text13_ = format(L"Golos Text", 13.0f, DWRITE_FONT_WEIGHT_NORMAL);
-	small11_ = format(L"Golos Text", 11.0f, DWRITE_FONT_WEIGHT_NORMAL);
-	display16_ = format(dotted.c_str(), 16.0f, DWRITE_FONT_WEIGHT_MEDIUM);
+	text13_ = format(13.0f);
+	button12_ = format(12.0f);
+	small11_ = format(11.0f);
 }
 
 Window::~Window()
@@ -273,10 +257,10 @@ Window::~Window()
 	renderer.reset();
 	if (handle)
 		DestroyWindow(handle);
-	// The faces lie in the library, which may go next.
-	text13_ = small11_ = display16_ = nullptr;
-	if (const IDWriteFactory5Ptr factory = write_; factory && faces_)
-		factory->UnregisterFontFileLoader(faces_);
+	// The face lies in the library, which may go next.
+	text13_ = button12_ = small11_ = nullptr;
+	if (const IDWriteFactory5Ptr factory = write_; factory && face_)
+		factory->UnregisterFontFileLoader(face_);
 }
 
 // The choices for a document stay on this computer; the files of KOMPAS are never written.
@@ -673,7 +657,7 @@ bool Window::button(const std::wstring& t, const D2D1_RECT_F& r, bool active, bo
 {
 	const bool over = hit(r) && dragging_ == 0;
 	fill(r, active || loud ? kHot : over ? kEdge : kRaised);
-	text(t, r, display16_, active || loud ? kInk : kPaper, DWRITE_TEXT_ALIGNMENT_CENTER);
+	text(t, r, button12_, active || loud ? kInk : kPaper, DWRITE_TEXT_ALIGNMENT_CENTER);
 	if (!over || !pressed_)
 		return false;
 	pressed_ = false;
