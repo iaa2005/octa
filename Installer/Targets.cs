@@ -216,6 +216,10 @@ class KompasTarget : Target
 		var group = document.SelectSingleNode("/Kit_Config/Groups/Group") as XmlElement;
 		if (group == null)
 			throw new IOException("The list of applications of " + Name + " has an unknown form: " + list);
+		// The same library attached by hand would appear twice.
+		foreach (XmlElement other in document.SelectNodes("/Kit_Config/Groups/Group/Application").Cast<XmlElement>().ToArray())
+			if (other.GetAttribute("id") != "Octa" && other.GetAttribute("path").EndsWith("\\" + Library, StringComparison.OrdinalIgnoreCase))
+				other.ParentNode.RemoveChild(other);
 		var entry = Entry(document);
 		if (entry == null)
 		{

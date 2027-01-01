@@ -4,6 +4,10 @@
 #include "SdfLibrary.h"
 #include "osl/OslCompiler.h"
 
+#if defined(_WIN32)
+#include <windows.h>
+#endif
+
 #include <slang/slang-com-ptr.h>
 #include <slang/slang.h>
 
@@ -534,6 +538,20 @@ GraphProgram ShaderGraphCompiler::compileSolids(const std::map<uint32_t, std::st
 	return program;
 }
 
+// The compiler lies next to the engine, where Windows does not look by itself when another program is the host.
+static void loadCompiler()
+{
+#if defined(_WIN32)
+	HMODULE engine = nullptr;
+	wchar_t path[32768];
+	GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<const wchar_t*>(&loadCompiler), &engine);
+	const DWORD length = GetModuleFileNameW(engine, path, DWORD(std::size(path)));
+	const std::wstring file = std::wstring(path, length).substr(0, std::wstring_view(path, length).rfind(L'\\') + 1) + L"slang-compiler.dll";
+	if (!LoadLibraryExW(file.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH))
+		throw Error(SPK_ERROR_INTERNAL, "node graph: slang-compiler.dll next to the engine cannot be loaded, error " + std::to_string(GetLastError()));
+#endif
+}
+
 GraphProgram ShaderGraphCompiler::build(const std::string& body)
 {
 	auto check = [](SlangResult result, const char* what, ISlangBlob* diagnostics) {
@@ -541,7 +559,10 @@ GraphProgram ShaderGraphCompiler::build(const std::string& body)
 			throw Error(SPK_ERROR_INTERNAL, std::string("node graph: ") + what + " failed: " + text(diagnostics));
 	};
 	if (!impl_->global)
-		check(slang::createGlobalSession(impl_->global.writeRef()), "starting Slang", nullptr);
+	{
+		loadCompiler();
+			check(slang::createGlobalSession(impl_->global.writeRef()), "starting Slang", nullptr);
+	}
 
 	const std::string code = library(kGraphLibrary) + "\n" + body;
 

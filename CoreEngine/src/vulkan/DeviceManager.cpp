@@ -410,7 +410,8 @@ Device::Device(std::shared_ptr<DeviceManager> manager, const GpuInfo& gpu, bool 
 		maxAnisotropy_ = std::min(properties.properties.limits.maxSamplerAnisotropy, 16.0f);
 		maxTextures_ = std::min({ properties.properties.limits.maxPerStageDescriptorSampledImages,
 			properties.properties.limits.maxPerStageDescriptorSamplers,
-			properties.properties.limits.maxDescriptorSetSampledImages, 65536u });
+			properties.properties.limits.maxDescriptorSetSampledImages, properties.properties.limits.maxDescriptorSetSamplers,
+			properties.properties.limits.maxPerStageResources - 1, 65536u });
 
 		allocator_ = std::make_unique<MemoryAllocator>(gpu.handle, device_, limits.maxMemoryAllocationSize);
 

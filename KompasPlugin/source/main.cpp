@@ -1,5 +1,8 @@
 // The library KOMPAS-3D loads: octa.rtw. The number of its name and menu is that of the resources.
+#include "guard.h"
 #include "window.h"
+
+#include <comdef.h>
 
 #include <cstdio>
 #include <cstdlib>
@@ -52,10 +55,36 @@ static void runScript()
 	fclose(file);
 }
 
+static void open(void*)
+{
+	std::string problem;
+	try
+	{
+		octa::showWindow(g_module);
+		return;
+	}
+	catch (const _com_error& e)
+	{
+		char code[16];
+		snprintf(code, sizeof(code), "%08lX", static_cast<unsigned long>(e.Error()));
+		problem = std::string("Windows or KOMPAS refused with ") + code;
+	}
+	catch (const std::exception& e)
+	{
+		problem = e.what();
+	}
+	octa::writeLog("the window did not open: " + problem);
+	MessageBoxA(GetActiveWindow(), ("The Live Viewer did not open.\n\n" + problem).c_str(), "Octa", MB_ICONERROR);
+}
+
 extern "C" __declspec(dllexport) void WINAPI LIBRARYENTRY(unsigned int command)
 {
 	if (command == 1)
-		octa::showWindow(g_module);
+	{
+		octa::writeLog("Octa " OCTA_VERSION ", opening the Live Viewer");
+		if (const unsigned long fault = octa::guarded("the start of the Live Viewer", open, nullptr))
+			MessageBoxA(GetActiveWindow(), octa::faultText(fault).c_str(), "Octa", MB_ICONERROR);
+	}
 	else if (command == 2)
 		runScript();
 }

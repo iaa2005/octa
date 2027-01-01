@@ -116,6 +116,8 @@ Reconstructed from `benchmark.orbx` of OctaneBench 2025.2.1. Type numbers and in
 - **Units.** KOMPAS has millimetres and z up, the scene centimetres and y up. The camera follows from three pick rays.
 - **Materials** come from the model: the name of the material of a part and its colour decide the look. A metal is shown bare only when its colour is a middle grey, because KOMPAS gives a default steel to every part, painted or not.
 - **Settings** of parts, light, camera and picture are kept per document in `%LOCALAPPDATA%\Octa\KOMPAS`. The files of KOMPAS are never changed.
+- **Faults stay inside.** `guard.cpp` catches faults of the graphics driver in the render thread and while the window opens. The window then shows the code, `%LOCALAPPDATA%\Octa\kompas.log` names the module and the place, and `kompas-crash.dmp` holds the threads.
+- **Own runtime.** The engine and `octa.rtw` link the C++ runtime statically, since an older shared one breaks `std::mutex` of newer compilers. Only `slang-compiler.dll` still needs the shared one; without it materials lose their nodes and rendering goes on.
 - **Registration.** KOMPAS lists its libraries in `%APPDATA%\ASCON\KOMPAS-3D\<version>\<program>.kit.config` and writes the list again when it closes. `Installer/Targets.cs` adds Octa there while KOMPAS is not running and keeps a copy of the first list as `.before-octa`. `octa.xml` next to the library describes the button for the ribbon.
 
 ## Octane data in .c4d files
@@ -135,6 +137,7 @@ How the values are meant was measured: eight scenes of several artists were rend
 | Noise | bounded S-curve around one half (approximate), then gamma. For bump the contrast scales slopes without clipping |
 | Turbulence as relief | without a projection, 16 waves across the mesh and about 8 cm high (fitted to one scene) |
 | White of old documents | a flat spectrum: lamps given by temperature turn bluish, (0.80, 1.05, 1.10) at 6500 K |
+| Nishita sky | textbook numbers: haze of 21e-6 per metre at turbidity 2.2, no ozone, sun and sky in their natural proportion |
 | Nested dielectrics | since version 2020; without the setting every transparent surface borders on air |
 | Fake Shadows | light samples and paths from matte surfaces go straight through, tinted by the transmission at every surface |
 | Direct lighting | lights found through glass after a matte surface do not count, so glass without Fake Shadows casts dark shadows |

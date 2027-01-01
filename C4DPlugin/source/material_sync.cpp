@@ -433,7 +433,7 @@ maxon::Result<UInt32> MaterialSync::GetIes(const Filename& name, Float& candela)
 	return texture.id;
 }
 
-maxon::Result<Bool> MaterialSync::SampleShader(BaseShader* shader, Bool data, Int32 size, maxon::BaseArray<float>& pixels)
+maxon::Result<Bool> MaterialSync::SampleShader(BaseShader* shader, Bool data, Int32 size, maxon::BaseArray<float>& pixels, Bool sharp)
 {
 	iferr_scope;
 	pixels.Resize(Int(size) * size * 4) iferr_return;
@@ -446,7 +446,8 @@ maxon::Result<Bool> MaterialSync::SampleShader(BaseShader* shader, Bool data, In
 	channel.t = _doc->GetTime().Get();
 	channel.texflag = 0;
 	channel.n = Vector(0, 0, 1);
-	channel.d = Vector(1.0 / size, 1.0 / size, 0);
+	// Noises leave out what is finer than this. Heights keep it, the grain of a ground is in there.
+	channel.d = sharp ? Vector(0.0) : Vector(1.0 / size, 1.0 / size, 0);
 	for (Int32 y = 0; y < size; ++y)
 	{
 		for (Int32 x = 0; x < size; ++x)
@@ -740,7 +741,7 @@ maxon::Result<void> MaterialSync::LoadShaderHeights(BaseShader* shader, Displace
 	if (FindHeights(key, target))
 		return maxon::OK;
 	maxon::BaseArray<float> pixels;
-	const Bool sampled = SampleShader(shader, true, size, pixels) iferr_return;
+	const Bool sampled = SampleShader(shader, true, size, pixels, true) iferr_return;
 	if (!sampled)
 		return maxon::OK;
 	if (!_engine)

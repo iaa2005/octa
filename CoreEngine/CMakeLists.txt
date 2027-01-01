@@ -72,7 +72,9 @@ spektra_embed_slang(spektra_engine SdfLibrary.h kSdfLibrary shaders/Sdf.slang sh
 
 find_library(SPEKTRA_SLANG_LIBRARY NAMES slang-compiler slang HINTS ENV VULKAN_SDK PATH_SUFFIXES Lib lib REQUIRED)
 if(WIN32)
-	target_link_libraries(spektra_engine PRIVATE windowscodecs ole32)
+	target_link_libraries(spektra_engine PRIVATE windowscodecs ole32 delayimp)
+	# Only needed for node materials and OSL.
+	target_link_options(spektra_engine PRIVATE /DELAYLOAD:slang-compiler.dll)
 	find_file(SPEKTRA_SLANG_RUNTIME slang-compiler.dll HINTS ENV VULKAN_SDK PATH_SUFFIXES Bin REQUIRED)
 	add_custom_command(TARGET spektra_engine POST_BUILD
 		COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${SPEKTRA_SLANG_RUNTIME}" "$<TARGET_FILE_DIR:spektra_engine>")

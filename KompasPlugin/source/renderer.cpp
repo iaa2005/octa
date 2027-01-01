@@ -1,5 +1,7 @@
 #include "renderer.h"
 
+#include "guard.h"
+
 #include <windows.h>
 
 #include <algorithm>
@@ -110,7 +112,7 @@ uint8_t encode(float v)
 
 } // namespace
 
-Renderer::Renderer(std::function<void()> changed) : changed_(std::move(changed)), oidn_(findDenoiser()), thread_([this] { run(); }) {}
+Renderer::Renderer(std::function<void()> changed) : changed_(std::move(changed)), oidn_(findDenoiser()), thread_([this] { start(); }) {}
 
 Renderer::~Renderer()
 {
@@ -226,6 +228,19 @@ std::string Renderer::error()
 	return error_;
 }
 
+void Renderer::start()
+{
+	const unsigned long fault = guarded("the render thread", [](void* self) { static_cast<Renderer*>(self)->run(); }, this);
+	if (!fault)
+		return;
+	// The engine is left as it is: closing it could fail again.
+	engine_ = nullptr;
+	const std::unique_lock lock(mutex_, std::try_to_lock);
+	if (lock.owns_lock())
+		error_ = faultText(fault);
+	changed_();
+}
+
 void Renderer::run()
 {
 	spkEngine engine = nullptr;
@@ -236,12 +251,15 @@ void Renderer::run()
 		desc.background = 1;
 		const std::string cache = cacheFile();
 		desc.pipelineCacheFile = cache.empty() ? nullptr : cache.c_str();
+		desc.log = [](int isError, const char* message, void*) { writeLog(std::string(isError ? "engine error: " : "engine: ") + message); };
+		writeLog("starting the engine");
 		if (spkCreateEngine(&desc, &engine) != SPK_OK)
 			throw std::runtime_error(spkGetLastError());
+		writeLog("the engine is ready");
 		spkSetInteractive(engine, 1, 0.012);
 		engine_ = engine;
 		SceneBuilder scene(engine);
-		bool ready = false, moving = false, partial = false;
+		bool ready = false, moving = false, partial = false, first = true;
 		uint32_t samples = 0;
 		double lastChange = 0.0, shown = 0.0, interval = 0.0, speed = 0.0, polished = 0.0;
 		Options options;
@@ -326,6 +344,8 @@ void Renderer::run()
 			}
 			if (samples >= limit && !partial && !(samples == 0))
 				continue;
+			if (first)
+				writeLog("first picture, " + std::to_string(shownWidth_) + " x " + std::to_string(shownHeight_));
 			const double start = now();
 			const spkResult result = spkRender(engine, 1);
 			if (result == SPK_CANCELLED)
@@ -337,6 +357,8 @@ void Renderer::run()
 				throw std::runtime_error(spkGetLastError());
 			partial = false;
 			++samples;
+			if (std::exchange(first, false))
+				writeLog("first picture done");
 			const double took = now() - start;
 			speed = double(shownWidth_) * shownHeight_ / 1e6 / std::max(took, 1e-4);
 			// The better denoiser takes a while, so it only works at doublings of the samples.
@@ -360,6 +382,7 @@ void Renderer::run()
 	}
 	catch (const std::exception& e)
 	{
+		writeLog(std::string("error: ") + e.what());
 		{
 			std::lock_guard lock(mutex_);
 			error_ = e.what();

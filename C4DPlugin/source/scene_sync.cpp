@@ -398,7 +398,7 @@ maxon::Result<void> SceneSync::Walk(BaseObject* first, const Context& parent, Bo
 		{
 			Walk(deformed, inner, true) iferr_return;
 		}
-		else if (op->IsInstanceOf(Osphere) && cache && cache->GetBit(BIT_CONTROLOBJECT))
+		else if (op->IsInstanceOf(Osphere) && cache && cache->GetBit(BIT_CONTROLOBJECT) && !op->GetBit(BIT_CONTROLOBJECT) && GetInt(op, PRIM_SPHERE_PERFECT, 1))
 		{
 			// "Render Perfect": the polygons are only meant for the viewport.
 			if (context.visible)
@@ -1805,10 +1805,13 @@ maxon::Result<void> SceneSync::SendEnvironment()
 	if (_hasOctaneDaylight)
 	{
 		// Measured on finished pictures: next to the sun, the sky of Octane is far brighter than a real one.
-		// The physical models follow the shadows and the grazing highlights of a rocky ground.
-		d.sunIntensity = float(_options.sunPower * (_octaneDaylight.physical ? 3.3 : 0.45));
-		d.skyIntensity = _octaneDaylight.physical ? 8.3f : 3.2f;
-		d.turbidity = float(_octaneDaylight.turbidity);
+		// The physical models are the textbook ones: sun and sky in their natural proportion, haze of 21e-6 per metre, no ozone.
+		const Bool physical = _octaneDaylight.physical;
+		d.sunIntensity = float(_options.sunPower * (physical ? 3.3 : 0.45));
+		d.skyIntensity = physical ? 3.3f : 3.2f;
+		d.turbidity = float(_octaneDaylight.turbidity * (physical ? 5.25 : 1.0));
+		if (physical)
+			d.ozone = 0.0f;
 		d.power = float(_octaneDaylight.power);
 		d.sunSize = float(_octaneDaylight.sunSize);
 		if (!_octaneDaylight.physical)

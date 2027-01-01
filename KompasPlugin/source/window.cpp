@@ -1,5 +1,7 @@
 #include "window.h"
 
+#include "guard.h"
+
 #include "kompas_api.h"
 #include "renderer.h"
 
@@ -1111,6 +1113,11 @@ LRESULT Window::message(UINT id, WPARAM w, LPARAM l)
 		reading_ = false;
 		return 0;
 	}
+	catch (const std::exception& e)
+	{
+		writeLog("window message " + std::to_string(id) + ": " + e.what());
+		return 0;
+	}
 	return DefWindowProcW(handle, id, w, l);
 }
 
@@ -1143,7 +1150,17 @@ void showWindow(HINSTANCE module)
 	g_window->renderer->setOptions(g_window->options);
 	SendMessageW(handle, WM_SIZE, 0, 0);
 	ShowWindow(handle, SW_SHOW);
-	g_window->update();
+	try
+	{
+		g_window->update();
+	}
+	catch (const _com_error& e)
+	{
+		// No document yet, or KOMPAS is busy: the timer looks again.
+		char code[16];
+		snprintf(code, sizeof(code), "%08lX", static_cast<unsigned long>(e.Error()));
+		writeLog(std::string("the model could not be read at once: ") + code);
+	}
 	SetTimer(handle, kTimer, 30, nullptr);
 }
 

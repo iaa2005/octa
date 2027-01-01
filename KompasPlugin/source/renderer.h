@@ -47,6 +47,7 @@ public:
 	std::string error();
 
 private:
+	void start();
 	void run();
 	void develop(SceneBuilder& scene, bool final);
 	void wake();

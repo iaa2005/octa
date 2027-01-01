@@ -328,6 +328,8 @@ class Ghost : FrameworkElement
 	static readonly Geometry Outline = Geometry.Parse("M445.6 264A55.6 55.6 0 0 0 342 236.2L308.3 295A16.2 16.2 0 0 0 322.3 319.6H337C346 319.6 349.8 325 351.6 333L353.2 340A17 17 0 0 0 382 349.6L391 340.8C397 335 404 335 410.5 338.8L421.5 345.6A15.6 15.6 0 0 0 445.6 332Z");
 	const string Ramp = " .:/>10";
 	readonly FormattedText[] letters = new FormattedText[Ramp.Length];
+	// Windows can switch animations off; /still does the same for a test.
+	static readonly bool Moves = SystemParameters.ClientAreaAnimation && !Environment.CommandLine.Contains("/still");
 	readonly Random random = new Random(7);
 	readonly Stopwatch clock = Stopwatch.StartNew();
 	readonly List<double[]> cells = new List<double[]>();
@@ -337,7 +339,7 @@ class Ghost : FrameworkElement
 	public Ghost()
 	{
 		var timer = new DispatcherTimer(TimeSpan.FromMilliseconds(45), DispatcherPriority.Background, (s, e) => InvalidateVisual(), Dispatcher);
-		timer.IsEnabled = SystemParameters.ClientAreaAnimation;
+		timer.IsEnabled = Moves;
 	}
 
 	public void LookAt(Point p)
@@ -368,11 +370,13 @@ class Ghost : FrameworkElement
 	{
 		base.OnRenderSizeChanged(info);
 		Prepare();
+		// Without animation nothing else asks for a picture, and the first one is drawn before there is a size.
+		InvalidateVisual();
 	}
 
 	protected override void OnRender(DrawingContext context)
 	{
-		double t = SystemParameters.ClientAreaAnimation ? clock.Elapsed.TotalSeconds : 9.0;
+		double t = Moves ? clock.Elapsed.TotalSeconds : 9.0;
 		double phase = t % 5.2, blink = phase < 0.18 && t > 1 ? Math.Max(0.08, Math.Abs(phase - 0.09) / 0.09) : 1.0;
 		foreach (var c in cells)
 		{

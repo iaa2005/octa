@@ -326,7 +326,29 @@ def camera_tag():
     check("bloom spreads light", glow.at(28, 32)[1] > 0.02, glow.at(28, 32)[1])
 
 
-for test in (lights, sky, textures, instances, curves, volumes, openvdb, volume_builder, motion, object_tag, camera_tag):
+def generators():
+    # A sphere that a generator works on is not drawn itself, "Render Perfect" or not.
+    doc = document()
+    camera(doc, (0, 0, -300), parallel_width=200)
+    glow = material(doc, None, MATERIAL_USE_COLOR=False, MATERIAL_USE_LUMINANCE=True)
+    cut = add(doc, c4d.Oboole, m=glow)
+    cut[c4d.BOOLEOBJECT_TYPE] = c4d.BOOLEOBJECT_TYPE_SUBTRACT
+    ball, box = c4d.BaseObject(c4d.Osphere), c4d.BaseObject(c4d.Ocube)
+    ball[c4d.PRIM_SPHERE_RAD] = 60.0
+    box[c4d.PRIM_CUBE_LEN] = c4d.Vector(200)
+    box.SetRelPos(c4d.Vector(100, 0, 0))
+    box.InsertUnder(cut)
+    ball.InsertUnder(cut)
+    for perfect in (True, False):
+        ball[c4d.PRIM_SPHERE_PERFECT] = perfect
+        ball.Message(c4d.MSG_UPDATE)
+        name = "perfect" if perfect else "faceted"
+        picture = render(doc)
+        near("half of a %s sphere is left" % name, picture.mean(20, 28, 28, 36)[1], 1.0, 0.01)
+        near("the %s sphere itself is hidden" % name, picture.mean(36, 28, 44, 36)[1], 0.0, 1e-6)
+
+
+for test in (lights, sky, textures, instances, curves, volumes, openvdb, volume_builder, motion, object_tag, camera_tag, generators):
     print("[%s]" % test.__name__)
     try:
         test()
