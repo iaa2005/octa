@@ -105,6 +105,17 @@ Reconstructed from `benchmark.orbx` of OctaneBench 2025.2.1. Type numbers and in
 - Without a counterpart in the file, and therefore grey: Triplanar, Checks, UV, Polygon Side, Instance Color, Range and Weight, W Coordinate.
 - Point lights are exported as small glowing spheres, spots and IES lose their direction. Curves and volumes are skipped. The console reports every loss.
 
+## KOMPAS-3D
+
+`KompasPlugin` builds `octa.rtw`, a library that KOMPAS-3D loads into its own process. Configure with `-DOCTA_KOMPAS_SDK=<SDK folder of KOMPAS>`.
+
+- **Inside, not beside.** `kompas_model.cpp` reads parts, meshes, colours and the view through the automation interfaces. In the process of KOMPAS an assembly of 278 parts takes 1.5 s; the same calls from another program took minutes.
+- **Yes is 1.** Inside the process logical results come as 1, from outside as -1. Never compare with `VARIANT_TRUE`.
+- **Fineness.** `SetFacetSag` and `SetFacetAngle` control the meshes. `SetFacetSize(1)` cuts every face into millimetres and fills the memory.
+- **Threads.** KOMPAS answers in its main thread only, where the window lives. Reading goes on in portions of a timer, rendering in a thread of its own.
+- **Units.** KOMPAS has millimetres and z up, the scene centimetres and y up. The camera follows from three pick rays.
+- **Materials** are guessed from colour, specularity and shininess; what the user chooses is kept per colour in `%LOCALAPPDATA%\Octa\kompas-looks.txt`.
+
 ## Octane data in .c4d files
 
 Cinema 4D keeps the parameters of plugins it does not have. `octane_document.cpp` reads them by number: the materials (1029501 and the separate mix, composite, portal, clipping and shadow catcher types), their textures, and the tags of lights (1029526), sky (1029643), daylight (1029754) and camera (1029524). OTOY does not document the numbers. They come from comparing scenes and from the open [renderEngine](https://github.com/DunHouGo/renderEngine) wrapper.

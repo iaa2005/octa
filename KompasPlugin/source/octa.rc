@@ -1,0 +1,15 @@
+#include <windows.h>
+
+101 ICON "../../Installer/octa.ico"
+
+LANGUAGE LANG_NEUTRAL, SUBLANG_NEUTRAL
+
+100 MENU
+BEGIN
+	MENUITEM "Live Viewer", 1
+END
+
+STRINGTABLE
+BEGIN
+	100 "Octa"
+END
