@@ -68,37 +68,60 @@ public:
 		// Texels finer than the triangles would only alias.
 		while (d.levelOfDetail > 0 && width_ > 1 && height_ > 1 && std::max(width_, height_) >= int(d.levelOfDetail) * 2)
 		{
-			const int w = width_ / 2, h = height_ / 2;
-			std::vector<float> half(size_t(w) * size_t(h));
-			for (int y = 0; y < h; ++y)
-				for (int x = 0; x < w; ++x)
-					half[size_t(y) * size_t(w) + size_t(x)] = 0.25f * (texel(2 * x, 2 * y) + texel(2 * x + 1, 2 * y) + texel(2 * x, 2 * y + 1) + texel(2 * x + 1, 2 * y + 1));
-			values_ = std::move(half);
-			width_ = w;
-			height_ = h;
+			halve(values_, width_, height_, values_);
+			width_ /= 2;
+			height_ /= 2;
+		}
+		levels_.push_back({ std::move(values_), width_, height_ });
+		while (levels_.back().width > 1 && levels_.back().height > 1)
+		{
+			const Level& fine = levels_.back();
+			Level half{ {}, fine.width / 2, fine.height / 2 };
+			halve(fine.values, fine.width, fine.height, half.values);
+			levels_.push_back(std::move(half));
 		}
 	}
 
-	// Distance along the normal at a texture coordinate, with the placement of image nodes.
-	float at(float u, float v) const
+	// Distance along the normal at a texture coordinate, with the placement of image nodes, averaged over what the
+	// point stands for.
+	float at(float u, float v, float footprint) const
 	{
+		const float texels = footprint * float(std::max(levels_[0].width, levels_[0].height));
+		const Level& level = levels_[std::min(size_t(std::max(std::log2(std::max(texels, 1.0f)), 0.0f)), levels_.size() - 1)];
 		const float x = u - 0.5f, y = v - 0.5f, c = std::cos(d_.rotation), s = std::sin(d_.rotation);
 		const float px = (c * x - s * y) * d_.scale[0] + 0.5f + d_.offset[0], py = (s * x + c * y) * d_.scale[1] + 0.5f + d_.offset[1];
-		const float fx = px * float(width_) - 0.5f, fy = py * float(height_) - 0.5f;
+		const float fx = px * float(level.width) - 0.5f, fy = py * float(level.height) - 0.5f;
 		const float x0 = std::floor(fx), y0 = std::floor(fy), tx = fx - x0, ty = fy - y0;
 		const int ix = int(x0), iy = int(y0);
-		const float value = (wrapped(ix, iy) * (1 - tx) + wrapped(ix + 1, iy) * tx) * (1 - ty) + (wrapped(ix, iy + 1) * (1 - tx) + wrapped(ix + 1, iy + 1) * tx) * ty;
+		const float value = (wrapped(level, ix, iy) * (1 - tx) + wrapped(level, ix + 1, iy) * tx) * (1 - ty)
+			+ (wrapped(level, ix, iy + 1) * (1 - tx) + wrapped(level, ix + 1, iy + 1) * tx) * ty;
 		return ((d_.invert ? 1.0f - value : value) - d_.midLevel) * d_.height3d;
 	}
 
 private:
-	float texel(int x, int y) const { return values_[size_t(y) * size_t(width_) + size_t(x)]; }
-	float wrapped(int x, int y) const
+	struct Level
+	{
+		std::vector<float> values;
+		int width, height;
+	};
+
+	static void halve(const std::vector<float>& source, int width, int height, std::vector<float>& target)
+	{
+		const int w = width / 2, h = height / 2;
+		std::vector<float> half(size_t(w) * size_t(h));
+		auto texel = [&](int x, int y) { return source[size_t(y) * size_t(width) + size_t(x)]; };
+		for (int y = 0; y < h; ++y)
+			for (int x = 0; x < w; ++x)
+				half[size_t(y) * size_t(w) + size_t(x)] = 0.25f * (texel(2 * x, 2 * y) + texel(2 * x + 1, 2 * y) + texel(2 * x, 2 * y + 1) + texel(2 * x + 1, 2 * y + 1));
+		target = std::move(half);
+	}
+
+	float wrapped(const Level& level, int x, int y) const
 	{
 		bool inside = true;
-		x = wrap(x, width_, inside);
-		y = wrap(y, height_, inside);
-		return inside ? texel(x, y) : 0.0f;
+		x = wrap(x, level.width, inside);
+		y = wrap(y, level.height, inside);
+		return inside ? level.values[size_t(y) * size_t(level.width) + size_t(x)] : 0.0f;
 	}
 	int wrap(int i, int n, bool& inside) const
 	{
@@ -119,7 +142,8 @@ private:
 
 	const spkDisplacement& d_;
 	int width_, height_;
-	std::vector<float> values_;
+	std::vector<float> values_;     // only while the levels are built
+	std::vector<Level> levels_;     // each half as fine as the one before
 };
 
 uint64_t edgeKey(uint32_t a, uint32_t b) { return a < b ? uint64_t(a) << 32 | b : uint64_t(b) << 32 | a; }
@@ -137,9 +161,42 @@ Corner middle(const Corner& a, const Corner& b, uint32_t vertex)
 	return { vertex, normalized(a.normal + b.normal, a.normal), 0.5f * (a.u + b.u), 0.5f * (a.v + b.v) };
 }
 
-// Splits every edge whose texture length exceeds a texel. Edges are judged as a whole, so
+// How many pixels long an edge looks. Judged by its ends and its middle alone, so both sides of it agree.
+class PixelLength
+{
+public:
+	explicit PixelLength(const spkDisplacementView& view) : v_(view) { }
+
+	float operator()(const Vec3& a, const Vec3& b) const
+	{
+		constexpr float beyond = 8.0f;      // coarser out of the picture
+		const Vec3 edge = b - a, m = (a + b) * 0.5f;
+		const float* t = v_.toCamera;
+		const Vec3 p = { t[0] * m.x + t[1] * m.y + t[2] * m.z + t[3], t[4] * m.x + t[5] * m.y + t[6] * m.z + t[7], t[8] * m.x + t[9] * m.y + t[10] * m.z + t[11] };
+		const Vec3 e = { t[0] * edge.x + t[1] * edge.y + t[2] * edge.z, t[4] * edge.x + t[5] * edge.y + t[6] * edge.z, t[8] * edge.x + t[9] * edge.y + t[10] * edge.z };
+		const float length = std::sqrt(dot(e, e));
+		// The nearest the edge can come.
+		const float distance = v_.orthographic ? 1.0f : std::max(std::sqrt(dot(p, p)) - 0.5f * length, 0.05f * length);
+		float pixels = length / std::max(v_.pixel * distance, 1e-12f);
+		if (v_.left < v_.right)
+		{
+			const float depth = v_.orthographic ? 1.0f : std::max(p.z, 0.0f) + length;
+			const float margin = length + 0.05f * depth * (v_.right - v_.left);
+			if (p.x < v_.left * depth - margin || p.x > v_.right * depth + margin || p.y < v_.bottom * depth - margin || p.y > v_.top * depth + margin
+				|| p.z + length < 0.0f)
+				pixels /= beyond;
+		}
+		return pixels;
+	}
+
+private:
+	const spkDisplacementView& v_;
+};
+
+// Splits every edge whose texture length exceeds a texel and, with a view, that is longer than a pixel. Edges are judged as a whole, so
 // neighbours always agree and no gaps can open.
-bool refine(std::vector<Vec3>& points, std::vector<Triangle>& triangles, const spkDisplacement* const* slots, uint32_t slotCount, uint32_t maxTriangles)
+bool refine(std::vector<Vec3>& points, std::vector<Triangle>& triangles, const spkDisplacement* const* slots, uint32_t slotCount, uint32_t maxTriangles,
+	const spkDisplacementView* view)
 {
 	auto lengths = [&](const Triangle& t) {
 		std::array<float, 3> result{};
@@ -152,10 +209,12 @@ bool refine(std::vector<Vec3>& points, std::vector<Triangle>& triangles, const s
 					continue;       // no edge, as at the poles of a sphere
 				const float du = (a.u - b.u) * d->scale[0], dv = (a.v - b.v) * d->scale[1];
 				result[i] = std::sqrt(du * du + dv * dv) * float(d->levelOfDetail);
+				if (view && result[i] > 1.0f)
+					result[i] = std::min(result[i], PixelLength(*view)(points[a.vertex], points[b.vertex]));
 			}
 		return result;
 	};
-	for (int pass = 0; pass < 16; ++pass)
+	for (int pass = 0; pass < 20; ++pass)
 	{
 		// Count requests before building a potentially huge edge table. Each
 		// requested side costs at least one triangle, including shared edges.
@@ -267,7 +326,8 @@ bool refine(std::vector<Vec3>& points, std::vector<Triangle>& triangles, const s
 
 } // namespace
 
-DisplacedMesh displaceMesh(const spkMeshDesc& mesh, const spkDisplacement* const* slots, uint32_t slotCount, uint32_t maxTriangles)
+DisplacedMesh displaceMesh(const spkMeshDesc& mesh, const spkDisplacement* const* slots, uint32_t slotCount, uint32_t maxTriangles,
+	const spkDisplacementView* view)
 {
 	auto require = [](bool condition, const char* message) {
 		if (!condition)
@@ -329,20 +389,35 @@ DisplacedMesh displaceMesh(const spkMeshDesc& mesh, const spkDisplacement* const
 	std::erase_if(triangles, [](const Triangle& t) { return t.c[0].vertex == t.c[1].vertex || t.c[1].vertex == t.c[2].vertex || t.c[2].vertex == t.c[0].vertex; });
 
 	DisplacedMesh result;
-	result.limited = refine(points, triangles, slots, slotCount, std::max(maxTriangles, mesh.triangleCount));
+	result.limited = refine(points, triangles, slots, slotCount, std::max(maxTriangles, mesh.triangleCount), view);
 
 	// Every point gets one direction and one height: the averages over its corners. That keeps
 	// hard edges and texture seams closed.
 	std::vector<Vec3> direction(points.size());
 	std::vector<double> height(points.size(), 0.0);
 	std::vector<uint32_t> count(points.size(), 0);
+	// The distance to the neighbours in the texture.
+	std::vector<float> reach(points.size(), 0.0f);
+	std::vector<uint32_t> neighbours(points.size(), 0);
+	for (const Triangle& t : triangles)
+		if (const spkDisplacement* d = t.slot < slotCount ? slots[t.slot] : nullptr)
+			for (int i = 0; i < 3; ++i)
+			{
+				const Corner &a = t.c[i], &b = t.c[(i + 1) % 3];
+				const float length = std::hypot((a.u - b.u) * d->scale[0], (a.v - b.v) * d->scale[1]);
+				for (const uint32_t vertex : { a.vertex, b.vertex })
+				{
+					reach[vertex] += length;
+					++neighbours[vertex];
+				}
+			}
 	for (const Triangle& t : triangles)
 	{
 		const HeightMap* map = t.slot < slotCount ? maps[t.slot].get() : nullptr;
 		for (const Corner& c : t.c)
 		{
 			direction[c.vertex] += c.normal;
-			height[c.vertex] += map ? map->at(c.u, c.v) : 0.0f;
+			height[c.vertex] += map ? map->at(c.u, c.v, slots[t.slot]->levelOfDetail && neighbours[c.vertex] ? reach[c.vertex] / float(neighbours[c.vertex]) : 0.0f) : 0.0f;
 			++count[c.vertex];
 		}
 	}

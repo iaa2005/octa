@@ -798,6 +798,15 @@ private:
 		}
 		else
 			color *= kEfficiency;
+		// The distribution multiplies the light; pictures and photometric files are not read.
+		if (const BaseShader* distribution = Link(data, body ? 2023 : 2172))
+		{
+			const BaseContainer& d = distribution->GetDataInstanceRef();
+			if (distribution->GetType() == OCT_RGB)
+				color *= Linear(d.GetVector(1200));
+			else if (distribution->GetType() == OCT_FLOAT)
+				color *= d.GetFloat(1080);
+		}
 		StorePositive(color, power, m.emission);
 		// Light that is not visible on diffuse surfaces.
 		if (!data.GetBool(body ? 2028 : 2177, true))

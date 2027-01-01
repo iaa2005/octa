@@ -120,6 +120,8 @@ How the values are meant was measured: eight scenes of several artists were rend
 | Bump maps | a white picture stands for a centimetre, procedural patterns for a tenth of that |
 | Noise | contrast around one half, then gamma |
 | Displacement | black stays in place; an inverted picture pushes inwards |
+| Projection of the texture tag | box, flat, cylinder and sphere as Cinema 4D projects them, also from a tag on a parent |
+| Distribution of emission | a constant colour multiplies the light; pictures and photometric files are not read |
 | Rough reflections | between GGX and the strength of a smooth surface (`SPK_MATERIAL_CLEAR_GRAZING`), so brighter at grazing angles |
 | Lamps with a light tag | power / π, per square metre (surface brightness) or for the whole lamp; invisible lamps show in reflections with the sky behind them |
 | Black bodies on materials | 4.5 % of the power unless a texture says otherwise, per square metre or for the whole surface; the colours are those of a black body |
@@ -137,7 +139,7 @@ Known gaps: volumes from VDB files, hair and standard surface materials, the coa
 ## Mix Material and relief
 
 - A ray chooses one of the two materials at random, with the probability Amount. Up to eight levels can be nested.
-- Displacement subdivides the mesh before rendering and moves points along the normals, up to 8 million triangles per object. It needs UVs. Procedural nodes are first drawn into a 1024² map. Relief of materials inside a Mix is ignored, the relief of the Mix itself is used.
+- Displacement subdivides the mesh before rendering and moves points along the normals, up to 8 million triangles per object. Edges are split until they are as short as a texel or as a pixel of the picture, and out of the picture eight pixels. The Live Viewer does it again when the camera comes or goes by about a half. With motion blur only texels count. It needs UVs. Procedural nodes are first drawn into a 1024² map. Relief of materials inside a Mix is ignored, the relief of the Mix itself is used.
 - Falloff Map follows Octane's formula: the angle 0–90° becomes 0–1 and is raised to the power Skew.
 - Rough glass and metal lose some energy: scattering between microfacets is not modelled.
 

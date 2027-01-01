@@ -2105,6 +2105,8 @@ maxon::Result<void> LiveViewerDialog::Synchronize(BaseDocument* doc)
 	_options = spektra::ReadDocumentOptions(doc);
 	if (!_motionBlur)
 		_options.sync.shutter = 0.0;
+	_options.sync.pictureWidth = Int32(maxon::Max(_settings.width, UInt32(640)));
+	_options.sync.pictureHeight = Int32(maxon::Max(_settings.height, UInt32(360)));
 	_options.sync.holdCamera = (_hold & HOLD_CAMERA) != 0;
 	_options.sync.holdMaterials = (_hold & HOLD_MATERIALS) != 0;
 	_options.sync.holdLights = (_hold & HOLD_LIGHTS) != 0;

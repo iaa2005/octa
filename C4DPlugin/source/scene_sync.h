@@ -31,6 +31,9 @@ struct SyncOptions
 	Float shutter = 0.0;            // in frames; 0 disables motion blur
 	Int32 motionKeys = 3;
 	Float hairDetail = 1.0;         // share of the hairs to generate
+	// Displacement is subdivided down to these pixels; 0: down to the detail of the height map.
+	Int32 pictureWidth = 0, pictureHeight = 0;
+	Bool finalPicture = false;      // exact for this camera; otherwise kept while the camera stays about as far away
 	// Keep what the engine already has, for editing without updates.
 	Bool holdCamera = false;
 	Bool holdMaterials = false;
@@ -161,9 +164,17 @@ private:
 		maxon::BaseArray<float> positions, normals, uvs;
 		maxon::BaseArray<UInt32> indices, slots;
 	};
+	// How the texture tag of a slot lays pictures on the surface.
+	struct Projection
+	{
+		Int32 kind = NOTOK;             // one of TEXTURETAG_PROJECTION_...; NOTOK: the UVs of the object
+		Matrix toTexture;               // from the object to the box of the tag
+	};
 	// Triangles of an object, displaced when one of its materials asks for it.
 	maxon::Result<void> ReadPolygons(PolygonObject* op, const maxon::BaseArray<const BaseSelect*>& selections,
-		const maxon::BaseArray<const spkDisplacement*>& displacements, PolygonData& data);
+		const maxon::BaseArray<const spkDisplacement*>& displacements, const maxon::BaseArray<Projection>& projections, const spkDisplacementView* view, PolygonData& data);
+	// How the camera sees an object of this matrix; false when that does not matter.
+	Bool GetDisplacementView(PolygonObject* op, const Matrix& world, spkDisplacementView& view, UInt64& stamp) const;
 	maxon::Result<void> AddPrimitiveSphere(const Matrix& transform, const Context& context, UInt32 material);
 	maxon::Result<void> AddCurves(const maxon::BaseArray<float>& points, const maxon::BaseArray<UInt32>& segments, UInt32 degree,
 		UInt32 segmentsPerStrand, const Context& context, UInt32 material);

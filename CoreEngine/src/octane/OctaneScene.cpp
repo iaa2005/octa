@@ -2648,7 +2648,7 @@ void load(spkOctaneSceneT& scene, spkEngine engine)
 			return entry->second;
 		spkMeshDesc result{};
 		uint32_t limited = 0;
-		check(spkDisplaceMesh(&mesh, used.data(), slots, 8000000, &result, &limited));
+		check(spkDisplaceMesh(&mesh, used.data(), slots, 8000000, nullptr, &result, &limited));
 		if (limited)
 			scene.warnings.push_back("the displacement of " + scene.meshes[source.mesh]->name + " was simplified");
 		const spkResult created = spkCreateMesh(engine, &result, &entry->second);

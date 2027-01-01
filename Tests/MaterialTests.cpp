@@ -810,7 +810,7 @@ void testDisplacement()
 		source.normals = mesh.normals.empty() ? nullptr : mesh.normals.data();
 		source.uvs = mesh.uvs.data();
 		const spkDisplacement* slots[] = { &d };
-		SPK_VERIFY(spkDisplaceMesh(&source, slots, 1, limit, &result, limited));
+		SPK_VERIFY(spkDisplaceMesh(&source, slots, 1, limit, nullptr, &result, limited));
 		MeshData out;
 		out.positions.assign(result.positions, result.positions + size_t(result.vertexCount) * 3);
 		out.indices.assign(result.indices, result.indices + size_t(result.triangleCount) * 3);
@@ -835,7 +835,7 @@ void testDisplacement()
 	d.format = SPK_TEXTURE_RGBA32F;
 	d.wrap = SPK_WRAP_CLAMP;
 	{
-		// Only the shared diagonal fits. Its midpoint must sample the peak once.
+		// Only the shared diagonal fits. Its midpoint stands for the whole quad, so it shows the peak averaged with its surroundings.
 		std::array<float, 3 * 3 * 4> peak{};
 		std::fill_n(peak.begin() + 16, 4, 1.0f);
 		d.pixels = peak.data();
@@ -846,7 +846,37 @@ void testDisplacement()
 		const MeshData grid = displace(makeQuad({ -1, 0, 1 }, { 2, 0, 0 }, { 0, 0, -2 }), d, 4, &limited);
 		expect(limited && grid.indices.size() == 12 && grid.positions.size() == 15 && openEdges(grid) == 4,
 			"limited grid shares its diagonal", double(grid.indices.size() / 3), 4);
-		expectNear("height on the diagonal", grid.positions[grid.positions.size() - 2], 1, 1e-6);
+		const float middle = grid.positions[grid.positions.size() - 2];
+		expect(middle > 0.05f && middle < 0.95f, "height on the diagonal", middle, 0.25);
+	}
+	{
+		// A view keeps what is smaller than a pixel whole and refines what is near.
+		const std::vector<float> grey(4 * 4 * 4, 0.5f);
+		d.pixels = grey.data();
+		d.width = d.height = 4;
+		d.height3d = 0;
+		d.levelOfDetail = 256;
+		const MeshData quad = makeQuad({ -1, -1, 0 }, { 2, 0, 0 }, { 0, 2, 0 });
+		auto triangles = [&](float distance, float pixel, float left, float right) {
+			spkMeshDesc source{}, result{};
+			source.positions = quad.positions.data();
+			source.vertexCount = uint32_t(quad.positions.size() / 3);
+			source.indices = quad.indices.data();
+			source.triangleCount = uint32_t(quad.indices.size() / 3);
+			source.uvs = quad.uvs.data();
+			const spkDisplacement* slots[] = { &d };
+			spkDisplacementView view{ { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, distance }, pixel, 0, left, right, left, right };
+			SPK_VERIFY(spkDisplaceMesh(&source, slots, 1, 8000000, &view, &result, nullptr));
+			MeshData out;
+			out.indices.assign(result.indices, result.indices + size_t(result.triangleCount) * 3);
+			const uint32_t count = result.triangleCount;
+			spkFreeMesh(&result);
+			expect(openEdges(out) > 0 && openEdges(out) < int64_t(8 * std::sqrt(double(count)) + 8), "the seen mesh has no gaps", double(openEdges(out)), 0);
+			return double(count);
+		};
+		const double near = triangles(4, 0.01f, 0, 0), far = triangles(40, 0.01f, 0, 0), aside = triangles(4, 0.01f, 2, 3);
+		expect(near > 20 * far && far >= 2, "triangles follow the distance", near, far);
+		expect(aside < near / 20, "fewer triangles out of the picture", aside, near);
 	}
 	{
 		// Constant grey lifts a plane by an exact distance.

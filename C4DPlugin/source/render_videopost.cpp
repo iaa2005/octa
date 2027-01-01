@@ -245,7 +245,11 @@ private:
 		spektra::Check(spkSetRenderSettings(engine, &image)) iferr_return;
 
 		spektra::SceneSync sync(engine);
-		sync.Sync(vps->doc, vps->render->GetBaseDraw(), options.sync, vps->thread) iferr_return;
+		spektra::SyncOptions wanted = options.sync;
+		wanted.pictureWidth = width;
+		wanted.pictureHeight = height;
+		wanted.finalPicture = true;
+		sync.Sync(vps->doc, vps->render->GetBaseDraw(), wanted, vps->thread) iferr_return;
 
 		spkPostSettings post = sync.GetCameraOptions().post;
 		post.denoiser = options.denoiser;

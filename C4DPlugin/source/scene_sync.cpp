@@ -534,11 +534,57 @@ maxon::Result<void> SceneSync::AddInstance(UInt32 geometry, const Matrix& m, UIn
 	return maxon::OK;
 }
 
+static BaseObject* FindCamera(BaseDocument* doc, BaseDraw* view)
+{
+	if (!view)
+		return nullptr;
+	BaseObject* camera = view->GetSceneCamera(doc);
+	return camera ? camera : view->GetEditorCamera();
+}
+
 // Subdivision stops here; a mesh this size takes about a gigabyte with its acceleration structure.
 constexpr UInt32 kMaxDisplacedTriangles = 8000000;
 
+// Texture coordinates of a polygon as Cinema 4D projects them; the offset and the length of the tag come later.
+static void Project(Int32 kind, const Matrix& toTexture, const Vector* points, const Int32 (&corners)[4], Vector (&uv)[4])
+{
+	Vector d[4];
+	for (Int32 i = 0; i < 4; ++i)
+		d[i] = toTexture * points[corners[i]];
+	if (kind == TEXTURETAG_PROJECTION_CUBIC)
+	{
+		// The side of the box that the polygon faces.
+		const Vector n = Cross(d[2] - d[0], d[3] - d[1]), size(Abs(n.x), Abs(n.y), Abs(n.z));
+		for (Int32 i = 0; i < 4; ++i)
+			if (size.x > size.y && size.x > size.z)
+				uv[i] = Vector(0.5 + (n.x < 0.0 ? -0.5 : 0.5) * d[i].z, 0.5 - 0.5 * d[i].y, 0.0);
+			else if (size.x <= size.y && size.y > size.z)
+				uv[i] = Vector(0.5 + 0.5 * d[i].x, 0.5 + (n.y < 0.0 ? 0.5 : -0.5) * d[i].z, 0.0);
+			else
+				uv[i] = Vector(0.5 + (n.z < 0.0 ? 0.5 : -0.5) * d[i].x, 0.5 - 0.5 * d[i].y, 0.0);
+		return;
+	}
+	if (kind != TEXTURETAG_PROJECTION_SPHERICAL && kind != TEXTURETAG_PROJECTION_CYLINDRICAL)
+	{
+		for (Int32 i = 0; i < 4; ++i)
+			uv[i] = Vector(0.5 + 0.5 * d[i].x, 0.5 - 0.5 * d[i].y, 0.0);
+		return;
+	}
+	for (Int32 i = 0; i < 4; ++i)
+	{
+		const Float radius = Sqrt(d[i].x * d[i].x + d[i].z * d[i].z);
+		Float u = radius > 0.0 ? ACos(ClampValue(d[i].x / radius, -1.0, 1.0)) / PI2 : 0.0;
+		if (d[i].z < 0.0)
+			u = 1.0 - u;
+		// A polygon across the seam goes on beyond it.
+		if (i > 0)
+			u += Floor(uv[0].x - u + 0.5);
+		uv[i] = Vector(u, kind == TEXTURETAG_PROJECTION_CYLINDRICAL ? 0.5 - 0.5 * d[i].y : 0.5 - (radius > 0.0 ? ATan(d[i].y / radius) / PI : d[i].y > 0.0 ? 0.5 : -0.5), 0.0);
+	}
+}
+
 maxon::Result<void> SceneSync::ReadPolygons(PolygonObject* op, const maxon::BaseArray<const BaseSelect*>& selections,
-	const maxon::BaseArray<const spkDisplacement*>& displacements, PolygonData& data)
+	const maxon::BaseArray<const spkDisplacement*>& displacements, const maxon::BaseArray<Projection>& projections, const spkDisplacementView* view, PolygonData& data)
 {
 	iferr_scope;
 	const Int32 polygonCount = op->GetPolygonCount();
@@ -557,7 +603,10 @@ maxon::Result<void> SceneSync::ReadPolygons(PolygonObject* op, const maxon::Base
 	Vector32* phong = op->CreatePhongNormals();
 	finally { DeleteMem(phong); };
 	const UVWTag* uvw = static_cast<const UVWTag*>(op->GetTag(Tuvw));
-	const ConstUVWHandle uvwData = uvw ? uvw->GetDataAddressR() : nullptr;
+	const ConstUVWHandle ownData = uvw ? uvw->GetDataAddressR() : nullptr;
+	Bool uvwData = ownData != nullptr;
+	for (const Projection& projection : projections)
+		uvwData |= projection.kind != NOTOK;
 	Int triangleCount = 0;
 	for (Int32 p = 0; p < polygonCount; ++p)
 		triangleCount += polygons[p].c == polygons[p].d ? 1 : 2;
@@ -579,9 +628,11 @@ maxon::Result<void> SceneSync::ReadPolygons(PolygonObject* op, const maxon::Base
 			if (selections[s] && selections[s]->IsSelected(p))
 				slot = UInt32(s + 1);
 		UVWStruct uvwPolygon;
-		if (uvwData)
-			UVWTag::Get(uvwData, p, uvwPolygon);
-		const Vector uvCorners[4] = { uvwPolygon.a, uvwPolygon.b, uvwPolygon.c, uvwPolygon.d };
+		if (ownData)
+			UVWTag::Get(ownData, p, uvwPolygon);
+		Vector uvCorners[4] = { uvwPolygon.a, uvwPolygon.b, uvwPolygon.c, uvwPolygon.d };
+		if (Int(slot) < projections.GetCount() && projections[slot].kind != NOTOK)
+			Project(projections[slot].kind, projections[slot].toTexture, points, corners, uvCorners);
 		for (Int32 triangle = 0; triangle < (polygon.c == polygon.d ? 1 : 2); ++triangle)
 		{
 			const Int32 order[3] = { 0, triangle + 1, triangle + 2 };
@@ -620,7 +671,7 @@ maxon::Result<void> SceneSync::ReadPolygons(PolygonObject* op, const maxon::Base
 	source.uvs = uvs.GetFirst();
 	source.materialSlots = slots.GetFirst();
 	UInt32 limited = 0;
-	Check(spkDisplaceMesh(&source, displacements.GetFirst(), UInt32(displacements.GetCount()), kMaxDisplacedTriangles, &result, &limited)) iferr_return;
+	Check(spkDisplaceMesh(&source, displacements.GetFirst(), UInt32(displacements.GetCount()), kMaxDisplacedTriangles, view, &result, &limited)) iferr_return;
 	finally { spkFreeMesh(&result); };
 	if (limited)
 		GePrint(FormatString("Octa: the displacement of @ was simplified, it needs more than @ triangles", op->GetName(), kMaxDisplacedTriangles));
@@ -642,6 +693,50 @@ maxon::Result<void> SceneSync::ReadPolygons(PolygonObject* op, const maxon::Base
 	return maxon::OK;
 }
 
+Bool SceneSync::GetDisplacementView(PolygonObject* op, const Matrix& world, spkDisplacementView& view, UInt64& stamp) const
+{
+	// The keys of motion blur need the same points.
+	BaseObject* camera = _options.pictureWidth > 0 && _options.pictureHeight > 0 && _options.shutter <= 0.0 ? FindCamera(_doc, _view) : nullptr;
+	if (!camera)
+		return false;
+	const Matrix toCamera = ~camera->GetMg() * world;
+	const Vector rows[3] = { Vector(toCamera.sqmat.v1.x, toCamera.sqmat.v2.x, toCamera.sqmat.v3.x), Vector(toCamera.sqmat.v1.y, toCamera.sqmat.v2.y, toCamera.sqmat.v3.y),
+		Vector(toCamera.sqmat.v1.z, toCamera.sqmat.v2.z, toCamera.sqmat.v3.z) };
+	for (Int32 i = 0; i < 3; ++i)
+	{
+		for (Int32 k = 0; k < 3; ++k)
+			view.toCamera[i * 4 + k] = float(rows[i][k]);
+		view.toCamera[i * 4 + 3] = float(toCamera.off[i]);
+	}
+	const Bool perspective = GetInt(camera, CAMERA_PROJECTION, Pperspective) == Pperspective;
+	view.orthographic = perspective ? 0 : 1;
+	const Float half = perspective ? Tan(0.5 * ClampValue(GetFloat(camera, CAMERAOBJECT_FOV, 0.93), 0.01, 3.0)) : 512.0 / maxon::Max(GetFloat(camera, CAMERA_ZOOM, 1.0), 1e-6);
+	view.pixel = float(2.0 * half / _options.pictureWidth);
+	if (_options.finalPicture && !_cameraOptions.panorama)
+	{
+		const Float x = half * (1.0 + 2.0 * Abs(GetFloat(camera, CAMERAOBJECT_FILM_OFFSET_X, 0.0)));
+		const Float y = half * _options.pictureHeight / _options.pictureWidth * (1.0 + 2.0 * Abs(GetFloat(camera, CAMERAOBJECT_FILM_OFFSET_Y, 0.0)));
+		view.left = float(-x);
+		view.right = float(x);
+		view.bottom = float(-y);
+		view.top = float(y);
+	}
+	if (_options.finalPicture)
+	{
+		stamp = Combine(stamp, HashBytes(&view, SIZEOF(view)));
+		return true;
+	}
+	// While someone works, a new mesh has to be worth the wait: when the picture needs about half as much again.
+	const Float radius = maxon::Max((world.sqmat * op->GetRad()).GetLength(), 1e-3);
+	const Vector way = ~camera->GetMg() * (world * op->GetMp());
+	const Float distance = perspective ? maxon::Max(way.GetLength() / radius, 0.05) : 1.0;
+	stamp = Combine(stamp, UInt64(Int64(Floor(Ln(distance / view.pixel) / 0.4))));
+	if (perspective && distance < 2.0)
+		for (Int32 i = 0; i < 3; ++i)
+			stamp = Combine(stamp, UInt64(Int64(Floor(way[i] / (0.25 * radius)))));
+	return true;
+}
+
 maxon::Result<void> SceneSync::AddPolygons(PolygonObject* op, const Context& context)
 {
 	iferr_scope;
@@ -653,6 +748,7 @@ maxon::Result<void> SceneSync::AddPolygons(PolygonObject* op, const Context& con
 	// Selections that restrict a tag and exist on this object, in tag order.
 	maxon::BaseArray<const BaseSelect*> selections;
 	maxon::BaseArray<UInt32> slotMaterials;
+	maxon::BaseArray<const TextureTag*> used;
 	const Binding& binding = *context.binding;
 	UInt64 key = context.key, stamp = context.stamp;
 	auto material = [&](const TextureTag* tag) -> maxon::Result<UInt32> {
@@ -677,6 +773,7 @@ maxon::Result<void> SceneSync::AddPolygons(PolygonObject* op, const Context& con
 					selections.Append(static_cast<const SelectionTag*>(tag)->GetBaseSelect()) iferr_return;
 					const UInt32 slot = material(texture) iferr_return;
 					slotMaterials.Append(slot) iferr_return;
+					used.Append(texture) iferr_return;
 					// Which polygons belong to a slot is part of the geometry.
 					key = Combine(key, UInt64(selections.GetCount()));
 					stamp = Combine(stamp, UInt64(tag->GetDirty(DIRTYFLAGS::ALL)));
@@ -700,6 +797,38 @@ maxon::Result<void> SceneSync::AddPolygons(PolygonObject* op, const Context& con
 		displacements.Append(d.IsUsed() && !exported && op->GetTag(Tuvw) ? &d.values : nullptr) iferr_return;
 	}
 
+	const Matrix world = context.transform * op->GetMg();
+	spkDisplacementView view = {};
+	Bool seen = false;
+	for (const spkDisplacement* d : displacements)
+		seen |= d && d->levelOfDetail > 0;
+	seen = seen && GetDisplacementView(op, world, view, stamp);
+
+	// Scenes of Octane count on the projection of the texture tag, such as a box around the object.
+	maxon::BaseArray<Projection> projections;
+	if (binding.material == SPK_NONE)
+	{
+		auto project = [&](const TextureTag* tag) {
+			Projection projection;
+			const Int32 kind = tag ? GetInt(tag, TEXTURETAG_PROJECTION, TEXTURETAG_PROJECTION_UVW) : TEXTURETAG_PROJECTION_UVW;
+			const Bool known = kind == TEXTURETAG_PROJECTION_CUBIC || kind == TEXTURETAG_PROJECTION_FLAT || kind == TEXTURETAG_PROJECTION_SPATIAL
+				|| kind == TEXTURETAG_PROJECTION_SPHERICAL || kind == TEXTURETAG_PROJECTION_CYLINDRICAL;
+			if (known && IsOctaneMaterial(const_cast<TextureTag*>(tag)->GetMaterial()))
+			{
+				const BaseObject* owner = const_cast<TextureTag*>(tag)->GetObject();
+				projection.kind = kind;
+				projection.toTexture = ~((!owner || owner == op ? world : owner->GetMg()) * tag->GetMl()) * world;
+				stamp = Combine(stamp, HashBytes(&projection.toTexture, SIZEOF(Matrix), UInt64(kind)));
+			}
+			return projections.Append(projection);
+		};
+		project(binding.base) iferr_return;
+		for (const TextureTag* texture : used)
+		{
+			project(texture) iferr_return;
+		}
+	}
+
 	UInt32 materialOffset = 0;
 	if (slotMaterials.GetCount() == 1)
 	{
@@ -710,7 +839,6 @@ maxon::Result<void> SceneSync::AddPolygons(PolygonObject* op, const Context& con
 		materialOffset = UInt32(_materialTable.GetCount());
 		_materialTable.Append(slotMaterials) iferr_return;
 	}
-	const Matrix world = context.transform * op->GetMg();
 
 	if (IsMotionPass())
 	{
@@ -725,7 +853,7 @@ maxon::Result<void> SceneSync::AddPolygons(PolygonObject* op, const Context& con
 		if (geometry.motionPositions.GetCount() <= start && geometry.displaced)
 		{
 			PolygonData data;
-			ReadPolygons(op, selections, displacements, data) iferr_return;
+			ReadPolygons(op, selections, displacements, projections, seen ? &view : nullptr, data) iferr_return;
 			if (data.positions.GetCount() != geometry.floats)
 			{
 				_motionValid = false;
@@ -754,7 +882,7 @@ maxon::Result<void> SceneSync::AddPolygons(PolygonObject* op, const Context& con
 	{
 		++_stats.geometryRead;
 		PolygonData data;
-		ReadPolygons(op, selections, displacements, data) iferr_return;
+		ReadPolygons(op, selections, displacements, projections, seen ? &view : nullptr, data) iferr_return;
 		maxon::BaseArray<float>&positions = data.positions, &normals = data.normals, &uvs = data.uvs;
 		maxon::BaseArray<UInt32>&indices = data.indices, &slots = data.slots;
 
@@ -1642,14 +1770,6 @@ maxon::Result<spkCamera> SceneSync::ReadCamera(BaseObject* camera)
 	}
 	c.distortion = float(_cameraOptions.distortion);
 	return c;
-}
-
-static BaseObject* FindCamera(BaseDocument* doc, BaseDraw* view)
-{
-	if (!view)
-		return nullptr;
-	BaseObject* camera = view->GetSceneCamera(doc);
-	return camera ? camera : view->GetEditorCamera();
 }
 
 // The fog of an Octane environment: an even ball around the camera.

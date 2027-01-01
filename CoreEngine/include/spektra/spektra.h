@@ -763,12 +763,22 @@ typedef struct spkDisplacement
 	                                   points the mesh has */
 } spkDisplacement;
 
-/* Subdivides a mesh and moves its points along the normals. slots holds one entry per material
- * slot, null for slots without displacement. The topology depends on texture coordinates only, so
- * a deformed copy of the mesh gives matching points. limited (optional) tells whether maxTriangles
+/* Where a mesh is seen from, so that only what the picture can show is subdivided. */
+typedef struct spkDisplacementView
+{
+	float toCamera[12];             /* row-major 3x4, from the mesh to the camera: x right, y up, z forward */
+	float pixel;                    /* size of a pixel at distance 1; orthographic: of every pixel */
+	uint32_t orthographic;
+	float left, right, bottom, top; /* of the picture at distance 1 (orthographic: anywhere); outside of it the mesh gets
+	                                   coarser, for it still shows in mirrors and casts shadows. All 0: no borders */
+} spkDisplacementView;
+
+/* Subdivides a mesh and moves its points along the normals. With a view, edges shorter than a pixel stay whole. slots holds one entry per material
+ * slot, null for slots without displacement. Without a view the topology depends on texture coordinates only,
+ * so a deformed copy of the mesh gives matching points. limited (optional) tells whether maxTriangles
  * stopped the subdivision early. Release the result with spkFreeMesh. */
 SPK_API spkResult spkDisplaceMesh(const spkMeshDesc* mesh, const spkDisplacement* const* slots, uint32_t slotCount,
-	uint32_t maxTriangles, spkMeshDesc* result, uint32_t* limited);
+	uint32_t maxTriangles, const spkDisplacementView* view, spkMeshDesc* result, uint32_t* limited);
 SPK_API void spkFreeMesh(spkMeshDesc* mesh);
 
 SPK_API spkResult spkPickPixel(spkEngine engine, uint32_t x, uint32_t y, spkPick* pick);
