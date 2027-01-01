@@ -64,11 +64,19 @@ class CinemaTarget : Target
 			}
 			found.Add(target);
 		}
+		// Preferences stay behind when Cinema 4D is removed or moved. What belongs to which cannot be told, so as many are
+		// recommended as there are programs of that version, those used last first. The others can still be chosen.
+		foreach (var group in found.Where(t => t.Usable).GroupBy(t => t.version))
+			foreach (var target in group.OrderByDescending(t => t.LastUsed).Skip(Programs(group.Key).Count))
+			{
+				target.Recommended = false;
+				target.Note = "program not found";
+			}
 		// Two installations of one version differ only in the suffix Cinema 4D gives them.
 		foreach (var group in found.GroupBy(t => t.version).Where(g => g.Count() > 1))
 			foreach (var target in group)
 				target.Name += " (" + target.Id.Substring(target.Id.Length - 8) + ")";
-		return found.OrderByDescending(t => t.Usable).ThenByDescending(t => t.version);
+		return found.OrderByDescending(t => t.Usable).ThenByDescending(t => t.Recommended).ThenByDescending(t => t.version);
 	}
 
 	string Path { get { return IOPath.Combine(preferences, "plugins", Link); } }
@@ -130,21 +138,63 @@ class CinemaTarget : Target
 
 	public override bool Running { get { return Process.GetProcessesByName("Cinema 4D").Length > 0; } }
 
-	// Which program the preferences belong to is not recorded; look in the usual places.
-	public override string Program
+	DateTime LastUsed
 	{
 		get
 		{
-			foreach (var drive in DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady))
-				foreach (var folder in new[] { "Maxon Cinema 4D " + version, IOPath.Combine("Program Files", "Maxon Cinema 4D " + version) })
-				{
-					var program = IOPath.Combine(drive.RootDirectory.FullName, folder, "Cinema 4D.exe");
-					if (File.Exists(program))
-						return program;
-				}
-			return null;
+			try
+			{
+				return new DirectoryInfo(IOPath.Combine(preferences, "prefs")).GetFiles().Select(f => f.LastWriteTimeUtc).DefaultIfEmpty(DateTime.MinValue).Max();
+			}
+			catch (IOException)
+			{
+				return DateTime.MinValue;
+			}
+			catch (UnauthorizedAccessException)
+			{
+				return DateTime.MinValue;
+			}
 		}
 	}
+
+	// Every installed Cinema 4D of a version: from the list of installed programs and in the usual places.
+	static List<string> Programs(string version)
+	{
+		var folders = new List<string>();
+		foreach (var root in new[] { RegistryHive.LocalMachine, RegistryHive.CurrentUser })
+			foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+				using (var hive = RegistryKey.OpenBaseKey(root, view))
+				using (var list = hive.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"))
+					foreach (var name in list == null ? new string[0] : list.GetSubKeyNames())
+						using (var entry = list.OpenSubKey(name))
+						{
+							var title = entry == null ? null : entry.GetValue("DisplayName") as string;
+							var place = entry == null ? null : entry.GetValue("InstallLocation") as string;
+							if (title != null && !string.IsNullOrWhiteSpace(place) && Regex.IsMatch(title, @"Cinema 4D (?:R)?" + version + @"\b"))
+								folders.Add(place.Trim().Trim('"'));
+						}
+		foreach (var drive in DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady))
+			foreach (var folder in new[] { "", "Program Files", IOPath.Combine("Program Files", "Maxon") })
+				folders.Add(IOPath.Combine(drive.RootDirectory.FullName, folder, "Maxon Cinema 4D " + version));
+		var programs = new List<string>();
+		foreach (var folder in folders)
+			try
+			{
+				var program = IOPath.GetFullPath(IOPath.Combine(folder, "Cinema 4D.exe"));
+				if (File.Exists(program) && !programs.Contains(program, StringComparer.OrdinalIgnoreCase))
+					programs.Add(program);
+			}
+			catch (ArgumentException)
+			{
+				// Nonsense in the list of installed programs.
+			}
+			catch (NotSupportedException)
+			{
+			}
+		return programs;
+	}
+
+	public override string Program { get { return Programs(version).FirstOrDefault(); } }
 
 	public override string Hint { get { return "Cinema 4D: choose Octa in Render Settings, or open Octa, Live Viewer in the main menu."; } }
 }
