@@ -119,6 +119,8 @@ How the values are meant was measured: eight scenes of several artists were rend
 | Normal maps | read as directions; gamma does not matter, power is the strength; the slopes of a bump map are added |
 | Bump maps | a white picture stands for a centimetre, procedural patterns for a tenth of that |
 | Noise | contrast around one half, then gamma |
+| Dirt | the radius is in metres |
+| Colour correction | the gamma is an exponent; brightness and its scale multiply |
 | Displacement | black stays in place; an inverted picture pushes inwards |
 | Projection of the texture tag | box, flat, cylinder and sphere as Cinema 4D projects them, also from a tag on a parent |
 | Distribution of emission | a constant colour multiplies the light; pictures and photometric files are not read |
@@ -130,6 +132,8 @@ How the values are meant was measured: eight scenes of several artists were rend
 | Visible environment | seen by the camera, and in reflections or refractions when the tag says so; without another sky the scene is lit by white surroundings |
 | Daylight | its own sky colours at 3.2 times the brightness of the physical sky |
 | Film response | the measured curves of `FilmCurves.inl`, by the names of the films; the gamma acts before the film unless the camera says otherwise |
+| Linear response | the gamma alone turns light into what the screen shows, without the curve of sRGB |
+| Autofocus | on what the centre of the picture shows; the stored distance counts when nothing is there |
 | Highlight compression | `x / sqrt(1 + a x²)` with `a = 2h / (1 + h)` for the strength `h` |
 | Bloom and glare | bloom shares out `1 - exp(-power / 80)` of all light evenly over all distances; glare adds, in proportion to bloom power × glare power, a glow around bright spots and an even veil over the picture |
 | Kernel | taken from the settings Octane saved in the document (1029499) as long as *Use Octane Settings of the Document* is on: type, GI mode, depths, GI clamp, caustic blur, filter |

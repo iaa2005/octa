@@ -648,7 +648,7 @@ private:
 			case OCT_DIRT:
 			{
 				const UInt32 node = _build.Add(SPK_NODE_DIRT) iferr_return;
-				_build.SetInput(node, 0, maxon::Max(data.GetFloat(1242, 10.0), 1e-3));
+				_build.SetInput(node, 0, maxon::Max(data.GetFloat(1242, 10.0) * 100.0, 1e-3));
 				_build.SetInput(node, 1, data.GetFloat(1240, 1.0));
 				if (data.GetBool(1243))
 					_build.nodes[node].flags |= SPK_NODE_INVERT_FLAG;
@@ -658,8 +658,8 @@ private:
 			{
 				const UInt32 node = _build.Add(SPK_NODE_COLOR_CORRECTION) iferr_return;
 				Input(data, 1050, node, 0, isData, depth) iferr_return;
-				_build.SetInput(node, 1, data.GetFloat(1053, 1.0));
-				_build.SetInput(node, 2, maxon::Max(data.GetFloat(1057, 1.0), 0.01));
+				_build.SetInput(node, 1, data.GetFloat(1053, 1.0) * data.GetFloat(1057, 1.0));
+				_build.SetInput(node, 2, 1.0 / maxon::Max(data.GetFloat(1055, 1.0), 0.01));
 				_build.SetInput(node, 3, 1.0);
 				_build.SetInput(node, 4, data.GetFloat(1058) * 0.5);
 				_build.SetInput(node, 5, data.GetFloat(1059, 1.0));
