@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Octa | Unbiased spectral GPU renderer for Cinema 4D and KOMPAS-3D</title>
-<meta name="description" content="Open source unbiased spectral GPU renderer for Cinema 4D 2024 and KOMPAS-3D v24. Vulkan ray tracing, photon and PMC kernels, node materials, Live Viewer, Cryptomatte, .orbx import and export. MIT license.">
+<meta name="description" content="Open source unbiased spectral GPU renderer for Cinema 4D 2024 and 2025 and KOMPAS-3D v24. Vulkan ray tracing, photon and PMC kernels, node materials, Live Viewer, Cryptomatte, .orbx import and export. MIT license.">
 <meta property="og:title" content="Octa: unbiased spectral GPU renderer for Cinema 4D and KOMPAS-3D">
 <meta property="og:description" content="Open source. Vulkan ray tracing. MIT license.">
 <meta property="og:image" content="https://iaa2005.github.io/octa/site/img/hero.jpg">
@@ -32,7 +32,7 @@
 			<p>Octa is an open source GPU renderer built on Vulkan ray tracing. Path tracing, photon and PMC kernels, node materials, a Live Viewer, and Octane <code>.orbx</code> import and export.</p>
 			<div class="act"><a class="button" href="https://github.com/iaa2005/octa/releases/latest/download/OctaSetup.exe">Download for Windows</a><a href="https://github.com/iaa2005/octa">View on GitHub</a></div>
 		</div>
-		<ul class="facts"><li>MIT license</li><li>Windows 10+</li><li>Cinema 4D 2024</li><li>KOMPAS-3D v24</li><li>Any GPU with Vulkan ray tracing</li></ul>
+		<ul class="facts"><li>MIT license</li><li>Windows 10+</li><li>Cinema 4D 2024, 2025</li><li>KOMPAS-3D v24</li><li>Any GPU with Vulkan ray tracing</li></ul>
 	</div>
 	<div class="ascii"><canvas role="img" aria-label="Octa ghost logo drawn with characters"></canvas></div>
 </div>
@@ -114,8 +114,8 @@
 		<dl><div><dt>Live Viewer</dt><dd>Octane-style layout, render region, film region, focus and material pickers, A/B comparison, clay mode</dd></div><div><dt>Node Editor</dt><dd>Dedicated editor with live thumbnails. Native Cinema 4D node space</dd></div><div><dt>Scene</dt><dd>Polygons, instances, hair, splines as curves, volumes, deformers. Incremental updates</dd></div><div><dt>Vectron</dt><dd>SDF primitives and operators: union, subtract, intersect, ink, inset, offset, clip, domain transform. Shapes in OSL, displacement by noise or texture</dd></div><div><dt>Conversion</dt><dd>Standard Cinema 4D materials, translated on the fly or converted to nodes</dd></div><div><dt>Octane files</dt><dd>Import .orbx and .ocs, export .orbx</dd></div><div><dt>Octane scenes</dt><dd>.c4d files made with OctaneRender open directly: materials, lights, sky and exposure. Octane need not be installed</dd></div></dl>
 	</article>
 	<article class="block" id="kompas">
-		<div class="lead"><h3>KOMPAS-3D</h3><p>A live view of the open part or assembly, inside KOMPAS-3D v24. New in 0.3.0.</p></div>
-		<dl><div><dt>Live view</dt><dd>Reads the open model directly and follows its changes. No export</dd></div><div><dt>Parts</dt><dd>Materials and colors from the model. A finish for every part: roughness, metal, coat, relief, transparency, glow</dd></div><div><dt>Light</dt><dd>Studio, overcast, space or your own HDR picture. Sun direction, soft shadows, ground, backdrop</dd></div><div><dt>Camera</dt><dd>Standard views or the view of KOMPAS. 18 to 200 mm, depth of field</dd></div><div><dt>Picture</dt><dd>Exposure, contrast, color, size up to 4K</dd></div><div><dt>Settings</dt><dd>Remembered per document. KOMPAS files are never changed</dd></div></dl>
+		<div class="lead"><h3>KOMPAS-3D</h3><p>A live view of the open part or assembly, inside KOMPAS-3D v24.</p></div>
+		<dl><div><dt>Live view</dt><dd>Reads the open model directly and follows its changes. No export</dd></div><div><dt>Parts</dt><dd>The tree of the assembly, with materials and colors from the model. A finish for every part or a whole subassembly: roughness, metal, coat, relief, transparency, glow</dd></div><div><dt>Light</dt><dd>Studio, overcast, space or your own HDR picture. Sun direction, soft shadows, ground, backdrop</dd></div><div><dt>Camera</dt><dd>Standard views or the view of KOMPAS, parallel or with perspective. 18 to 200 mm, depth of field. Mouse buttons as in KOMPAS</dd></div><div><dt>Picture</dt><dd>Exposure, contrast, color, size up to 4K</dd></div><div><dt>Settings</dt><dd>In a file next to the model, which goes where the model goes. KOMPAS files are never changed</dd></div></dl>
 	</article>
 </section>
 
@@ -141,14 +141,14 @@
 	<table>
 		<thead><tr><td></td><th scope="col">Octa</th><th scope="col">Redshift</th><th scope="col">Octane</th></tr></thead>
 		<tbody>
-			<tr><th scope="row">Version compared</th><td><b>0.3.0</b></td><td><b>2027.1</b></td><td><b>2026.4</b></td></tr>
+			<tr><th scope="row">Version compared</th><td><b>0.4.0</b></td><td><b>2027.1</b></td><td><b>2026.4</b></td></tr>
 			<tr><th scope="row">Price</th><td><b>Free</b></td><td><b>$49 / month</b>$289 / year. Included with Cinema 4D subscriptions</td><td><b>€23.95 / month</b>Studio+. Prime edition is free, one GPU</td></tr>
 			<tr><th scope="row">License</th><td><b>MIT</b>Open source</td><td><b>Proprietary</b></td><td><b>Proprietary</b></td></tr>
 			<tr><th scope="row">Light transport</th><td><b>Spectral, unbiased</b></td><td><b>Biased</b></td><td><b>Spectral, unbiased</b></td></tr>
 			<tr><th scope="row">Caustics</th><td><b>Photons, PMC</b></td><td><b>Photons</b></td><td><b>Photons, PMC</b></td></tr>
-			<tr><th scope="row">GPU</th><td><b>Vulkan ray tracing</b>Tested on Radeon 780M only</td><td><b>NVIDIA, AMD, Apple</b>CPU rendering supported</td><td><b>NVIDIA</b>Apple GPUs through Octane X</td></tr>
+			<tr><th scope="row">GPU</th><td><b>Vulkan ray tracing</b>Tested on Radeon 780M and Intel Arc</td><td><b>NVIDIA, AMD, Apple</b>CPU rendering supported</td><td><b>NVIDIA</b>Apple GPUs through Octane X</td></tr>
 			<tr><th scope="row">Platform</th><td><b>Windows</b></td><td><b>Windows, Linux, macOS</b></td><td><b>Windows, Linux, macOS</b>macOS through Octane X</td></tr>
-			<tr><th scope="row">Host applications</th><td><b>2</b>Cinema 4D 2024, KOMPAS-3D v24</td><td><b>9</b>Cinema 4D, Maya, 3ds Max, Houdini, Katana, ZBrush, Revit, Vectorworks, Archicad</td><td><b>21</b>DCC plugins in Studio+</td></tr>
+			<tr><th scope="row">Host applications</th><td><b>2</b>Cinema 4D 2024 and 2025, KOMPAS-3D v24</td><td><b>9</b>Cinema 4D, Maya, 3ds Max, Houdini, Katana, ZBrush, Revit, Vectorworks, Archicad</td><td><b>21</b>DCC plugins in Studio+</td></tr>
 			<tr><th scope="row">Cryptomatte</th><td><b>Yes</b></td><td><b>Yes</b></td><td><b>Yes</b></td></tr>
 			<tr><th scope="row">Toon shading</th><td><b>Yes</b></td><td><b>Yes</b></td><td><b>Yes</b></td></tr>
 			<tr><th scope="row">OSL</th><td><b>Yes</b></td><td><b>Yes</b></td><td><b>Yes</b></td></tr>
@@ -171,15 +171,15 @@
 			<li><b>Network rendering</b> under discussion</li>
 		</ul></div>
 		<div><h3>Not available</h3><ul>
-			<li><b>Cinema 4D 2025, Linux, macOS</b></li>
+			<li><b>Linux, macOS</b></li>
 			<li><b>Team Render</b></li>
-			<li><b>NVIDIA and Intel GPUs, multi-GPU</b> supported in code, untested on hardware</li>
+			<li><b>NVIDIA GPUs, multi-GPU</b> supported in code, untested on hardware</li>
 		</ul></div>
 	</div>
 </section>
 
 <section id="install" aria-labelledby="install-title">
-	<div class="head"><h2 id="install-title" class="i">Install</h2><p>Windows 10 or newer, Cinema 4D 2024 or KOMPAS-3D v24, a GPU driver with Vulkan ray tracing.</p></div>
+	<div class="head"><h2 id="install-title" class="i">Install</h2><p>Windows 10 or newer, Cinema 4D 2024 or 2025 or KOMPAS-3D v24, a GPU driver with Vulkan ray tracing.</p></div>
 	<ul class="steps plain">
 		<li><h3>Setup</h3><div class="get"><a class="button" href="https://github.com/iaa2005/octa/releases/latest/download/OctaSetup.exe">OctaSetup.exe</a><p>Finds every Cinema 4D and KOMPAS-3D on the computer, you tick the ones you want. One folder for the plugin, library and cache. No administrator rights. Close KOMPAS-3D first. The same program updates, reinstalls and removes it.</p></div></li>
 		<li><h3>Source</h3><div class="code"><pre>git clone https://github.com/iaa2005/octa
