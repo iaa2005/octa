@@ -393,6 +393,12 @@ const NodePortInfo g_rgb[] = {
 const NodePortInfo g_float[] = {
 	{ "value", "Value", NodePort::NUMBER, { 0.5, 0.5, 0.5 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
 };
+const NodePortInfo g_instancehighlight[] = {
+	{ "highlight", "Highlight", NodePort::COLOR, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "regular", "Regular", NodePort::COLOR, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "instanceId", "Instance ID", NodePort::INTEGER, { 0.0, 0.0, 0.0 }, 0.0, 2147483647.0, 1.0, nullptr, nullptr, 0 },
+	{ "invert", "Swap Colors", NodePort::FLAG, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+};
 const NodePortInfo g_checks[] = {
 	{ "color1", "Color 1", NodePort::COLOR, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
 	{ "color2", "Color 2", NodePort::COLOR, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
@@ -539,6 +545,7 @@ const NodeInfo g_nodes[] = {
 	{ "net.spektra.node.float", "Float Texture", NodeCategory::TEXTURE, g_float, 1 },
 	{ "net.spektra.node.wcoordinate", "W Coordinate", NodeCategory::TEXTURE, nullptr, 0 },
 	{ "net.spektra.node.uv", "UV Coordinates", NodeCategory::TEXTURE, nullptr, 0 },
+	{ "net.spektra.node.instancehighlight", "Instance Highlight", NodeCategory::GENERATOR, g_instancehighlight, 4 },
 	{ "net.spektra.node.checks", "Checks", NodeCategory::GENERATOR, g_checks, 4 },
 	{ "net.spektra.node.dirt", "Dirt", NodeCategory::GENERATOR, g_dirt, 4 },
 	{ "net.spektra.node.falloff", "Falloff Map", NodeCategory::GENERATOR, g_falloff, 7 },

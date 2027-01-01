@@ -478,6 +478,15 @@ void testInstanceNodes()
 {
 	Scene s;
 	const uint32_t quad = s.mesh(makeQuad({ -0.5f, -0.5f, 0 }, { 1, 0, 0 }, { 0, 1, 0 }));
+	GraphBuilder highlight;
+	const auto id = highlight.node(SPK_NODE_INSTANCE_HIGHLIGHT);
+	highlight.set(id, 0, 0.8f);
+	highlight.set(id, 1, 0.2f);
+	expectNear("matching instance", mean(wallAlbedo(highlight, id), 0), 0.8, 1e-4);
+	highlight.nodes[id].variant = 17;
+	expectNear("other instance", mean(wallAlbedo(highlight, id), 0), 0.2, 1e-4);
+	highlight.nodes[id].flags = SPK_NODE_INVERT_FLAG;
+	expectNear("swap highlight", mean(wallAlbedo(highlight, id), 0), 0.8, 1e-4);
 	GraphBuilder color, range, random;
 	color.pin(SPK_PIN_BASE_COLOR, color.node(SPK_NODE_INSTANCE_COLOR));
 	const uint32_t r = range.node(SPK_NODE_INSTANCE_RANGE);

@@ -56,6 +56,7 @@ const NodeTraits& traits(spkNodeType type)
 		{ 0, false, false },    // uv
 		{ 8, true, false },      // OSL
 		{ 7, false, false },    // image tiles
+		{ 2, false, false },    // instance highlight
 	};
 	return kTraits[type];
 }
@@ -257,6 +258,9 @@ private:
 					value = "float4(" + value + ")";
 				break;
 			}
+			case SPK_NODE_INSTANCE_HIGHLIGHT:
+				value = "(c.instanceIndex " + std::string(node.flags & SPK_NODE_INVERT_FLAG ? "!=" : "==") + " " + variant + " ? " + in[0] + " : " + in[1] + ")";
+				break;
 			case SPK_NODE_TYPE_COUNT: break;
 		}
 		body += "\tfloat4 n" + std::to_string(index) + " = " + value + ";\n";

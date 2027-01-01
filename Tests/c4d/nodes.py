@@ -18,7 +18,7 @@ def card(doc, m):
 
 
 def space():
-    for name in ("universal", "diffuse", "glossy", "specular", "metallic", "mixmaterial", "image", "imagetiles", "noise", "gradient", "dirt", "mix"):
+    for name in ("universal", "diffuse", "glossy", "specular", "metallic", "mixmaterial", "image", "imagetiles", "instancehighlight", "noise", "gradient", "dirt", "mix"):
         doc = document()
         m = material(doc)
         g = Graph(doc, m, name)

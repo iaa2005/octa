@@ -853,6 +853,7 @@ private:
 			spkNodeType type;
 		};
 		const Simple simple[] = {
+			{ maxon::Id("net.spektra.node.instancehighlight"), SPK_NODE_INSTANCE_HIGHLIGHT },
 			{ maxon::Id("net.spektra.node.imagetiles"), SPK_NODE_IMAGE_TILES },
 			{ maxon::Id("net.spektra.node.image"), SPK_NODE_IMAGE }, { maxon::Id("net.spektra.node.triplanar"), SPK_NODE_TRIPLANAR },
 			{ maxon::Id("net.spektra.node.noise"), SPK_NODE_NOISE }, { maxon::Id("net.spektra.node.checks"), SPK_NODE_CHECKS },
@@ -1066,6 +1067,11 @@ private:
 				_build.nodes[n].flags = 0;
 				break;
 			case SPK_NODE_RANDOM_COLOR: _build.SetInput(n, 0, constant(maxon::Id("seed"), 0.0)); break;
+			case SPK_NODE_INSTANCE_HIGHLIGHT:
+				Set(node, maxon::Id("highlight"), true, n, 0) iferr_return;
+				Set(node, maxon::Id("regular"), true, n, 1) iferr_return;
+				_build.nodes[n].variant = UInt32(constant(maxon::Id("instanceId"), 0));
+				break;
 			case SPK_NODE_INSTANCE_RANGE: _build.SetInput(n, 0, constant(maxon::Id("maximum"), 100.0)); break;
 			case SPK_NODE_POLYGON_SIDE:
 				Set(node, maxon::Id("front"), true, n, 0) iferr_return;
@@ -1503,6 +1509,13 @@ private:
 				SetFloat(node, maxon::Id("directionX"), n.inputs[3].value[0]) iferr_return;
 				SetFloat(node, maxon::Id("directionY"), n.inputs[3].value[1]) iferr_return;
 				SetFloat(node, maxon::Id("directionZ"), n.inputs[3].value[2]) iferr_return;
+				break;
+			case SPK_NODE_INSTANCE_HIGHLIGHT:
+				node = AddNode(maxon::Id("net.spektra.node.instancehighlight"), name) iferr_return;
+				WriteInput(node, maxon::Id("highlight"), index, 0, true) iferr_return;
+				WriteInput(node, maxon::Id("regular"), index, 1, true) iferr_return;
+				SetValue(node, maxon::Id("instanceId"), maxon::Int(n.variant)) iferr_return;
+				SetFlag(node, n) iferr_return;
 				break;
 			case SPK_NODE_RANDOM_COLOR:
 				node = AddNode(maxon::Id("net.spektra.node.random"), name) iferr_return;

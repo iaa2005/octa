@@ -40,7 +40,7 @@ enum NodeType
 	kTransform = 67, kSphericalProjection = 77, kMeshUv = 78, kNoise = 87, kDisplacement = 80, kRandomColor = 81, kVertexDisplacement = 97, kFilmSettings = 100, kAdd = 106, kSubtract = 108,
 	kMetallic = 120, kToon = 121, kUniversal = 130, kImageTiles = 131, kComposite = 138, kSpecularLayer = 139, kDiffuseLayer = 140,
 	kMetallicLayer = 141, kSheenLayer = 142, kLayered = 143, kShadowCatcher = 145, kRandomWalk = 146, kHair = 147,
-	kNull = 159, kNoise4D = 162, kClipping = 178, kStandardSurface = 277, kFirstLinker = 30000
+	kNull = 159, kNoise4D = 162, kClipping = 178, kStandardSurface = 277, kInstanceHighlight = 365, kFirstLinker = 30000
 };
 
 // Attribute types.
@@ -926,6 +926,15 @@ Value spkOctaneSceneT::texture(const Element* node, MaterialData& m, double fall
 			m.input(n, 0, Value::constant(number(input(node, "radius"), 0.1)));
 			m.input(n, 1, Value::constant(number(input(node, "strength"), 1.0)));
 			m.nodes[n].flags = flag(input(node, "invert_normal"), false) ? SPK_NODE_INVERT_FLAG : 0u;
+			return m.result(n);
+		}
+		case kInstanceHighlight:
+		{
+			const uint32_t n = m.add(SPK_NODE_INSTANCE_HIGHLIGHT);
+			m.nodes[n].variant = uint32_t(std::clamp(number(input(node, "instanceId"), 0), 0.0, 2147483647.0));
+			m.nodes[n].flags = flag(input(node, "swapInputs"), false) ? SPK_NODE_INVERT_FLAG : 0;
+			m.input(n, 0, texture(input(node, "input1"), m, 1, depth + 1));
+			m.input(n, 1, texture(input(node, "input2"), m, 0, depth + 1));
 			return m.result(n);
 		}
 		case kNoise4D:
@@ -2062,6 +2071,15 @@ private:
 			case SPK_NODE_CONSTANT:
 				color(pin, n.inputs[0].value);
 				return;
+			case SPK_NODE_INSTANCE_HIGHLIGHT:
+			{
+				Element& e = node(pin, kInstanceHighlight);
+				integer(e, "instanceId", n.variant);
+				boolean(e, "swapInputs", (n.flags & SPK_NODE_INVERT_FLAG) != 0);
+				nodeInput(e, "input1", g, n, 0, depth);
+				nodeInput(e, "input2", g, n, 1, depth);
+				return;
+			}
 			case SPK_NODE_IMAGE_TILES:
 			{
 				Element& e = node(pin, kImageTiles);

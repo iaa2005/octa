@@ -207,7 +207,8 @@ typedef enum spkNodeType
 	SPK_NODE_UV = 21,
 	SPK_NODE_OSL = 22,
 	SPK_NODE_IMAGE_TILES = 23,       /* image inputs plus in5 columns, rows, first number, digits and in6 empty colour */
-	SPK_NODE_TYPE_COUNT = 24
+	SPK_NODE_INSTANCE_HIGHLIGHT = 24,  /* variant: instance ID, in0 match, in1 other, INVERT swaps */
+	SPK_NODE_TYPE_COUNT = 25
 } spkNodeType;
 
 #define SPK_NODE_INVERT_FLAG 1u

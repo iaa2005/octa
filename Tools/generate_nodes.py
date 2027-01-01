@@ -202,6 +202,7 @@ TEXTURES = {
         integer("first", "First Number", 1001, 0, 999999), integer("digits", "Digits", 4, 1, 12),
         color("empty", "Empty Tile Color", 0), color("power", "Power", 1),
         choice("colorspace", "Color Space", ("srgb", "sRGB"), ("linear", "Linear")), flag("invert", "Invert"), *PLACEMENT]),
+    "instancehighlight": ("Instance Highlight", [color("highlight", "Highlight", 1), color("regular", "Regular", 0), integer("instanceId", "Instance ID", 0, 0, 2147483647), flag("invert", "Swap Colors")]),
 
 }
 
@@ -301,7 +302,7 @@ GROUPS = {
 CATEGORIES = {
     "MATERIAL": list(MATERIALS),
     "TEXTURE": ["image", "imagetiles", "rgb", "float", "wcoordinate", "uv"],
-    "GENERATOR": ["checks", "dirt", "falloff", "instancecolor", "instancerange", "instanceweight", "noise", "osl", "random", "side"],
+    "GENERATOR": ["instancehighlight", "checks", "dirt", "falloff", "instancecolor", "instancerange", "instanceweight", "noise", "osl", "random", "side"],
     "MAPPING": ["add", "clamp", "colorcorrection", "gradient", "invert", "mix", "multiply", "subtract", "triplanar"],
 }
 

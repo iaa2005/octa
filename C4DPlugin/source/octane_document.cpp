@@ -19,6 +19,7 @@ enum : Int32
 {
 	OCT_MATERIAL = 1029501, OCT_MIX_MATERIAL = 1029622, OCT_PORTAL = 1029623, OCT_COMPOSITE = 1040075, OCT_CLIPPING = 1056989, OCT_SHADOW_CATCHER = 1057003,
 	OCT_MIX = 1029505, OCT_CLAMP = 1029511, OCT_INVERT = 1029514, OCT_ADD = 1038877, OCT_SUBTRACT = 1038878, OCT_TRIPLANAR = 1038882,
+	OCT_INSTANCE_HIGHLIGHT = 1060155,
 	OCT_INSTANCE_RANGE = 1039376, OCT_INSTANCE_COLOR = 1039377, OCT_RANDOM_COLOR = 1032069, OCT_TURBULENCE = 1029522,
 	OCT_FALLOFF = 1029503, OCT_RGB = 1029504, OCT_FLOAT = 1029506, OCT_IMAGE = 1029508, OCT_IMAGE_TILES = 1051204, OCT_SCATTERING = 1029509, OCT_COLOR_CORRECTION = 1029512, OCT_GRADIENT = 1029513,
 	OCT_MULTIPLY = 1029516, OCT_MARBLE = 1029523, OCT_BLACK_BODY = 1029641, OCT_TEXTURE_EMISSION = 1029642, OCT_DIRT = 1029975, OCT_TRANSFORM = 1030961,
@@ -677,6 +678,18 @@ private:
 					_build.SetInput(node, 1, 0.0);
 					_build.SetInput(node, 2, 1.0);
 				}
+				return node;
+			}
+			case OCT_INSTANCE_HIGHLIGHT:
+			{
+				const UInt32 node = _build.Add(SPK_NODE_INSTANCE_HIGHLIGHT) iferr_return;
+				_build.nodes[node].variant = UInt32(data.GetInt32(1204));
+				_build.SetInput(node, 0, Linear(data.GetVector(1200, Vector(1.0))));
+				_build.SetInput(node, 1, Linear(data.GetVector(1202)));
+				Input(data, 1201, node, 0, isData, depth) iferr_return;
+				Input(data, 1203, node, 1, isData, depth) iferr_return;
+				if (data.GetBool(1205))
+					_build.nodes[node].flags |= SPK_NODE_INVERT_FLAG;
 				return node;
 			}
 			case OCT_INSTANCE_RANGE:

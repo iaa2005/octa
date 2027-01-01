@@ -345,6 +345,12 @@ void checkTextureRoundTrip(std::vector<spkNode> nodes, spkNodeType expected, uin
 // Materials that need the universal type, a displaced surface and the texture operators.
 void testUniversalRoundTrip()
 {
+	{
+		spkNode texture;
+		spkInitNode(&texture, SPK_NODE_INSTANCE_HIGHLIGHT);
+		texture.variant = 37;
+		checkTextureRoundTrip({ texture }, SPK_NODE_INSTANCE_HIGHLIGHT, 37);
+	}
 	spkNode grid, tile;
 	spkInitNode(&grid, SPK_NODE_IMAGE_TILES);
 	spkInitNode(&tile, SPK_NODE_IMAGE);
