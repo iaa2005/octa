@@ -6,6 +6,9 @@
 
 #include "c4d_baseeffectordata.h"
 #include "c4d_particleobject.h"
+#if API_VERSION >= 2025000
+#include "lib_particlegroupobject.h"
+#endif
 #include "customgui_inexclude.h"
 #include "lib_hair.h"
 #include "lib_instanceobject.h"
@@ -384,6 +387,17 @@ maxon::Result<void> SceneSync::Walk(BaseObject* first, const Context& parent, Bo
 				AddInstances(op, context) iferr_return;
 			}
 		}
+#if API_VERSION >= 2025000
+		else if (op->GetType() == Ofpgroup && context.visible)
+		{
+			if (!ReadOctaneParticles(op, particles))
+			{
+				particles.size = 1.0;
+				particles.models = nullptr;
+			}
+			AddParticles(op, particles, context) iferr_return;
+		}
+#endif
 		else if ((op->IsInstanceOf(Oparticle) || op->GetType() == kMatrixObject) && context.visible && ReadOctaneParticles(op, particles))
 		{
 			AddParticles(op, particles, context) iferr_return;
@@ -1602,6 +1616,62 @@ maxon::Result<void> SceneSync::SendVolume(UInt64 key, Geometry& geometry, const 
 maxon::Result<void> SceneSync::AddParticles(BaseObject* op, const OctaneParticles& particles, const Context& context)
 {
 	iferr_scope;
+	maxon::BaseArray<BaseObject*> models;
+	for (Int32 i = 0; particles.models && i < particles.models->GetObjectCount(); ++i)
+		if (BaseList2D* model = const_cast<BaseList2D*>(particles.models->ObjectFromIndex(static_cast<const BaseDocument*>(_doc), i)))
+			if (model->IsInstanceOf(Obase))
+			{
+				models.Append(static_cast<BaseObject*>(model)) iferr_return;
+			}
+	const Binding& binding = *context.binding;
+	UInt32 material = binding.material;
+	if (models.IsEmpty() && material == SPK_NONE)
+	{
+		material = _materials.Get(binding.base ? const_cast<TextureTag*>(binding.base)->GetMaterial() : nullptr, binding.base) iferr_return;
+	}
+	auto place = [&](Int i, const Matrix& transform, Context inner) -> maxon::Result<void> {
+		inner.index = UInt32(i);
+		const Matrix m = transform * MatrixScale(Vector(particles.size));
+		if (models.IsEmpty())
+			return AddPrimitiveSphere(m, inner, material);
+		BaseObject* model = models[i % models.GetCount()];
+		inner.transform = m * ~model->GetMg();
+		return Walk(model, inner, false);
+	};
+#if API_VERSION >= 2025000
+	if (op->GetType() == Ofpgroup)
+	{
+		const auto* group = static_cast<const ParticleGroupObject*>(op);
+		const auto positions = group->GetParticlePositionsR();
+		const auto radii = group->GetParticleRadiiR();
+		const auto alignments = group->GetParticleAlignmentsR();
+		const auto colors = group->GetParticleColorsR();
+		const Matrix world = context.transform * op->GetMg();
+		for (Int i = 0; i < positions.GetCount(); ++i)
+		{
+			const Float radius = i < radii.GetCount() ? radii[i] : 1.0;
+			if (radius <= 0.0)
+				continue;
+			Matrix m;
+			if (i < alignments.GetCount())
+			{
+				const auto rotation = alignments[i].GetMatrix();
+				m.sqmat.v1 = Vector(rotation.v1);
+				m.sqmat.v2 = Vector(rotation.v2);
+				m.sqmat.v3 = Vector(rotation.v3);
+			}
+			m.off = positions[i];
+			Context inner = context;
+			if (i < colors.GetCount())
+			{
+				inner.color = Vector(colors[i].r, colors[i].g, colors[i].b);
+				inner.hasColor = true;
+			}
+			place(i, world * m * MatrixScale(Vector(radius)), inner) iferr_return;
+		}
+		return maxon::OK;
+	}
+#endif
 	maxon::BaseArray<Matrix> places;
 	if (op->IsInstanceOf(Oparticle))
 	{
@@ -1640,32 +1710,9 @@ maxon::Result<void> SceneSync::AddParticles(BaseObject* op, const OctaneParticle
 				}
 		}
 	}
-	maxon::BaseArray<BaseObject*> models;
-	for (Int32 i = 0; particles.models && i < particles.models->GetObjectCount(); ++i)
-		if (BaseList2D* model = const_cast<BaseList2D*>(particles.models->ObjectFromIndex(static_cast<const BaseDocument*>(_doc), i)))
-			if (model->IsInstanceOf(Obase))
-			{
-				models.Append(static_cast<BaseObject*>(model)) iferr_return;
-			}
-	const Binding& binding = *context.binding;
-	UInt32 material = binding.material;
-	if (models.IsEmpty() && material == SPK_NONE)
-	{
-		material = _materials.Get(binding.base ? const_cast<TextureTag*>(binding.base)->GetMaterial() : nullptr, binding.base) iferr_return;
-	}
 	for (Int i = 0; i < places.GetCount(); ++i)
 	{
-		Context inner = context;
-		inner.index = UInt32(i);
-		const Matrix m = places[i] * MatrixScale(Vector(particles.size));
-		if (models.IsEmpty())
-		{
-			AddPrimitiveSphere(m, inner, material) iferr_return;
-			continue;
-		}
-		BaseObject* model = models[i % models.GetCount()];
-		inner.transform = m * ~model->GetMg();
-		Walk(model, inner, false) iferr_return;
+		place(i, places[i], context) iferr_return;
 	}
 	return maxon::OK;
 }
