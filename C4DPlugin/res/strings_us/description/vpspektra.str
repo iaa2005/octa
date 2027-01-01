@@ -1,6 +1,11 @@
 STRINGTABLE VPspektra
 {
 	VPspektra "Octa";
+	VP_SPEKTRA_GROUP_LOOK "Look";
+	VP_SPEKTRA_LOOK "Enable Look";
+	VP_SPEKTRA_LOOK_EV "Exposure (stops)";
+	VP_SPEKTRA_LOOK_CONTRAST "Contrast";
+	VP_SPEKTRA_LOOK_TINT "Tint";
 	VP_SPEKTRA_GROUP_KERNEL "Kernel";
 	VP_SPEKTRA_GROUP_ADAPTIVE "Adaptive Sampling";
 	VP_SPEKTRA_GROUP_PHOTONS "Photon Tracing and PMC";

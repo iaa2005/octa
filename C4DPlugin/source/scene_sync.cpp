@@ -1822,6 +1822,25 @@ maxon::Result<void> SceneSync::SendCamera()
 	_cameraOptions = CameraOptions();
 	ReadOctaneCamera(camera, _cameraOptions);
 	ReadCameraTag(camera, _colors, _cameraOptions);
+	// A look composes with the document imager, including its response and gamma.
+	if (_options.look)
+	{
+		auto& post = _cameraOptions.post;
+		post.exposure *= float(Pow(2.0, _options.lookEV));
+		post.contrast *= float(_options.lookContrast);
+		// The engine divides by white and normalizes the gains to unit
+		// luminance. Undo that normalization so tint can also darken a channel.
+		const Vector tint = _colors.ToLinear(_options.lookTint);
+		const Vector luma(0.2126390, 0.7151687, 0.0721923);
+		Vector gains, tinted;
+		for (Int32 k = 0; k < 3; ++k)
+		{
+			gains[k] = 1.0 / maxon::Max(Float(post.whiteBalance[k]), 1e-3);
+			tinted[k] = gains[k] * maxon::Max(tint[k], 0.0);
+			post.whiteBalance[k] = float(1.0 / maxon::Max(tinted[k], 1e-12));
+		}
+		post.exposure *= float(Dot(luma, tinted) / Dot(luma, gains));
+	}
 	if (_cameraOptions.lut != _lutName)
 	{
 		_lutName = _cameraOptions.lut;
