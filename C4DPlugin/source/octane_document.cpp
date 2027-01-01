@@ -211,7 +211,9 @@ public:
 			for (Int32 i = 0; i < 12; ++i)
 			{
 				if (data.GetBool(1280 + i, true))
+				{
 					CollectLayers(Link(data, 1300 + i), layers, 0) iferr_return;
+				}
 			}
 		}
 		else
