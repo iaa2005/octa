@@ -16,7 +16,7 @@ static const bool kPhotons = SPK_KERNEL == 1;
 #include "Bsdf.slang"
 #include "Hair.slang"
 
-static const uint kFeatures = SPK_FEATURES;
+static const uint kFeatures = SPK_FEATURES | ((SPK_FEATURES & 16) != 0 ? kFeatureStage : 0u);
 
 bool uses(uint feature) { return (kFeatures & feature) != 0u; }
 
@@ -1552,7 +1552,7 @@ PathResult tracePath(FrameRecord* frame, inout Rng rng, inout Film film, float h
 				material.emission = float3(0.0);
 			applyClay(frame.flags & (kFrameClayWhite | kFrameClayColored), material);
 			roundEdges(frame, material, front, hit, rng);
-			if (uses(kFeatureSpecial) && frame.causticBlur > 0.0 && diffuseEvents > 0u)
+			if (uses(kFeatureStage) && frame.causticBlur > 0.0 && diffuseEvents > 0u)
 				material.roughness = max(material.roughness, frame.causticBlur);
 			if (uses(kFeatureSpecial) && afterDiffuse && (material.flags & kMaterialFakeShadow) != 0u)
 			{
@@ -1566,7 +1566,7 @@ PathResult tracePath(FrameRecord* frame, inout Rng rng, inout Film film, float h
 			}
 			if (uses(kFeatureSpecial) && frame.kernel == kKernelDirectLighting && diffuseEvents > 0u && material.transmission > 0.5)
 				caustic = true;
-			if (uses(kFeatureSpecial) && kindOf(material) == kKindShadowCatcher)
+			if (uses(kFeatureStage) && kindOf(material) == kKindShadowCatcher)
 			{
 				float3 side = front ? hit.geometricNormal : -hit.geometricNormal;
 				if (depth == 0u && catchesShadow(frame, hit.position, side, front ? hit.shadingNormal : -hit.shadingNormal, rng))
@@ -1729,7 +1729,7 @@ PathResult tracePath(FrameRecord* frame, inout Rng rng, inout Film film, float h
 			break;
 		float3 wi = normalize(surface.frame.toWorld(localWi));
 		BsdfValue value = surface.eval(localWo, localWi);
-		if (uses(kFeatureSpecial))
+		if (uses(kFeatureStage))
 		{
 			afterDiffuse = average(value.diffuse) > average(value.glossy) + average(value.transmitted);
 			passedThrough = average(value.transmitted) > average(value.glossy);

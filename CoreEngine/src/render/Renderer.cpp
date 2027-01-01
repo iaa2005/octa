@@ -1274,9 +1274,9 @@ void Renderer::setSettings(const spkRenderSettings& s)
 	frame_.diffuseDepth = limit(s.diffuseDepth);
 	frame_.specularDepth = limit(s.specularDepth);
 	frame_.scatterDepth = limit(s.scatterDepth);
-	const bool special = (s.flags & SPK_RENDER_IRRADIANCE) || s.kernel == SPK_KERNEL_DIRECT_LIGHTING || s.causticBlur > 0.0f
+	const bool special = (s.flags & SPK_RENDER_IRRADIANCE) || s.kernel == SPK_KERNEL_DIRECT_LIGHTING
 		|| frame_.diffuseDepth < frame_.maxDepth || frame_.specularDepth < frame_.maxDepth;
-	if (special != specialSettings_)
+	if (special != specialSettings_ || (s.causticBlur > 0.0f) != (frame_.causticBlur > 0.0f))
 		tablesDirty_ = true;    // needs another program
 	specialSettings_ = special;
 	frame_.aoDistance = s.aoDistance > 0.0f ? s.aoDistance : 3.0f;
@@ -1357,7 +1357,8 @@ SceneTables Renderer::buildTables()
 			|| linked(m, SPK_PIN_COAT) || linked(m, SPK_PIN_FILM_THICKNESS) || linked(m, SPK_PIN_DIFFUSE_TRANSMISSION) || linked(m, SPK_PIN_SHEEN);
 		tables.features |= (m.active ? gpu::kFeatureGraphs : 0u) | (layered ? gpu::kFeatureLayers : 0u)
 			| (record.flags & gpu::kMaterialScatter ? gpu::kFeatureMedia : 0u) | (record.flags & (gpu::kMaterialSeenOnly | gpu::kMaterialFakeShadow) ? gpu::kFeatureSpecial : 0u)
-			| (v.kind != SPK_KIND_UNIVERSAL || record.mixLayer > gpu::kLayerOpaque || (v.coat > 0.0f && v.coatColor[0] * v.coatColor[1] * v.coatColor[2] < 1.0f)
+			| (v.kind == SPK_KIND_SHADOW_CATCHER ? gpu::kFeatureStage : 0u)
+			| ((v.kind != SPK_KIND_UNIVERSAL && v.kind != SPK_KIND_SHADOW_CATCHER) || record.mixLayer > gpu::kLayerOpaque || (v.coat > 0.0f && v.coatColor[0] * v.coatColor[1] * v.coatColor[2] < 1.0f)
 				|| linked(m, SPK_PIN_COAT_COLOR) ? gpu::kFeatureSpecial : 0u);
 	}
 	// The light list knows a mix by the average emission of its inputs, if that is constant.
@@ -1393,6 +1394,8 @@ SceneTables Renderer::buildTables()
 		lightLinks |= instance.lightExclude != 0;
 	if (specialSettings_ || aiLight_ > 0.0f || lightLinks)
 		tables.features |= gpu::kFeatureSpecial;
+	if (frame_.causticBlur > 0.0f)
+		tables.features |= gpu::kFeatureStage;
 	std::vector<gpu::LightTriangle> portals;
 	std::vector<double> portalAreas;
 	double portalArea = 0.0;
@@ -1729,7 +1732,7 @@ void Renderer::prepare()
 		{
 			std::string parts;
 			for (const auto& [bit, name] : { std::pair{ gpu::kFeatureVolumes, " volumes" }, std::pair{ gpu::kFeatureMedia, " media" }, std::pair{ gpu::kFeatureGraphs, " graphs" },
-					std::pair{ gpu::kFeatureLayers, " layers" }, std::pair{ gpu::kFeatureSpecial, " special" } })
+					std::pair{ gpu::kFeatureLayers, " layers" }, std::pair{ gpu::kFeatureSpecial, " special" }, std::pair{ gpu::kFeatureStage, " stage" } })
 				if (tables.features & bit)
 					parts += name;
 			log_(false, "path tracer with" + (parts.empty() ? std::string(" nothing extra") : parts));

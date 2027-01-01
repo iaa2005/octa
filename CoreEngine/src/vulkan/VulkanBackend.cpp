@@ -783,11 +783,14 @@ private:
 	{
 		if (features & gpu::kFeatureSpecial)
 			features = gpu::kFeatureAll;
+		else if (features & gpu::kFeatureStage)
+			features = gpu::kFeatureStage | gpu::kFeatureGraphs | gpu::kFeatureLayers | (features & 3u ? 3u : 0u);
 		using Kind = ShaderGroup::Kind;
 		const auto known = raygenLibraries_.find(features);
 		if (known != raygenLibraries_.end())
 			return known->second;
-		const std::span<const uint32_t> module = kPathTracerSpirv[features & gpu::kFeatureSpecial ? 16 : features];
+		// The order of the list in CMakeLists.txt.
+		const std::span<const uint32_t> module = kPathTracerSpirv[features & gpu::kFeatureSpecial ? 16 : !(features & gpu::kFeatureStage) ? features : features & 3u ? 18 : 17];
 		Library library = pipeline_.compile({ { Kind::Raygen, { module, "pathTraceRaygen" }, {}, {}, {} },
 			{ Kind::Raygen, { module, "pickRaygen" }, {}, {}, {} } });
 		return raygenLibraries_[features] = std::move(library);

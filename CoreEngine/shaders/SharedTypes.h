@@ -84,6 +84,8 @@ SPK_CONST kFeatureLayers = 8u;        // coat, sheen, thin film, diffuse transmi
 SPK_CONST kFeatureSpecial = 16u;      // hair, toon, clipping, shadow catchers, portals, direct lighting, depths per kind of event;
                                       // always built with all the others
 SPK_CONST kFeatureAll = 31u;
+SPK_CONST kFeatureStage = 32u;        // shadow catchers and softened caustics alone, part of the special ones: drivers take
+                                      // minutes to compile everything
 
 SPK_CONST kMaterialThinWall = 1u;
 SPK_CONST kMaterialEmitFront = 2u;

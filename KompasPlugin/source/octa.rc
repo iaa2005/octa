@@ -2,6 +2,10 @@
 
 101 ICON "../../Installer/octa.ico"
 
+// The faces of the website.
+201 RCDATA "../../Installer/bitcount.ttf"
+202 RCDATA "golos.ttf"
+
 LANGUAGE LANG_NEUTRAL, SUBLANG_NEUTRAL
 
 100 MENU

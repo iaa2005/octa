@@ -20,7 +20,7 @@ if (Test-Path $work) { Remove-Item $work -Recurse -Force }
 $stage = New-Item -ItemType Directory -Force (Join-Path $work 'stage')
 Copy-Item (Join-Path $Plugin '*') $stage -Recurse -Exclude '*.pdb', '*.lib', '*.exp', '*.ilk'
 Copy-Item $Kompas, (Join-Path $root 'KompasPlugin\octa.xml'), (Join-Path $root 'LICENSE') $stage
-Copy-Item (Join-Path $PSScriptRoot 'bitcount-OFL.txt') $stage
+Copy-Item (Join-Path $PSScriptRoot 'bitcount-OFL.txt'), (Join-Path $PSScriptRoot 'golos-OFL.txt') $stage
 # Another ending, so that Cinema 4D 2024 does not try to load it.
 Copy-Item $Plugin2025 (Join-Path $stage 'spektra.2025')
 foreach ($name in 'spektra.xdl64', 'spektra.2025', 'spektra_engine.dll', 'slang-compiler.dll', 'octa.rtw', 'octa.xml') {

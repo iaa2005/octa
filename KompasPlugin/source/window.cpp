@@ -7,7 +7,7 @@
 
 #include <commdlg.h>
 #include <d2d1.h>
-#include <dwrite.h>
+#include <dwrite_3.h>
 #include <shobjidl.h>
 #include <wincodec.h>
 #include <windowsx.h>
@@ -33,6 +33,14 @@ _COM_SMARTPTR_TYPEDEF(ID2D1HwndRenderTarget, __uuidof(ID2D1HwndRenderTarget));
 _COM_SMARTPTR_TYPEDEF(ID2D1SolidColorBrush, __uuidof(ID2D1SolidColorBrush));
 _COM_SMARTPTR_TYPEDEF(ID2D1Bitmap, __uuidof(ID2D1Bitmap));
 _COM_SMARTPTR_TYPEDEF(IDWriteFactory, __uuidof(IDWriteFactory));
+_COM_SMARTPTR_TYPEDEF(IDWriteFactory5, __uuidof(IDWriteFactory5));
+_COM_SMARTPTR_TYPEDEF(IDWriteInMemoryFontFileLoader, __uuidof(IDWriteInMemoryFontFileLoader));
+_COM_SMARTPTR_TYPEDEF(IDWriteFontFile, __uuidof(IDWriteFontFile));
+_COM_SMARTPTR_TYPEDEF(IDWriteFontFamily, __uuidof(IDWriteFontFamily));
+_COM_SMARTPTR_TYPEDEF(IDWriteLocalizedStrings, __uuidof(IDWriteLocalizedStrings));
+_COM_SMARTPTR_TYPEDEF(IDWriteFontSet, __uuidof(IDWriteFontSet));
+_COM_SMARTPTR_TYPEDEF(IDWriteFontSetBuilder1, __uuidof(IDWriteFontSetBuilder1));
+_COM_SMARTPTR_TYPEDEF(IDWriteFontCollection1, __uuidof(IDWriteFontCollection1));
 _COM_SMARTPTR_TYPEDEF(IDWriteTextFormat, __uuidof(IDWriteTextFormat));
 _COM_SMARTPTR_TYPEDEF(IDWriteInlineObject, __uuidof(IDWriteInlineObject));
 _COM_SMARTPTR_TYPEDEF(IWICImagingFactory, __uuidof(IWICImagingFactory));
@@ -45,7 +53,7 @@ _COM_SMARTPTR_TYPEDEF(IShellItem, __uuidof(IShellItem));
 constexpr UINT kPictureReady = WM_APP + 1;
 enum Command { UPDATE = 1, SAVE, LOOK, COLOUR, PAGE, FILE_, FIT };
 constexpr UINT_PTR kTimer = 1;
-constexpr float kPanel = 340.0f;
+constexpr float kPanel = 364.0f;
 
 const D2D1_COLOR_F kInk = D2D1::ColorF(0x0b0b0b), kPaper = D2D1::ColorF(0xffffff), kHot = D2D1::ColorF(0xff4d00), kQuiet = D2D1::ColorF(0x9a9a96), kEdge = D2D1::ColorF(0x2a2a29),
 	kRaised = D2D1::ColorF(0x1a1a1a);
@@ -118,9 +126,11 @@ public:
 	void look(float azimuth, float elevation);
 	void resize();
 	void select(const std::string& name, int paint);
+	void sidebar(bool shown) { hidden_ = !shown; resize(); InvalidateRect(handle, nullptr, FALSE); }
 	LRESULT message(UINT id, WPARAM w, LPARAM l);
 
 private:
+	IDWriteFontCollection1Ptr loadFaces();
 	void tick();
 	void paint();
 	void panel(float left, float height);
@@ -145,6 +155,8 @@ private:
 	void reveal(uint32_t line);
 	std::string path(uint32_t line) const;
 	std::vector<uint32_t> visible() const;  // lines of the tree that are not in a closed branch
+	float panelWidth() const { return hidden_ ? 0.0f : kPanel; }
+	D2D1_RECT_F arrowArea() const;
 	D2D1_RECT_F pictureArea() const;        // of the window, in pixels of the panel
 
 	// Parts of the panel; they answer whether they were clicked or changed.
@@ -177,7 +189,7 @@ private:
 	std::array<float, 3> centre_{}, low_{}, high_{};
 
 	D2D1_POINT_2F mouse_{}, last_{};
-	bool preparing_ = false;
+	bool preparing_ = false, hidden_ = false;
 	bool pressed_ = false, moved_ = false;
 	int dragging_ = 0;                      // a slider, or -1: the view, -2: the view sideways
 
@@ -186,7 +198,8 @@ private:
 	ID2D1HwndRenderTargetPtr target_;
 	ID2D1SolidColorBrushPtr brush_;
 	ID2D1BitmapPtr bitmap_;
-	IDWriteTextFormatPtr text13_, small11_, big22_;
+	IDWriteInMemoryFontFileLoaderPtr faces_;
+	IDWriteTextFormatPtr text13_, small11_, display16_;
 };
 
 std::unique_ptr<Window> g_window;
@@ -201,13 +214,47 @@ LRESULT CALLBACK procedure(HWND window, UINT id, WPARAM w, LPARAM l)
 	return DefWindowProcW(window, id, w, l);
 }
 
+// The faces come with the library and are not installed. Nothing on Windows before 10, 1703: then those of the system do.
+IDWriteFontCollection1Ptr Window::loadFaces()
+{
+	IDWriteFontCollection1Ptr collection;
+	const IDWriteFactory5Ptr factory = write_;
+	IDWriteFontSetBuilder1Ptr builder;
+	if (!factory || FAILED(factory->CreateInMemoryFontFileLoader(&faces_)) || FAILED(factory->RegisterFontFileLoader(faces_)) || FAILED(factory->CreateFontSetBuilder(&builder)))
+		return collection;
+	for (const int id : { 201, 202 })
+	{
+		const HRSRC place = FindResourceW(module_, MAKEINTRESOURCEW(id), RT_RCDATA);
+		const HGLOBAL data = place ? LoadResource(module_, place) : nullptr;
+		IDWriteFontFilePtr file;
+		if (!data || FAILED(faces_->CreateInMemoryFontFileReference(factory, LockResource(data), SizeofResource(module_, place), nullptr, &file)) || FAILED(builder->AddFontFile(file)))
+			return collection;
+	}
+	IDWriteFontSetPtr set;
+	if (SUCCEEDED(builder->CreateFontSet(&set)))
+		factory->CreateFontCollectionFromFontSet(set, &collection);
+	return collection;
+}
+
 Window::Window(HINSTANCE module) : module_(module)
 {
 	_com_util::CheckError(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, __uuidof(ID2D1Factory), nullptr, reinterpret_cast<void**>(&factory_)));
-	_com_util::CheckError(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), reinterpret_cast<IUnknown**>(&write_)));
-	const auto format = [&](float size, DWRITE_FONT_WEIGHT weight) {
+	_com_util::CheckError(DWriteCreateFactory(DWRITE_FACTORY_TYPE_ISOLATED, __uuidof(IDWriteFactory), reinterpret_cast<IUnknown**>(&write_)));
+	const IDWriteFontCollection1Ptr own = loadFaces();
+	// The dotted face goes by the name of its only style here.
+	std::wstring dotted = L"Segoe UI";
+	for (UINT32 i = 0; own && i < own->GetFontFamilyCount(); ++i)
+	{
+		IDWriteFontFamilyPtr family;
+		IDWriteLocalizedStringsPtr names;
+		wchar_t name[128];
+		if (SUCCEEDED(static_cast<IDWriteFontCollection*>(own)->GetFontFamily(i, &family)) && SUCCEEDED(family->GetFamilyNames(&names)) && SUCCEEDED(names->GetString(0, name, 128))
+			&& std::wstring_view(name).starts_with(L"Bitcount"))
+			dotted = name;
+	}
+	const auto format = [&](const wchar_t* family, float size, DWRITE_FONT_WEIGHT weight) {
 		IDWriteTextFormatPtr f;
-		_com_util::CheckError(write_->CreateTextFormat(L"Segoe UI", nullptr, weight, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"en-us", &f));
+		_com_util::CheckError(write_->CreateTextFormat(own ? family : L"Segoe UI", own, weight, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"en-us", &f));
 		f->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
 		f->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
 		IDWriteInlineObjectPtr dots;
@@ -216,9 +263,9 @@ Window::Window(HINSTANCE module) : module_(module)
 			f->SetTrimming(&trimming, dots);
 		return f;
 	};
-	text13_ = format(13.0f, DWRITE_FONT_WEIGHT_NORMAL);
-	small11_ = format(11.0f, DWRITE_FONT_WEIGHT_NORMAL);
-	big22_ = format(24.0f, DWRITE_FONT_WEIGHT_BOLD);
+	text13_ = format(L"Golos Text", 13.0f, DWRITE_FONT_WEIGHT_NORMAL);
+	small11_ = format(L"Golos Text", 11.0f, DWRITE_FONT_WEIGHT_NORMAL);
+	display16_ = format(dotted.c_str(), 16.0f, DWRITE_FONT_WEIGHT_MEDIUM);
 }
 
 Window::~Window()
@@ -226,6 +273,10 @@ Window::~Window()
 	renderer.reset();
 	if (handle)
 		DestroyWindow(handle);
+	// The faces lie in the library, which may go next.
+	text13_ = small11_ = display16_ = nullptr;
+	if (const IDWriteFactory5Ptr factory = write_; factory && faces_)
+		factory->UnregisterFontFileLoader(faces_);
 }
 
 // The choices for a document stay on this computer; the files of KOMPAS are never written.
@@ -345,6 +396,7 @@ void Window::tick()
 					open_.clear();
 					scroll_ = 0.0f;
 				}
+				SetWindowTextW(handle, (wide(title_) + L" \u2013 Octa").c_str());
 				model_ = model;
 				// A short tree is shown as a whole.
 				if (open_.empty() && model->tree.size() <= 24)
@@ -447,7 +499,7 @@ void Window::fit()
 {
 	RECT r;
 	GetClientRect(handle, &r);
-	const float aspect = std::max(float(r.right) - kPanel * scale_, 16.0f) / float(std::max(r.bottom, 16L));
+	const float aspect = std::max(float(r.right) - panelWidth() * scale_, 16.0f) / float(std::max(r.bottom, 16L));
 	float wide = 0.0f, tall = 0.0f;
 	for (int corner = 0; corner < 8; ++corner)
 	{
@@ -491,11 +543,19 @@ void Window::look(float azimuth, float elevation)
 }
 
 // In the units of the panel: the picture, with bars when it has a shape of its own.
+D2D1_RECT_F Window::arrowArea() const
+{
+	RECT r;
+	GetClientRect(handle, &r);
+	const float edge = float(r.right) / scale_ - panelWidth(), middle = 0.5f * float(r.bottom) / scale_;
+	return { edge - 20, middle - 26, edge, middle + 26 };
+}
+
 D2D1_RECT_F Window::pictureArea() const
 {
 	RECT r;
 	GetClientRect(handle, &r);
-	const float width = std::max(float(r.right) / scale_ - kPanel, 16.0f), height = std::max(float(r.bottom) / scale_, 16.0f);
+	const float width = std::max(float(r.right) / scale_ - panelWidth(), 16.0f), height = std::max(float(r.bottom) / scale_, 16.0f);
 	if (!kSizes[size].width)
 		return { 0, 0, width, height };
 	const float shape = float(kSizes[size].width) / float(kSizes[size].height), w = std::min(width, height * shape), h = w / shape;
@@ -613,7 +673,7 @@ bool Window::button(const std::wstring& t, const D2D1_RECT_F& r, bool active, bo
 {
 	const bool over = hit(r) && dragging_ == 0;
 	fill(r, active || loud ? kHot : over ? kEdge : kRaised);
-	text(t, r, text13_, active || loud ? kInk : kPaper, DWRITE_TEXT_ALIGNMENT_CENTER);
+	text(t, r, display16_, active || loud ? kInk : kPaper, DWRITE_TEXT_ALIGNMENT_CENTER);
 	if (!over || !pressed_)
 		return false;
 	pressed_ = false;
@@ -940,23 +1000,20 @@ void Window::pictureTab(float x, float y, float width)
 
 void Window::panel(float left, float height)
 {
+	// The arrow at its edge hides the panel and brings it back.
+	const D2D1_RECT_F a = arrowArea();
+	fill(a, hit(a) && dragging_ == 0 ? kEdge : kInk);
+	brush_->SetColor(kPaper);
+	const float middle = 0.5f * (a.left + a.right), centre = 0.5f * (a.top + a.bottom), way = hidden_ ? 3.0f : -3.0f;
+	target_->DrawLine({ middle - way, centre - 6 }, { middle + way, centre }, brush_, 1.6f);
+	target_->DrawLine({ middle + way, centre }, { middle - way, centre + 6 }, brush_, 1.6f);
+	if (hidden_)
+		return;
 	fill({ left, 0, left + kPanel, height }, kInk);
 	const float x = left + 16, width = kPanel - 32;
 	float y = 14;
-	text(L"Octa", { x, y, x + width, y + 30 }, big22_, kPaper);
-	wchar_t line[160];
-	if (reading_)
-		swprintf_s(line, L"Reading the model, %d%%", int(reader_.progress() * 100.0f));
-	else if (picture.samples)
-		swprintf_s(line, L"%u of %u samples", std::min(picture.samples, kQualities[quality].samples), kQualities[quality].samples);
-	else
-		swprintf_s(line, L"%s", title_.empty() ? L"Open a model in KOMPAS" : L"Rendering");
-	text(line, { x, y, x + width, y + 30 }, small11_, kQuiet, DWRITE_TEXT_ALIGNMENT_TRAILING);
-	y += 31;
-	text(wide(title_), { x, y, x + width, y + 18 }, small11_, kQuiet);
-	y += 26;
 	choice(nullptr, kTabNames, tab, x, y, width);
-	const float bottom = height - 54;
+	const float bottom = height - 72;
 	switch (tab)
 	{
 		case Tab::LIGHT: lightTab(x, y, width); break;
@@ -964,6 +1021,14 @@ void Window::panel(float left, float height)
 		case Tab::PICTURE: pictureTab(x, y, width); break;
 		default: partsTab(x, y, width, bottom); break;
 	}
+	wchar_t line[160];
+	if (reading_)
+		swprintf_s(line, L"Reading the model, %d%%", int(reader_.progress() * 100.0f));
+	else if (picture.samples)
+		swprintf_s(line, L"%u of %u samples", std::min(picture.samples, kQualities[quality].samples), kQualities[quality].samples);
+	else
+		swprintf_s(line, L"%s", title_.empty() ? L"Open a model in KOMPAS" : L"Rendering");
+	text(line, { x, height - 64, x + width, height - 46 }, small11_, kQuiet);
 	const float half = (width - 6) / 2;
 	if (button(paused_ ? L"Continue" : L"Pause", { x, height - 42, x + half, height - 12 }, paused_))
 		renderer->setPaused(paused_ = !paused_);
@@ -997,7 +1062,7 @@ void Window::paint()
 	target_->BeginDraw();
 	target_->SetTransform(D2D1::Matrix3x2F::Identity());
 	target_->Clear(kInk);
-	const float width = float(r.right) / scale_ - kPanel;
+	const float width = float(r.right) / scale_ - panelWidth();
 	target_->SetTransform(D2D1::Matrix3x2F::Scale(scale_, scale_));
 	if (bitmap_)
 		target_->DrawBitmap(bitmap_, pictureArea(), 1.0f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
@@ -1172,13 +1237,18 @@ LRESULT Window::message(UINT id, WPARAM w, LPARAM l)
 				mouse_ = { float(GET_X_LPARAM(l)) / scale_, float(GET_Y_LPARAM(l)) / scale_ };
 				RECT r;
 				GetClientRect(handle, &r);
-				const float edge = float(r.right) / scale_ - kPanel, tall = float(r.bottom) / scale_;
+				const float edge = float(r.right) / scale_ - panelWidth(), tall = float(r.bottom) / scale_;
 				if (id == WM_LBUTTONDOWN || id == WM_MBUTTONDOWN)
 				{
 					SetCapture(handle);
 					last_ = mouse_;
 					moved_ = false;
-					if (mouse_.x < edge)
+					if (id == WM_LBUTTONDOWN && hit(arrowArea()))
+					{
+						hidden_ = !hidden_;
+						resize();
+					}
+					else if (mouse_.x < edge)
 						dragging_ = id == WM_LBUTTONDOWN ? -1 : -2;
 					else
 						pressed_ = true;
@@ -1214,7 +1284,7 @@ LRESULT Window::message(UINT id, WPARAM w, LPARAM l)
 				return 0;
 			}
 			case WM_LBUTTONDBLCLK:
-				if (float(GET_X_LPARAM(l)) / scale_ < [&] { RECT r; GetClientRect(handle, &r); return float(r.right) / scale_ - kPanel; }())
+				if (float(GET_X_LPARAM(l)) / scale_ < [&] { RECT r; GetClientRect(handle, &r); return float(r.right) / scale_ - panelWidth(); }())
 					fit();
 				return 0;
 			case WM_MOUSEWHEEL:
@@ -1224,7 +1294,7 @@ LRESULT Window::message(UINT id, WPARAM w, LPARAM l)
 				RECT r;
 				GetClientRect(handle, &r);
 				const float turns = float(GET_WHEEL_DELTA_WPARAM(w)) / float(WHEEL_DELTA);
-				if (float(p.x) / scale_ > float(r.right) / scale_ - kPanel)
+				if (float(p.x) / scale_ > float(r.right) / scale_ - panelWidth())
 					scroll_ -= turns * 78.0f;
 				else
 				{
@@ -1358,6 +1428,8 @@ void command(const char* text)
 			o.ground = Ground(number);
 		else if (name == "backdrop" && in >> number)
 			o.backdrop = Backdrop(number);
+		else if (name == "sidebar" && in >> number)
+			g_window->sidebar(number != 0);
 		else if (name == "tab" && in >> number)
 			g_window->tab = Tab(number);
 		else if (name == "size" && in >> number)
