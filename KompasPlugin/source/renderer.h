@@ -68,7 +68,7 @@ private:
 	uint64_t serial_ = 0;
 	std::string error_;
 	std::atomic<bool> stop_ = false;
-	std::atomic<double> since_ = 0.0;           // when the current sample began; 0: none is running
+	std::atomic<double> since_ = 0.0;           // when the driver began to compile a program; 0: it does not
 	std::atomic<spkEngine> engine_ = nullptr;
 	std::vector<float> pixels_;
 	std::string oidn_;

@@ -232,39 +232,6 @@ void curveClosestHit(inout SurfacePayload payload, in CurveAttributes a)
 	payload.curveOffset = 2e-3 * radius;
 }
 
-// ---- Volumes ---------------------------------------------------------------------------
-
-// Volume bounds are never "hit": the any-hit program records every overlapped interval and
-// rejects the intersection, so one trace returns all media crossed by the segment.
-[shader("intersection")]
-void volumeIntersection()
-{
-	float3 o = ObjectRayOrigin();
-	float3 inverse = 1.0 / ObjectRayDirection();
-	float3 a = -o * inverse;
-	float3 b = (1.0 - o) * inverse;
-	float3 lo = min(a, b);
-	float3 hi = max(a, b);
-	VolumeAttributes attribute;
-	attribute.range.x = max(max(lo.x, lo.y), max(lo.z, RayTMin()));
-	attribute.range.y = min(min(hi.x, hi.y), min(hi.z, RayTCurrent()));
-	if (attribute.range.x < attribute.range.y)
-		ReportHit(attribute.range.x, 0u, attribute);
-}
-
-[shader("anyhit")]
-void volumeAnyHit(inout VolumePayload payload, in VolumeAttributes a)
-{
-	if (payload.count < kMaxVolumeOverlap)
-	{
-		uint i = payload.count++;
-		payload.entry[i] = a.range.x;
-		payload.exit[i] = a.range.y;
-		payload.volume[i] = gDispatch.frame.instances[InstanceID()].volume;
-	}
-	IgnoreHit();
-}
-
 // ---- Miss ------------------------------------------------------------------------------
 
 [shader("miss")]
@@ -272,6 +239,3 @@ void surfaceMiss(inout SurfacePayload payload) { payload.distance = -1.0; }
 
 [shader("miss")]
 void shadowMiss(inout ShadowPayload payload) { payload.visible = 1u; }
-
-[shader("miss")]
-void volumeMiss(inout VolumePayload payload) {}

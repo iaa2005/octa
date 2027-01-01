@@ -1,6 +1,6 @@
 # Octa
 
-An unbiased spectral GPU path tracer on Vulkan ray tracing, and a renderer plugin for Cinema 4D 2024. It also runs inside KOMPAS-3D v24. It is modelled on Octane Render: parameter names, nodes, the Live Viewer layout, and `.orbx`/`.ocs` compatibility.
+An unbiased spectral GPU path tracer on Vulkan ray tracing, and a renderer plugin for Cinema 4D 2024 and 2025. It also runs inside KOMPAS-3D v24. It is modelled on Octane Render: parameter names, nodes, the Live Viewer layout, and `.orbx`/`.ocs` compatibility.
 
 Website: [iaa2005.github.io/octa](https://iaa2005.github.io/octa/). Design and limitations: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -8,7 +8,7 @@ Website: [iaa2005.github.io/octa](https://iaa2005.github.io/octa/). Design and l
 
 ## Installing
 
-Download [OctaSetup.exe](https://github.com/iaa2005/octa/releases/latest/download/OctaSetup.exe) and run it. It needs Windows 10 or newer, Cinema 4D 2024 or KOMPAS-3D v24, and a GPU driver with Vulkan ray tracing, but no administrator rights.
+Download [OctaSetup.exe](https://github.com/iaa2005/octa/releases/latest/download/OctaSetup.exe) and run it. It needs Windows 10 or newer, Cinema 4D 2024 or 2025 or KOMPAS-3D v24, and a GPU driver with Vulkan ray tracing, but no administrator rights.
 
 From version 0.3.0 the setup lists every Cinema 4D and KOMPAS-3D it finds, and you tick the ones that should get Octa.
 
@@ -23,7 +23,7 @@ cmake -S . -B build -G "Visual Studio 17 2022" -A x64 "-DSPEKTRA_C4D_SDK=C:/Prog
 cmake --build build --config Release --parallel 4
 ```
 
-`SPEKTRA_C4D_SDK` points to the `sdk.zip` in the Cinema 4D folder. Without it only the engine and its tests are built.
+`SPEKTRA_C4D_SDK` points to the `sdk.zip` in the Cinema 4D folder. Each version of Cinema 4D needs a build of its own; the setup expects the one for 2025 in `build2025`. Without it only the engine and its tests are built.
 
 For KOMPAS-3D add `"-DOCTA_KOMPAS_SDK=<SDK folder of KOMPAS>"`; the library is `build/bin/Release/octa.rtw`.
 

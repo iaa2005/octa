@@ -766,16 +766,12 @@ private:
 	void buildStaticLibraries()
 	{
 		using Kind = ShaderGroup::Kind;
-		const ShaderEntry curve{ kHitProgramsSpirv, "curveIntersection" }, volume{ kHitProgramsSpirv, "volumeIntersection" }, sdf{ kHitProgramsSpirv, "sdfIntersection" };
+		const ShaderEntry curve{ kHitProgramsSpirv, "curveIntersection" }, sdf{ kHitProgramsSpirv, "sdfIntersection" };
 		sharedLibrary_ = pipeline_.compile({
 			{ Kind::Miss, { kHitProgramsSpirv, "surfaceMiss" }, {}, {}, {} },
 			{ Kind::Miss, { kHitProgramsSpirv, "shadowMiss" }, {}, {}, {} },
-			{ Kind::Miss, { kHitProgramsSpirv, "volumeMiss" }, {}, {}, {} },
 			{ Kind::Procedural, {}, { kHitProgramsSpirv, "curveClosestHit" }, {}, curve },
 			{ Kind::Procedural, {}, {}, {}, curve },
-			{ Kind::Procedural, {}, {}, { kHitProgramsSpirv, "volumeAnyHit" }, volume },
-			// Volume bounds are masked out of shadow rays; the record only keeps the stride.
-			{ Kind::Procedural, {}, {}, {}, volume },
 			{ Kind::Procedural, {}, { kHitProgramsSpirv, "sdfClosestHit" }, {}, sdf },
 			{ Kind::Procedural, {}, {}, {}, sdf } });
 		triangleLibrary_ = pipeline_.compile(triangleGroups({ kHitProgramsSpirv, "triangleAnyHit" },
@@ -826,7 +822,7 @@ private:
 		const RayTracingPipeline::Library* raygen = raygenLibrary(features).get();
 		const RayTracingPipeline::Library* shared = sharedLibrary_.get();
 		const RayTracingPipeline::Library* solids = graphs.solids ? part(graphs.solids)->library.get() : shared;
-		const uint32_t firstSolid = graphs.solids ? 0u : 7u;
+		const uint32_t firstSolid = graphs.solids ? 0u : 4u;
 		RayTracingPipeline::Table table;
 		table.raygen = { { raygen, 0 }, { raygen, 1 } };
 		kernels |= kernels_;
@@ -845,8 +841,9 @@ private:
 			program(kPhotonPrograms, 1);
 			program(kExtraPrograms, 2);
 		}
-		table.miss = { { shared, 0 }, { shared, 1 }, { shared, 2 } };
-		table.hit = { { triangles, 0 }, { triangles, 1 }, { shared, 3 }, { shared, 4 }, { shared, 5 }, { shared, 6 }, { solids, firstSolid }, { solids, firstSolid + 1 } };
+		table.miss = { { shared, 0 }, { shared, 1 } };
+		// Only queries look at the bounds of volumes, rays pass them by their mask; those records only keep the order.
+		table.hit = { { triangles, 0 }, { triangles, 1 }, { shared, 2 }, { shared, 3 }, { shared, 3 }, { shared, 3 }, { solids, firstSolid }, { solids, firstSolid + 1 } };
 		for (const GraphTable::Entry& entry : graphs.programs)
 			table.callable.push_back({ part(entry.part)->library.get(), part(entry.part)->firstCallable + entry.callable });
 		pipeline_.link(table);

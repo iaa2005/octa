@@ -207,24 +207,43 @@ float distantPdf(FrameRecord* frame, PunctualLight light)
 
 static const uint kMaxTrackingSteps = 16384u;
 
-VolumePayload collectVolumes(Ray ray, float tMax)
+// Every medium the segment crosses, with the distances where it begins and ends.
+VolumeSpans collectVolumes(FrameRecord* frame, Ray ray, float tMax)
 {
-	VolumePayload payload;
-	payload.entry = float4(0.0);
-	payload.exit = float4(0.0);
-	payload.volume = uint4(0u);
-	payload.count = 0u;
+	VolumeSpans spans;
+	spans.entry = float4(0.0);
+	spans.exit = float4(0.0);
+	spans.volume = uint4(0u);
+	spans.count = 0u;
 	RayDesc desc;
 	desc.Origin = ray.origin;
 	desc.Direction = ray.direction;
 	desc.TMin = 0.0;
 	desc.TMax = tMax;
-	TraceRay(gScene, RAY_FLAG_SKIP_CLOSEST_HIT_SHADER, kMaskVolume, kRayRadiance, kRayTypeCount,
-		2u, desc, payload);
-	return payload;
+	// A query instead of any-hit programs: what those note before they reject a hit is lost on Intel.
+	RayQuery<RAY_FLAG_SKIP_TRIANGLES> query;
+	query.TraceRayInline(gScene, RAY_FLAG_NONE, kMaskVolume, desc);
+	while (query.Proceed())
+	{
+		float3 o = query.CandidateObjectRayOrigin();
+		float3 inverse = 1.0 / query.CandidateObjectRayDirection();
+		float3 a = -o * inverse;
+		float3 b = (1.0 - o) * inverse;
+		float3 lo = min(a, b);
+		float3 hi = max(a, b);
+		float enter = max(max(lo.x, lo.y), max(lo.z, 0.0));
+		float leave = min(min(hi.x, hi.y), min(hi.z, tMax));
+		if (enter >= leave || spans.count >= kMaxVolumeOverlap)
+			continue;
+		uint i = spans.count++;
+		spans.entry[i] = enter;
+		spans.exit[i] = leave;
+		spans.volume[i] = frame.instances[query.CandidateInstanceID()].volume;
+	}
+	return spans;
 }
 
-void volumeBounds(FrameRecord* frame, VolumePayload v, out float start, out float end, out float majorant)
+void volumeBounds(FrameRecord* frame, VolumeSpans v, out float start, out float end, out float majorant)
 {
 	start = kInfinity;
 	end = 0.0;
@@ -243,7 +262,7 @@ bool sampleVolumeCollision(FrameRecord* frame, Ray ray, float tMax, inout Rng rn
 {
 	distance = tMax;
 	volume = kInvalidIndex;
-	VolumePayload v = collectVolumes(ray, tMax);
+	VolumeSpans v = collectVolumes(frame, ray, tMax);
 	if (v.count == 0u)
 		return false;
 	float t, end, majorant;
@@ -276,7 +295,7 @@ bool sampleVolumeCollision(FrameRecord* frame, Ray ray, float tMax, inout Rng rn
 // Ratio tracking with roulette on the running transmittance.
 float volumeTransmittance(FrameRecord* frame, Ray ray, float tMax, inout Rng rng)
 {
-	VolumePayload v = collectVolumes(ray, tMax);
+	VolumeSpans v = collectVolumes(frame, ray, tMax);
 	if (v.count == 0u)
 		return 1.0;
 	float t, end, majorant;

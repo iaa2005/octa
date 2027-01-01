@@ -33,7 +33,7 @@ struct ShadowPayload
 	float3 tint;            // of the surfaces that let direct light through
 };
 
-struct VolumePayload
+struct VolumeSpans
 {
 	float4 entry;
 	float4 exit;
@@ -42,7 +42,6 @@ struct VolumePayload
 };
 
 struct CurveAttributes { float parameter; };
-struct VolumeAttributes { float2 range; };
 
 float3 loadFloat3(float* p, uint i) { return float3(p[3u * i], p[3u * i + 1u], p[3u * i + 2u]); }
 

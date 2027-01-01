@@ -257,7 +257,13 @@ void Renderer::run()
 		desc.background = 1;
 		const std::string cache = cacheFile();
 		desc.pipelineCacheFile = cache.empty() ? nullptr : cache.c_str();
-		desc.log = [](int isError, const char* message, void*) { writeLog(std::string(isError ? "engine error: " : "engine: ") + message); };
+		desc.log = [](int isError, const char* message, void* self) {
+			writeLog(std::string(isError ? "engine error: " : "engine: ") + message);
+			// The engine says so right before it hands a program to the driver.
+			if (std::string_view(message).starts_with("path tracer with"))
+				static_cast<Renderer*>(self)->since_ = now();
+		};
+		desc.logUser = this;
 		writeLog("starting the engine");
 		if (spkCreateEngine(&desc, &engine) != SPK_OK)
 			throw std::runtime_error(spkGetLastError());
@@ -353,7 +359,6 @@ void Renderer::run()
 			if (first)
 				writeLog("first picture, " + std::to_string(shownWidth_) + " x " + std::to_string(shownHeight_));
 			const double start = now();
-			since_ = start;
 			const spkResult result = spkRender(engine, 1);
 			since_ = 0.0;
 			if (result == SPK_CANCELLED)
