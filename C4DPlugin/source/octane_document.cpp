@@ -11,8 +11,69 @@
 namespace spektra
 {
 
+Filename OctaneFrameName(Filename name, Int32 frame, Int32 padding)
+{
+	// The last number of the name counts.
+	const String suffix = name.GetSuffix();
+	Filename plain = name;
+	plain.ClearSuffix();
+	const String text = plain.GetFileString();
+	Int32 end = Int32(text.GetLength());
+	auto digit = [&](Int32 i) { return text[i] >= '0' && text[i] <= '9'; };
+	while (end > 0 && !digit(end - 1))
+		--end;
+	Int32 begin = end;
+	while (begin > 0 && digit(begin - 1))
+		--begin;
+	if (end > begin)
+	{
+		String number = String::IntToString(frame);
+		while (number.GetLength() < maxon::Max(end - begin, padding))
+			number = FormatString("0@", number);
+		String renamed = text.SubStr(0, begin);
+		renamed += number;
+		renamed += text.SubStr(end, text.GetLength() - end);
+		plain.SetFile(Filename(renamed));
+		plain.SetSuffix(suffix);
+		name = plain;
+	}
+	return name;
+}
+
 namespace
 {
+
+Int32 PictureFrame(const BaseContainer& data, const BaseDocument* doc)
+{
+	const Int32 first = data.GetInt32(2000), last = data.GetInt32(2001);
+	const Int64 count = Int64(last) - first + 1;
+	if (count <= 1)
+		return first;
+	const Int32 fps = doc->GetFps(), timing = data.GetInt32(2004);
+	const Float rate = data.GetType(2002) == DA_REAL ? data.GetFloat(2002) : data.GetInt32(2002, fps);
+	const BaseTime now = doc->GetTime();
+	Int64 offset = now.GetFrame(fps);
+	if (timing == 1)
+		offset = Int64(std::floor(now.Get() * (rate > 0 ? rate : fps)));
+	else if (timing == 2)
+	{
+		auto frame = [&](Int32 id) { return data.GetType(id) == DA_TIME ? data.GetTime(id).GetFrame(fps) : data.GetInt32(id); };
+		const Int32 start = frame(2006), end = frame(2007);
+		if (end > start)
+			offset = Int64(std::floor((offset - start) * Float(count - 1) / (Int64(end) - start)));
+	}
+	if (offset <= 0)
+		return first;
+	const Int32 mode = data.GetInt32(2005), loops = data.GetInt32(2003);
+	const Int64 period = mode == 2 ? 2 * (count - 1) : count;
+	if (!mode)
+		return offset < count ? Int32(first + offset) : last;
+	if (loops > 0 && offset / period >= loops)
+		return mode == 2 ? first : last;
+	offset %= period;
+	return Int32(first + (offset >= count ? period - offset : offset));
+}
+
 
 // Plugin ids of the parts of Octane, as they appear in documents.
 enum : Int32
@@ -968,6 +1029,8 @@ private:
 		Filename name = data.GetFilename(1100);
 		if (!name.IsPopulated())
 			name = Filename(data.GetString(1100));
+		if (data.GetInt32(2001) > data.GetInt32(2000) && !name.GetString().Find("<UDIM>"_s, nullptr))
+			name = OctaneFrameName(name, PictureFrame(data, _sync.GetDocument()), 0);
 		Filename path;
 		if (name.IsPopulated() && GenerateTexturePath(_sync.GetDocument()->GetDocumentPath(), name.GetFile(), Filename(), &path))
 			return path;
@@ -1745,30 +1808,7 @@ static Filename GetFrameFile(const BaseContainer& data, const BaseDocument* doc)
 		Int32 frame = doc->GetTime().GetFrame(doc->GetFps()) + data.GetInt32(10012);
 		const Int32 count = last - first + 1;
 		frame = data.GetBool(10032) ? first + ((frame - first) % count + count) % count : maxon::ClampValue(frame, first, last);
-		// The last number of the name counts.
-		const String suffix = name.GetSuffix();
-		Filename plain = name;
-		plain.ClearSuffix();
-		const String text = plain.GetFileString();
-		Int32 end = Int32(text.GetLength());
-		auto digit = [&](Int32 i) { return text[i] >= '0' && text[i] <= '9'; };
-		while (end > 0 && !digit(end - 1))
-			--end;
-		Int32 begin = end;
-		while (begin > 0 && digit(begin - 1))
-			--begin;
-		if (end > begin)
-		{
-			String number = String::IntToString(frame);
-			while (number.GetLength() < maxon::Max(end - begin, data.GetInt32(10015)))
-				number = FormatString("0@", number);
-			String renamed = text.SubStr(0, begin);
-			renamed += number;
-			renamed += text.SubStr(end, text.GetLength() - end);
-			plain.SetFile(Filename(renamed));
-			plain.SetSuffix(suffix);
-			name = plain;
-		}
+		name = OctaneFrameName(name, frame, data.GetInt32(10015));
 	}
 	Filename path;
 	if (name.IsPopulated() && (GenerateTexturePath(doc->GetDocumentPath(), name, Filename(), &path) || GenerateTexturePath(doc->GetDocumentPath(), name.GetFile(), Filename(), &path)))
@@ -1942,7 +1982,11 @@ Bool ReadOctaneSky(BaseObject* op, OctaneSky& sky)
 		else if (shader->GetType() == OCT_FLOAT)
 			sky.color = Vector(s.GetFloat(1080));
 		else
+		{
 			sky.picture = shader->GetType() == Xbitmap ? GetFilename(shader, BITMAPSHADER_FILENAME) : s.GetFilename(1100);
+			if (shader->GetType() == OCT_IMAGE && s.GetInt32(2001) > s.GetInt32(2000))
+				sky.picture = OctaneFrameName(sky.picture, PictureFrame(s, op->GetDocument()), 0);
+		}
 	}
 	return true;
 }
