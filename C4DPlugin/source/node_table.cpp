@@ -393,6 +393,27 @@ const NodePortInfo g_rgb[] = {
 const NodePortInfo g_float[] = {
 	{ "value", "Value", NodePort::NUMBER, { 0.5, 0.5, 0.5 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
 };
+const NodeOption g_cinemanoise_type[] = { { "noise0", "Box" }, { "noise1", "Blistered Turbulence" }, { "noise2", "Buya" }, { "noise3", "Cell Noise" }, { "noise4", "Cranal" }, { "noise5", "Dents" }, { "noise6", "Displaced Turbulence" }, { "noise7", "FBM" }, { "noise8", "Hama" }, { "noise9", "Luka" }, { "noise10", "Mod Noise" }, { "noise11", "Naki" }, { "noise12", "Noise" }, { "noise13", "Nutous" }, { "noise14", "Ober" }, { "noise15", "Pezo" }, { "noise16", "Poxo" }, { "noise17", "Sema" }, { "noise18", "Stupl" }, { "noise19", "Turbulence" }, { "noise20", "VL Noise" }, { "noise21", "Wavy Turbulence" }, { "noise22", "Cell Voronoi" }, { "noise23", "Displaced Voronoi" }, { "noise24", "Voronoi 1" }, { "noise25", "Voronoi 2" }, { "noise26", "Voronoi 3" }, { "noise27", "Zada" }, { "noise28", "Fire" }, { "noise29", "Electric" }, { "noise30", "Gaseous" }, { "noise31", "Ridged Multi Fractal" }, { "noise32", "Sparse Convolution" } };
+const NodePortInfo g_cinemanoise[] = {
+	{ "power", "Power", NodePort::COLOR, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "uv", "Mesh UV", NodePort::FLAG, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "type", "Noise", NodePort::CHOICE, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, g_cinemanoise_type, 33 },
+	{ "scaleX", "ScaleX", NodePort::NUMBER, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 0.01, "Transform", nullptr, 0 },
+	{ "scaleY", "ScaleY", NodePort::NUMBER, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 0.01, "Transform", nullptr, 0 },
+	{ "scaleZ", "ScaleZ", NodePort::NUMBER, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
+	{ "octaves", "Octaves", NodePort::NUMBER, { 5.0, 5.0, 5.0 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
+	{ "lacunarity", "Lacunarity", NodePort::NUMBER, { 2.1, 2.1, 2.1 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
+	{ "gain", "Gain", NodePort::NUMBER, { 0.25, 0.25, 0.25 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
+	{ "time", "Time", NodePort::NUMBER, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
+	{ "seed", "Seed", NodePort::INTEGER, { 0.0, 0.0, 0.0 }, -2147483647.0, 2147483647.0, 1.0, nullptr, nullptr, 0 },
+	{ "absolute", "Absolute", NodePort::FLAG, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "use4d", "Use 4D", NodePort::FLAG, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "radius", "Sample Radius", NodePort::NUMBER, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
+	{ "offsetX", "OffsetX", NodePort::NUMBER, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 0.01, "Transform", nullptr, 0 },
+	{ "offsetY", "OffsetY", NodePort::NUMBER, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 0.01, "Transform", nullptr, 0 },
+	{ "offsetZ", "OffsetZ", NodePort::NUMBER, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
+	{ "rotation", "Rotation", NodePort::NUMBER, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
+};
 const NodeOption g_voronoi_mode[] = { { "distance", "Distance" }, { "cell", "Cell Color" }, { "edges", "Smooth Contours" } };
 const NodePortInfo g_voronoi[] = {
 	{ "mode", "Output", NodePort::CHOICE, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, g_voronoi_mode, 3 },
@@ -553,6 +574,7 @@ const NodeInfo g_nodes[] = {
 	{ "net.spektra.node.float", "Float Texture", NodeCategory::TEXTURE, g_float, 1 },
 	{ "net.spektra.node.wcoordinate", "W Coordinate", NodeCategory::TEXTURE, nullptr, 0 },
 	{ "net.spektra.node.uv", "UV Coordinates", NodeCategory::TEXTURE, nullptr, 0 },
+	{ "net.spektra.node.cinemanoise", "Cinema 4D Noise", NodeCategory::GENERATOR, g_cinemanoise, 18 },
 	{ "net.spektra.node.voronoi", "Voronoi", NodeCategory::GENERATOR, g_voronoi, 5 },
 	{ "net.spektra.node.instancehighlight", "Instance Highlight", NodeCategory::GENERATOR, g_instancehighlight, 4 },
 	{ "net.spektra.node.checks", "Checks", NodeCategory::GENERATOR, g_checks, 4 },

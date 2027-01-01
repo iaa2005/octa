@@ -40,7 +40,7 @@ enum NodeType
 	kTransform = 67, kSphericalProjection = 77, kMeshUv = 78, kNoise = 87, kDisplacement = 80, kRandomColor = 81, kVertexDisplacement = 97, kFilmSettings = 100, kAdd = 106, kSubtract = 108,
 	kMetallic = 120, kToon = 121, kUniversal = 130, kImageTiles = 131, kComposite = 138, kSpecularLayer = 139, kDiffuseLayer = 140,
 	kMetallicLayer = 141, kSheenLayer = 142, kLayered = 143, kShadowCatcher = 145, kRandomWalk = 146, kHair = 147,
-	kNull = 159, kNoise4D = 162, kClipping = 178, kStandardSurface = 277, kInstanceHighlight = 365, kContours = 260, kFirstLinker = 30000
+	kNull = 159, kClipping = 178, kStandardSurface = 277, kInstanceHighlight = 365, kContours = 260, kNoise4D = 162, kFirstLinker = 30000
 };
 
 // Attribute types.
@@ -760,7 +760,7 @@ Value spkOctaneSceneT::texture(const Element* node, MaterialData& m, double fall
 	};
 	const int type = typeOf(*node);
 	const int noiseType = (type == kNoise || type == kNoise4D) ? int(number(input(node, "noiseType"), 0)) : 0;
-	if (type == kContours || (type == kNoise && noiseType == 4) || (type == kNoise4D && noiseType == 22))
+	if (type == kContours || (type == kNoise && noiseType == 4) || (type == kNoise4D && noiseType == 22 && !input(node, "octaves")))
 	{
 		const uint32_t n = m.add(SPK_NODE_VORONOI);
 		m.nodes[n].variant = type == kContours ? 2 : type == kNoise ? 0 : 1;
@@ -952,15 +952,28 @@ Value spkOctaneSceneT::texture(const Element* node, MaterialData& m, double fall
 		}
 		case kNoise4D:
 		{
-			const uint32_t n = m.add(SPK_NODE_NOISE);
-			m.nodes[n].variant = flag(input(node, "absolute"), false) ? 2u : 1u;
+			const uint32_t n = m.add(SPK_NODE_C4D_NOISE);
+			m.nodes[n].variant = noiseType == 2026 ? 2026u : uint32_t(std::clamp(noiseType, 0, 31));
 			const Matrix x = transform(input(node, "transform"));
-			m.input(n, 0, Value::constant(1.0 / std::max(std::hypot(x.m[0], x.m[4], x.m[8]), 1e-9)));
-			m.input(n, 1, Value::constant(number(input(node, "octaves"), 5)));
-			m.input(n, 2, Value::constant(number(input(node, "lacunarity"), 2.1)));
-			m.input(n, 3, Value::constant(number(input(node, "gain"), 0.5)));
-			warn("Cinema 4D noises are drawn as fractal noise");
-			return m.combine(SPK_NODE_MULTIPLY, m.result(n), texture(input(node, "power"), m, 1.0, depth + 1));
+			for (int i = 0; i < 3; ++i)
+			{
+				m.nodes[n].inputs[0].value[i] = float(1.0 / std::max(std::hypot(x.m[i], x.m[4+i], x.m[8+i]), 1e-9));
+				m.nodes[n].inputs[3].value[i] = -float(x.m[4*i+3]) * m.nodes[n].inputs[0].value[i];
+			}
+			const Element* projection = input(node, "projection");
+			m.nodes[n].space = projection && typeOf(*projection) == kMeshUv ? 2 : 0;
+			float* params = m.nodes[n].inputs[1].value;
+			params[0] = float(number(input(node, "octaves"), 5));
+			params[1] = float(number(input(node, "lacunarity"), 2.1));
+			params[2] = float(number(input(node, "gain"), 0.25));
+			params[3] = float(number(input(node, "time"), 0));
+			float* options = m.nodes[n].inputs[2].value;
+			options[0] = float(number(input(node, "randomSeed"), 0));
+			options[1] = flag(input(node, "absolute"), false) ? 1.f : 0.f;
+			options[2] = flag(input(node, "use4d"), false) ? 1.f : 0.f;
+			options[3] = float(number(input(node, "sampleRadius"), 0));
+			m.input(n, 4, texture(input(node, "power"), m, 1, depth + 1));
+			return m.result(n);
 		}
 		case kMarble:
 		{
@@ -2109,6 +2122,34 @@ private:
 				}
 				if (n.variant != 0)
 					number(e, "time", n.inputs[1].value[0]);
+				return;
+			}
+			case SPK_NODE_C4D_NOISE:
+			{
+				Element& e = node(pin, kNoise4D);
+				choice(e, "noiseType", int(n.variant));
+				nodeInput(e, "power", g, n, 4, depth);
+				const float* params = n.inputs[1].value;
+				number(e, "octaves", params[0]);
+				number(e, "lacunarity", params[1]);
+				number(e, "gain", params[2]);
+				number(e, "time", params[3]);
+				const float* options = n.inputs[2].value;
+				integer(e, "randomSeed", int64_t(options[0]));
+				boolean(e, "absolute", options[1] > 0.5f);
+				boolean(e, "use4d", options[2] > 0.5f);
+				number(e, "sampleRadius", options[3]);
+				float scale[3], translation[3];
+				for (int i = 0; i < 3; ++i)
+				{
+					scale[i] = 1.0f / std::max(n.inputs[0].value[i], 1e-9f);
+					translation[i] = -n.inputs[3].value[i] * scale[i];
+				}
+				Element& transform = node(input(e, "transform"), kTransform);
+				attribute(transform, "scale", kAttrFloat3, text(scale[0]) + " " + text(scale[1]) + " " + text(scale[2]));
+				attribute(transform, "translation", kAttrFloat3, text(translation[0]) + " " + text(translation[1]) + " " + text(translation[2]));
+				if (n.space == 2)
+					node(input(e, "projection"), kMeshUv);
 				return;
 			}
 			case SPK_NODE_IMAGE_TILES:

@@ -368,6 +368,16 @@ void testNodes()
 		expectNear("arithmetic chain, green", mean(a, 1), 1 - (0.3 * 0.5 + 0.2), 1e-4);
 		expectNear("arithmetic chain, blue", mean(a, 2), 0.1, 1e-4);
 	}
+	for (uint32_t kind : { 7u, 22u, 29u })
+	{
+		GraphBuilder g;
+		const auto n = g.node(SPK_NODE_C4D_NOISE);
+		g.nodes[n].variant = kind;
+		g.set(n, 0, 5);
+		g.set(n, 2, 33, 0, 1, 0);
+		const double average = mean(wallAlbedo(g, n), 0);
+		expect(average > 0 && average < 1, "Cinema noise is nonconstant across the wall", average, 0.5);
+	}
 	for (uint32_t kind = 0; kind < 9; ++kind)
 	{
 		GraphBuilder g;

@@ -58,6 +58,7 @@ const NodeTraits& traits(spkNodeType type)
 		{ 7, false, false },    // image tiles
 		{ 2, false, false },    // instance highlight
 		{ 6, false, false },    // voronoi
+		{ 7, false, false },    // c4d noise
 	};
 	return kTraits[type];
 }
@@ -263,6 +264,7 @@ private:
 				value = "(c.instanceIndex " + std::string(node.flags & SPK_NODE_INVERT_FLAG ? "!=" : "==") + " " + variant + " ? " + in[0] + " : " + in[1] + ")";
 				break;
 			case SPK_NODE_VORONOI: value = call("nodeVoronoi", { "c", variant, std::to_string(node.space) + "u", in[0], in[1], in[2], in[3], in[4], in[5] }); break;
+			case SPK_NODE_C4D_NOISE: value = call("nodeCinemaNoise", { "c", variant, std::to_string(node.space) + "u", in[0], in[1], in[2], in[3], in[4], in[5], in[6] }); break;
 			case SPK_NODE_TYPE_COUNT: break;
 		}
 		body += "\tfloat4 n" + std::to_string(index) + " = " + value + ";\n";

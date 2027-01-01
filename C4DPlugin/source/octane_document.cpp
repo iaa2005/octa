@@ -21,6 +21,7 @@ enum : Int32
 	OCT_MIX = 1029505, OCT_CLAMP = 1029511, OCT_INVERT = 1029514, OCT_ADD = 1038877, OCT_SUBTRACT = 1038878, OCT_TRIPLANAR = 1038882,
 	OCT_INSTANCE_HIGHLIGHT = 1060155,
 	OCT_CUSTOM_PATTERN = 1057007,
+	OCT_C4D_NOISE = 1058853,
 	OCT_INSTANCE_RANGE = 1039376, OCT_INSTANCE_COLOR = 1039377, OCT_RANDOM_COLOR = 1032069, OCT_TURBULENCE = 1029522,
 	OCT_FALLOFF = 1029503, OCT_RGB = 1029504, OCT_FLOAT = 1029506, OCT_IMAGE = 1029508, OCT_IMAGE_TILES = 1051204, OCT_SCATTERING = 1029509, OCT_COLOR_CORRECTION = 1029512, OCT_GRADIENT = 1029513,
 	OCT_MULTIPLY = 1029516, OCT_MARBLE = 1029523, OCT_BLACK_BODY = 1029641, OCT_TEXTURE_EMISSION = 1029642, OCT_DIRT = 1029975, OCT_TRANSFORM = 1030961,
@@ -708,6 +709,25 @@ private:
 				_build.SetInput(node, 2, data.GetBool(1229) ? 1.0 : 0.0);
 				_build.SetInput(node, 3, Vector(uv[2], uv[3], 0) * frequency);
 				Project(Link(data, 1203), node, 4);
+				return node;
+			}
+			case OCT_C4D_NOISE:
+			{
+				const UInt32 node = _build.Add(SPK_NODE_C4D_NOISE) iferr_return;
+				const Int32 type = data.GetInt32(2002), seed = data.GetInt32(2014);
+				_build.nodes[node].variant = type == 1111 ? UInt32(seed) % 31u : UInt32(type);
+				_build.nodes[node].space = 2;
+				const Placement place = GetPlacement(data, 2008);
+				float uv[4];
+				Place(place, uv);
+				const Vector size = data.GetVector(2007, Vector(1)) * data.GetFloat(2006, 1);
+				_build.SetInput(node, 0, Vector(uv[0] / maxon::Max(size.x, 1e-6), uv[1] / maxon::Max(size.y, 1e-6), 1.0 / maxon::Max(size.z, 1e-6)));
+				_build.Assign(node, 1, data.GetFloat(2003, 5), data.GetFloat(2004, 2.1), data.GetFloat(2005, 0.25), data.GetFloat(2010));
+				_build.Assign(node, 2, seed, data.GetBool(2011), data.GetBool(2012), data.GetFloat(2013));
+				_build.Assign(node, 3, uv[2], uv[3], 0, place.turn);
+				_build.SetInput(node, 4, data.GetFloat(2000, 1));
+				Input(data, 2001, node, 4, isData, depth) iferr_return;
+				Project(Link(data, 2009), node, 5);
 				return node;
 			}
 			case OCT_INSTANCE_RANGE:
