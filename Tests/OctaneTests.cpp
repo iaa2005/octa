@@ -351,6 +351,24 @@ void testUniversalRoundTrip()
 		texture.variant = 37;
 		checkTextureRoundTrip({ texture }, SPK_NODE_INSTANCE_HIGHLIGHT, 37);
 	}
+	{
+		spkNode texture;
+		spkInitNode(&texture, SPK_NODE_VORONOI);
+		texture.variant = 0;
+		checkTextureRoundTrip({ texture }, SPK_NODE_VORONOI, 0);
+	}
+	{
+		spkNode texture;
+		spkInitNode(&texture, SPK_NODE_VORONOI);
+		texture.variant = 1;
+		checkTextureRoundTrip({ texture }, SPK_NODE_VORONOI, 1);
+	}
+	{
+		spkNode texture;
+		spkInitNode(&texture, SPK_NODE_VORONOI);
+		texture.variant = 2;
+		checkTextureRoundTrip({ texture }, SPK_NODE_VORONOI, 2);
+	}
 	spkNode grid, tile;
 	spkInitNode(&grid, SPK_NODE_IMAGE_TILES);
 	spkInitNode(&tile, SPK_NODE_IMAGE);

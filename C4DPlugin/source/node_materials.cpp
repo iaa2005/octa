@@ -854,6 +854,7 @@ private:
 		};
 		const Simple simple[] = {
 			{ maxon::Id("net.spektra.node.instancehighlight"), SPK_NODE_INSTANCE_HIGHLIGHT },
+			{ maxon::Id("net.spektra.node.voronoi"), SPK_NODE_VORONOI },
 			{ maxon::Id("net.spektra.node.imagetiles"), SPK_NODE_IMAGE_TILES },
 			{ maxon::Id("net.spektra.node.image"), SPK_NODE_IMAGE }, { maxon::Id("net.spektra.node.triplanar"), SPK_NODE_TRIPLANAR },
 			{ maxon::Id("net.spektra.node.noise"), SPK_NODE_NOISE }, { maxon::Id("net.spektra.node.checks"), SPK_NODE_CHECKS },
@@ -1071,6 +1072,13 @@ private:
 				Set(node, maxon::Id("highlight"), true, n, 0) iferr_return;
 				Set(node, maxon::Id("regular"), true, n, 1) iferr_return;
 				_build.nodes[n].variant = UInt32(constant(maxon::Id("instanceId"), 0));
+				break;
+			case SPK_NODE_VORONOI:
+				_build.nodes[n].variant = Choice(node, maxon::Id("mode")) == maxon::Id("cell") ? 1u : Choice(node, maxon::Id("mode")) == maxon::Id("edges") ? 2u : 0u;
+				_build.nodes[n].space = constant(maxon::Id("uv"), 0) > 0.5 ? 2u : 0u;
+				_build.SetInput(n, 0, constant(maxon::Id("frequency"), 12));
+				_build.SetInput(n, 1, constant(maxon::Id("time"), 0));
+				_build.SetInput(n, 2, constant(maxon::Id("glossy"), 0));
 				break;
 			case SPK_NODE_INSTANCE_RANGE: _build.SetInput(n, 0, constant(maxon::Id("maximum"), 100.0)); break;
 			case SPK_NODE_POLYGON_SIDE:
@@ -1516,6 +1524,14 @@ private:
 				WriteInput(node, maxon::Id("regular"), index, 1, true) iferr_return;
 				SetValue(node, maxon::Id("instanceId"), maxon::Int(n.variant)) iferr_return;
 				SetFlag(node, n) iferr_return;
+				break;
+			case SPK_NODE_VORONOI:
+				node = AddNode(maxon::Id("net.spektra.node.voronoi"), name) iferr_return;
+				SetChoice(node, maxon::Id("mode"), n.variant == 1 ? maxon::Id("cell") : n.variant == 2 ? maxon::Id("edges") : maxon::Id("distance")) iferr_return;
+				SetFloat(node, maxon::Id("frequency"), n.inputs[0].value[0]) iferr_return;
+				SetFloat(node, maxon::Id("time"), n.inputs[1].value[0]) iferr_return;
+				SetValue(node, maxon::Id("glossy"), n.inputs[2].value[0] > 0.5f) iferr_return;
+				SetValue(node, maxon::Id("uv"), n.space == 2) iferr_return;
 				break;
 			case SPK_NODE_RANDOM_COLOR:
 				node = AddNode(maxon::Id("net.spektra.node.random"), name) iferr_return;

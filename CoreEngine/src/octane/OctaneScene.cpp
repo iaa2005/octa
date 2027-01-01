@@ -40,7 +40,7 @@ enum NodeType
 	kTransform = 67, kSphericalProjection = 77, kMeshUv = 78, kNoise = 87, kDisplacement = 80, kRandomColor = 81, kVertexDisplacement = 97, kFilmSettings = 100, kAdd = 106, kSubtract = 108,
 	kMetallic = 120, kToon = 121, kUniversal = 130, kImageTiles = 131, kComposite = 138, kSpecularLayer = 139, kDiffuseLayer = 140,
 	kMetallicLayer = 141, kSheenLayer = 142, kLayered = 143, kShadowCatcher = 145, kRandomWalk = 146, kHair = 147,
-	kNull = 159, kNoise4D = 162, kClipping = 178, kStandardSurface = 277, kInstanceHighlight = 365, kFirstLinker = 30000
+	kNull = 159, kNoise4D = 162, kClipping = 178, kStandardSurface = 277, kInstanceHighlight = 365, kContours = 260, kFirstLinker = 30000
 };
 
 // Attribute types.
@@ -758,6 +758,19 @@ Value spkOctaneSceneT::texture(const Element* node, MaterialData& m, double fall
 		s[3] = float((0.5 + x.m[7]) * iy - 0.5);
 		m.nodes[n].inputs[2].value[0] = float(-std::atan2(x.m[4], x.m[0]));
 	};
+	const int type = typeOf(*node);
+	const int noiseType = (type == kNoise || type == kNoise4D) ? int(number(input(node, "noiseType"), 0)) : 0;
+	if (type == kContours || (type == kNoise && noiseType == 4) || (type == kNoise4D && noiseType == 22))
+	{
+		const uint32_t n = m.add(SPK_NODE_VORONOI);
+		m.nodes[n].variant = type == kContours ? 2 : type == kNoise ? 0 : 1;
+		const Matrix x = transform(input(node, "transform"));
+		const double f = number(input(node, "frequency"), type == kContours ? 12 : 1);
+		m.input(n, 0, Value::constant(f / std::max(std::hypot(x.m[0], x.m[4], x.m[8]), 1e-9)));
+		m.input(n, 1, Value::constant(number(input(node, "time"), 0)));
+		m.input(n, 2, Value::constant(flag(input(node, "glossy"), false)));
+		return m.combine(SPK_NODE_MULTIPLY, m.result(n), texture(input(node, "power"), m, 1, depth + 1));
+	}
 	switch (typeOf(*node))
 	{
 		case kFloat3:
@@ -2078,6 +2091,24 @@ private:
 				boolean(e, "swapInputs", (n.flags & SPK_NODE_INVERT_FLAG) != 0);
 				nodeInput(e, "input1", g, n, 0, depth);
 				nodeInput(e, "input2", g, n, 1, depth);
+				return;
+			}
+			case SPK_NODE_VORONOI:
+			{
+				Element& e = node(pin, n.variant == 2 ? kContours : n.variant == 1 ? kNoise4D : kNoise);
+				if (n.variant == 2)
+				{
+					number(e, "frequency", n.inputs[0].value[0]);
+					boolean(e, "glossy", n.inputs[2].value[0] > 0.5f);
+				}
+				else
+				{
+					choice(e, "noiseType", n.variant == 1 ? 22 : 4);
+					const float size = 1.0f / std::max(n.inputs[0].value[0], 1e-9f), scale[] = { size, size, size };
+					vector(node(input(e, "transform"), kScaleTransform), "scale", scale);
+				}
+				if (n.variant != 0)
+					number(e, "time", n.inputs[1].value[0]);
 				return;
 			}
 			case SPK_NODE_IMAGE_TILES:

@@ -20,6 +20,7 @@ enum : Int32
 	OCT_MATERIAL = 1029501, OCT_MIX_MATERIAL = 1029622, OCT_PORTAL = 1029623, OCT_COMPOSITE = 1040075, OCT_CLIPPING = 1056989, OCT_SHADOW_CATCHER = 1057003,
 	OCT_MIX = 1029505, OCT_CLAMP = 1029511, OCT_INVERT = 1029514, OCT_ADD = 1038877, OCT_SUBTRACT = 1038878, OCT_TRIPLANAR = 1038882,
 	OCT_INSTANCE_HIGHLIGHT = 1060155,
+	OCT_CUSTOM_PATTERN = 1057007,
 	OCT_INSTANCE_RANGE = 1039376, OCT_INSTANCE_COLOR = 1039377, OCT_RANDOM_COLOR = 1032069, OCT_TURBULENCE = 1029522,
 	OCT_FALLOFF = 1029503, OCT_RGB = 1029504, OCT_FLOAT = 1029506, OCT_IMAGE = 1029508, OCT_IMAGE_TILES = 1051204, OCT_SCATTERING = 1029509, OCT_COLOR_CORRECTION = 1029512, OCT_GRADIENT = 1029513,
 	OCT_MULTIPLY = 1029516, OCT_MARBLE = 1029523, OCT_BLACK_BODY = 1029641, OCT_TEXTURE_EMISSION = 1029642, OCT_DIRT = 1029975, OCT_TRANSFORM = 1030961,
@@ -692,6 +693,23 @@ private:
 					_build.nodes[node].flags |= SPK_NODE_INVERT_FLAG;
 				return node;
 			}
+			case OCT_CUSTOM_PATTERN:
+			{
+				if (data.GetInt32(1200) != 11)
+					goto bakeTexture;
+				const UInt32 node = _build.Add(SPK_NODE_VORONOI) iferr_return;
+				_build.nodes[node].variant = 2;
+				_build.nodes[node].space = 2;
+				float uv[4];
+				Place(GetPlacement(data, 1202), uv);
+				const Float frequency = data.GetFloat(1227, 12);
+				_build.SetInput(node, 0, Vector(uv[0], uv[1], 1) * frequency);
+				_build.SetInput(node, 1, data.GetFloat(1228));
+				_build.SetInput(node, 2, data.GetBool(1229) ? 1.0 : 0.0);
+				_build.SetInput(node, 3, Vector(uv[2], uv[3], 0) * frequency);
+				Project(Link(data, 1203), node, 4);
+				return node;
+			}
 			case OCT_INSTANCE_RANGE:
 			{
 				const UInt32 node = _build.Add(SPK_NODE_INSTANCE_RANGE) iferr_return;
@@ -773,7 +791,16 @@ private:
 				const Bool waves = turbulence && !placed;
 				if (waves)
 					size /= 16.0;
-				const UInt32 node = _build.Add(SPK_NODE_NOISE) iferr_return;
+				const Bool voronoi = !marble && !turbulence && data.GetInt32(1226) == 4;
+				const UInt32 node = _build.Add(voronoi ? SPK_NODE_VORONOI : SPK_NODE_NOISE) iferr_return;
+				if (voronoi)
+				{
+					_build.nodes[node].space = solid ? 0u : 2u;
+					_build.SetInput(node, 0, Vector(uv[0], uv[1], 1.0 / place.scaleU));
+					_build.SetInput(node, 3, Vector(uv[2], uv[3], 0));
+					Project(projection, node, 4);
+					return Correct(node, data.GetFloat(1228, 1), data.GetFloat(1231, 1), 1.0 + data.GetFloat(1232), data.GetBool(1227));
+				}
 				_build.nodes[node].variant = marble ? 5u : turbulence ? 2u : kNoiseTypes[maxon::ClampValue(data.GetInt32(1226), Int32(0), Int32(3))];
 				_build.nodes[node].space = solid ? 0u : 2u;
 				_build.SetInput(node, 0, Vector(1.0 / size.x, 1.0 / size.y, 1.0 / size.z));
@@ -846,6 +873,7 @@ private:
 			}
 			default:
 			{
+			bakeTexture:
 				// Shaders of Cinema 4D become pictures.
 				const UInt32 baked = _sync.Bake(shader, isData) iferr_return;
 				if (baked != SPK_NONE)

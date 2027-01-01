@@ -203,6 +203,8 @@ TEXTURES = {
         color("empty", "Empty Tile Color", 0), color("power", "Power", 1),
         choice("colorspace", "Color Space", ("srgb", "sRGB"), ("linear", "Linear")), flag("invert", "Invert"), *PLACEMENT]),
     "instancehighlight": ("Instance Highlight", [color("highlight", "Highlight", 1), color("regular", "Regular", 0), integer("instanceId", "Instance ID", 0, 0, 2147483647), flag("invert", "Swap Colors")]),
+    "voronoi": ("Voronoi", [choice("mode", "Output", ("distance", "Distance"), ("cell", "Cell Color"), ("edges", "Smooth Contours")),
+        number("frequency", "Frequency", 12, 0), number("time", "Time", 0), flag("glossy", "Glossy"), flag("uv", "Mesh UV")]),
 
 }
 
@@ -302,7 +304,7 @@ GROUPS = {
 CATEGORIES = {
     "MATERIAL": list(MATERIALS),
     "TEXTURE": ["image", "imagetiles", "rgb", "float", "wcoordinate", "uv"],
-    "GENERATOR": ["instancehighlight", "checks", "dirt", "falloff", "instancecolor", "instancerange", "instanceweight", "noise", "osl", "random", "side"],
+    "GENERATOR": ["voronoi", "instancehighlight", "checks", "dirt", "falloff", "instancecolor", "instancerange", "instanceweight", "noise", "osl", "random", "side"],
     "MAPPING": ["add", "clamp", "colorcorrection", "gradient", "invert", "mix", "multiply", "subtract", "triplanar"],
 }
 

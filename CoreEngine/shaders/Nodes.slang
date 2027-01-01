@@ -89,6 +89,44 @@ float3 projectPoint(GraphContext c, float4 projection, float4 origin)
 	return p;
 }
 
+// The gap between the two closest sites vanishes at cell boundaries.
+float4 voronoi(float3 p, uint mode, float time, bool glossy)
+{
+	int3 base = int3(floor(p));
+	float first = 100.0, second = 100.0;
+	float3 colour = 0.0;
+	for (int z = -1; z <= 1; ++z)
+		for (int y = -1; y <= 1; ++y)
+			for (int x = -1; x <= 1; ++x)
+			{
+				int3 cell = base + int3(x, y, z);
+				float3 random = hash3(cell);
+				float3 delta = float3(cell) + 0.5 + 0.45 * sin(kTwoPi * random + time) - p;
+				float d = dot(delta, delta);
+				if (d < first)
+				{
+					second = first;
+					first = d;
+					colour = hash3(cell + int3(59, 83, 107));
+				}
+				else
+					second = min(d, second);
+			}
+	if (mode == 0u)
+		return float4(saturate(sqrt(first)));
+	if (mode == 1u)
+		return float4(colour, 1.0);
+	float edge = 1.0 - smoothstep(0.0, 0.2, sqrt(second) - sqrt(first));
+	return float4(glossy ? square(edge) : edge);
+}
+
+float4 nodeVoronoi(GraphContext c, uint mode, uint space, float4 scale, float4 time, float4 glossy,
+	float4 offset, float4 projection, float4 origin)
+{
+	float3 p = projection.w > 0.0 ? projectPoint(c, projection, origin) : space == 2u ? float3(c.uv, 0.0) : c.objectPosition;
+	return voronoi(p * scale.xyz + offset.xyz, mode, time.x, glossy.x > 0.5);
+}
+
 // space: 0 object position, 1 world position, 2 uv.
 float4 nodeNoise(GraphContext c, uint kind, uint space, float4 scale, float4 octaves, float4 lacunarity, float4 gain, float4 offset,
 	float4 variation, float4 projection, float4 origin)

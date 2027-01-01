@@ -205,7 +205,7 @@ The `PathTracer.slang` of stage 2 was translated by `slangc -target cuda`; this 
 | Kernels | Nested Dielectrics; kernels from `.orbx` are imported as path tracing |
 | Materials | vertex displacement, metals by index of refraction; OSL without time, recursion and arrays as inputs |
 | Network | network rendering is postponed until it is discussed; Cloud is an OTOY service |
-| Nodes | of Octane's patterns Voronoi is missing; colour filter of images |
+| Nodes | colour filter of images |
 | Volumes | sparse grids (dense now) |
 | Cinema 4D | particles, Team Render, macOS |
 | Cryptomatte | EXR metadata: the layers are there, the manifest has to be given by hand |

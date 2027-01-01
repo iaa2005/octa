@@ -57,6 +57,7 @@ const NodeTraits& traits(spkNodeType type)
 		{ 8, true, false },      // OSL
 		{ 7, false, false },    // image tiles
 		{ 2, false, false },    // instance highlight
+		{ 6, false, false },    // voronoi
 	};
 	return kTraits[type];
 }
@@ -261,6 +262,7 @@ private:
 			case SPK_NODE_INSTANCE_HIGHLIGHT:
 				value = "(c.instanceIndex " + std::string(node.flags & SPK_NODE_INVERT_FLAG ? "!=" : "==") + " " + variant + " ? " + in[0] + " : " + in[1] + ")";
 				break;
+			case SPK_NODE_VORONOI: value = call("nodeVoronoi", { "c", variant, std::to_string(node.space) + "u", in[0], in[1], in[2], in[3], in[4], in[5] }); break;
 			case SPK_NODE_TYPE_COUNT: break;
 		}
 		body += "\tfloat4 n" + std::to_string(index) + " = " + value + ";\n";

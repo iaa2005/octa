@@ -405,6 +405,7 @@ void spkInitNode(spkNode* node, spkNodeType type)
 			break;
 		case SPK_NODE_CONSTANT: splat(0, 0.5f); break;
 		case SPK_NODE_INSTANCE_HIGHLIGHT: splat(0, 1.0f); break;
+		case SPK_NODE_VORONOI: splat(0, 12); break;
 		case SPK_NODE_IMAGE_TILES: set(5, 10, 100, 1001, 4); [[fallthrough]];
 		case SPK_NODE_IMAGE: splat(0, 1.0f); set(1, 1, 1, 0, 0); break;
 		case SPK_NODE_NOISE: splat(0, 1.0f); splat(1, 5.0f); splat(2, 2.0f); splat(3, 0.5f); break;

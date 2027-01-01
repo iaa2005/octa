@@ -393,6 +393,14 @@ const NodePortInfo g_rgb[] = {
 const NodePortInfo g_float[] = {
 	{ "value", "Value", NodePort::NUMBER, { 0.5, 0.5, 0.5 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
 };
+const NodeOption g_voronoi_mode[] = { { "distance", "Distance" }, { "cell", "Cell Color" }, { "edges", "Smooth Contours" } };
+const NodePortInfo g_voronoi[] = {
+	{ "mode", "Output", NodePort::CHOICE, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, g_voronoi_mode, 3 },
+	{ "frequency", "Frequency", NodePort::NUMBER, { 12.0, 12.0, 12.0 }, 0.0, 1e9, 0.01, nullptr, nullptr, 0 },
+	{ "time", "Time", NodePort::NUMBER, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 0.01, nullptr, nullptr, 0 },
+	{ "glossy", "Glossy", NodePort::FLAG, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+	{ "uv", "Mesh UV", NodePort::FLAG, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
+};
 const NodePortInfo g_instancehighlight[] = {
 	{ "highlight", "Highlight", NodePort::COLOR, { 1.0, 1.0, 1.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
 	{ "regular", "Regular", NodePort::COLOR, { 0.0, 0.0, 0.0 }, -1e9, 1e9, 1.0, nullptr, nullptr, 0 },
@@ -545,6 +553,7 @@ const NodeInfo g_nodes[] = {
 	{ "net.spektra.node.float", "Float Texture", NodeCategory::TEXTURE, g_float, 1 },
 	{ "net.spektra.node.wcoordinate", "W Coordinate", NodeCategory::TEXTURE, nullptr, 0 },
 	{ "net.spektra.node.uv", "UV Coordinates", NodeCategory::TEXTURE, nullptr, 0 },
+	{ "net.spektra.node.voronoi", "Voronoi", NodeCategory::GENERATOR, g_voronoi, 5 },
 	{ "net.spektra.node.instancehighlight", "Instance Highlight", NodeCategory::GENERATOR, g_instancehighlight, 4 },
 	{ "net.spektra.node.checks", "Checks", NodeCategory::GENERATOR, g_checks, 4 },
 	{ "net.spektra.node.dirt", "Dirt", NodeCategory::GENERATOR, g_dirt, 4 },

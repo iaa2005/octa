@@ -368,11 +368,11 @@ void testNodes()
 		expectNear("arithmetic chain, green", mean(a, 1), 1 - (0.3 * 0.5 + 0.2), 1e-4);
 		expectNear("arithmetic chain, blue", mean(a, 2), 0.1, 1e-4);
 	}
-	for (uint32_t kind = 0; kind < 6; ++kind)
+	for (uint32_t kind = 0; kind < 9; ++kind)
 	{
 		GraphBuilder g;
-		const uint32_t n = g.node(SPK_NODE_NOISE);
-		g.nodes[n].variant = kind;
+		const uint32_t n = g.node(kind < 6 ? SPK_NODE_NOISE : SPK_NODE_VORONOI);
+		g.nodes[n].variant = kind % 6;
 		g.set(n, 0, kind == 5 ? 4.0f : 2.0f);
 		g.set(n, 5, 1.0f);
 		const auto a = wallAlbedo(g, n);
