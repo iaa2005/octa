@@ -133,6 +133,7 @@ How the values are meant was measured: eight scenes of several artists were rend
 | Noise | bounded S-curve around one half (approximate), then gamma. For bump the contrast scales slopes without clipping |
 | Turbulence as relief | without a projection, 16 waves across the mesh and about 8 cm high (fitted to one scene) |
 | White of old documents | a flat spectrum: lamps given by temperature turn bluish, (0.80, 1.05, 1.10) at 6500 K |
+| Nested dielectrics | since version 2020; without the setting every transparent surface borders on air |
 | Fake Shadows | light samples and paths from matte surfaces go straight through, tinted by the transmission at every surface |
 | Direct lighting | lights found through glass after a matte surface do not count, so glass without Fake Shadows casts dark shadows |
 | Dirt | the radius is in metres |

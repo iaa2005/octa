@@ -140,6 +140,7 @@ SPK_CONST kFrameHideEnvironment = 4u;
 SPK_CONST kFrameIrradiance = 8u;      // the first surface is white and matte
 SPK_CONST kFrameClipping = 16u;       // some object cuts others away
 SPK_CONST kFrameInfoBump = 32u;       // information channels show bump and normal maps
+SPK_CONST kFrameSeparateGlass = 64u;  // refraction never knows of the glass around
 
 SPK_CONST kLightIdSun = 30u;
 SPK_CONST kLightIdEnvironment = 31u;

@@ -1178,6 +1178,7 @@ Bool ReadOctaneKernel(const BaseDocument* doc, OctaneKernel& kernel)
 	if (kernel.clamp > 1e5)
 		kernel.clamp = 0.0;
 	kernel.filterSize = maxon::ClampValue(data->GetFloat(direct ? 3008 : metropolis ? 3087 : 3064, 1.2), 0.1, 16.0);
+	kernel.nestedGlass = data->GetBool(direct ? 3292 : metropolis ? 3114 : type == 4 ? 3929 : 3112) || (direct && data->GetBool(3191));
 	kernel.alphaChannel = data->GetBool(direct ? 3004 : metropolis ? 3089 : 3066);
 	kernel.keepEnvironment = data->GetBool(direct ? 3010 : metropolis ? 3090 : 3067, true);
 	return true;

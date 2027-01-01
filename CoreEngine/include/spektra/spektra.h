@@ -549,6 +549,7 @@ typedef enum spkInfoChannel
 #define SPK_RENDER_HIDE_ENVIRONMENT 4u  /* the environment lights the scene but is not in the picture */
 #define SPK_RENDER_IRRADIANCE 8u        /* light arriving at the first surface */
 #define SPK_RENDER_INFO_BUMP 32u        /* information channels include bump and normal maps */
+#define SPK_RENDER_SEPARATE_GLASS 64u   /* every transparent surface borders on air, even inside another one */
 
 /* Zero gives the plain path tracer for everything after the region. */
 typedef struct spkRenderSettings

@@ -1637,7 +1637,7 @@ PathResult tracePath(FrameRecord* frame, inout Rng rng, inout Film film, float h
 
 		bool thinWall = (material.flags & kMaterialThinWall) != 0u;
 		float3 localWo = scatteringModel(frame, hit, material, call, front, wo, smooth, t, b, spectrum, wavelengths, surface);
-		bool boundary = material.transmission > 0.0 && (material.flags & kMaterialThinWall) == 0u;
+		bool boundary = (frame.flags & kFrameSeparateGlass) == 0u && material.transmission > 0.0 && (material.flags & kMaterialThinWall) == 0u;
 		if (boundary)
 		{
 			float outside = boundaries.outside(hit.instance, front);
@@ -2144,7 +2144,7 @@ void photonRaygen()
 		float3 smooth, t, b;
 		shadingFrame(hit, material, call, front, wo, surface, smooth, t, b);
 		float3 localWo = scatteringModel(frame, hit, material, call, front, wo, smooth, t, b, spectrum, wavelengths, surface);
-		bool boundary = material.transmission > 0.0 && (material.flags & kMaterialThinWall) == 0u;
+		bool boundary = (frame.flags & kFrameSeparateGlass) == 0u && material.transmission > 0.0 && (material.flags & kMaterialThinWall) == 0u;
 		if (boundary)
 		{
 			float outside = boundaries.outside(hit.instance, front);

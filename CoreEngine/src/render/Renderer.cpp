@@ -1266,7 +1266,7 @@ void Renderer::setSettings(const spkRenderSettings& s)
 	require(s.infoChannel >= 0 && s.infoChannel < SPK_INFO_COUNT, "unknown information channel");
 	const float scalars[] = { s.aoDistance, s.infoScale, s.filterSize, s.causticBlur, s.noiseThreshold, s.expectedExposure, s.toonAmbient[0], s.toonAmbient[1], s.toonAmbient[2], s.photonRadius, s.exploration, s.aiLight };
 	requireFinite(scalars, std::size(scalars), "a render setting is not finite");
-	frame_.flags |= s.flags & (gpu::kFrameHideEnvironment | gpu::kFrameIrradiance | gpu::kFrameInfoBump);
+	frame_.flags |= s.flags & (gpu::kFrameHideEnvironment | gpu::kFrameIrradiance | gpu::kFrameInfoBump | gpu::kFrameSeparateGlass);
 	frame_.kernel = uint32_t(s.kernel);
 	frame_.giMode = uint32_t(s.giMode);
 	frame_.infoChannel = uint32_t(s.infoChannel);

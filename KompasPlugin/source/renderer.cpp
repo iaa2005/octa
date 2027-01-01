@@ -22,6 +22,25 @@ std::wstring registryText(const std::wstring& key)
 	return RegGetValueW(HKEY_CLASSES_ROOT, key.c_str(), nullptr, RRF_RT_REG_SZ, nullptr, text, &size) == ERROR_SUCCESS ? text : std::wstring();
 }
 
+std::string narrow(const std::wstring& text)
+{
+	std::string out(size_t(WideCharToMultiByte(CP_UTF8, 0, text.c_str(), -1, nullptr, 0, nullptr, nullptr)), '\0');
+	WideCharToMultiByte(CP_UTF8, 0, text.c_str(), -1, out.data(), int(out.size()), nullptr, nullptr);
+	out.pop_back();
+	return out;
+}
+
+// Compiled shaders, so that the next start is quick.
+std::string cacheFile()
+{
+	wchar_t folder[MAX_PATH];
+	if (!GetEnvironmentVariableW(L"LOCALAPPDATA", folder, MAX_PATH))
+		return {};
+	const std::wstring path = std::wstring(folder) + L"\\Octa";
+	CreateDirectoryW(path.c_str(), nullptr);
+	return narrow(path + L"\\kompas-pipeline.cache");
+}
+
 // An installed Cinema 4D brings Open Image Denoise along.
 std::string findDenoiser()
 {
@@ -34,10 +53,7 @@ std::string findDenoiser()
 	const std::wstring path = command.substr(from, slash - from) + L"\\resource\\modules\\denoiser.module\\libs\\win64\\OpenImageDenoise.dll";
 	if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES)
 		return {};
-	std::string out(size_t(WideCharToMultiByte(CP_UTF8, 0, path.c_str(), -1, nullptr, 0, nullptr, nullptr)), '\0');
-	WideCharToMultiByte(CP_UTF8, 0, path.c_str(), -1, out.data(), int(out.size()), nullptr, nullptr);
-	out.pop_back();
-	return out;
+	return narrow(path);
 }
 
 // The shadow on the page is only in the alpha channel, which the denoisers leave alone. Blurs it in growing steps
@@ -218,6 +234,8 @@ void Renderer::run()
 		spkEngineDesc desc{};
 		desc.apiVersion = SPK_API_VERSION;
 		desc.background = 1;
+		const std::string cache = cacheFile();
+		desc.pipelineCacheFile = cache.empty() ? nullptr : cache.c_str();
 		if (spkCreateEngine(&desc, &engine) != SPK_OK)
 			throw std::runtime_error(spkGetLastError());
 		spkSetInteractive(engine, 1, 0.012);

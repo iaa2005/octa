@@ -55,6 +55,7 @@ struct OctaneKernel
 	Float aoDistance = 300.0;       // scene units
 	Float causticBlur = 0.0, clamp = 0.0, filterSize = 1.2;
 	Bool alphaChannel = false, keepEnvironment = true;
+	Bool nestedGlass = false;       // came with version 2020; documents from before do without
 };
 // False when Octane never saved its settings in the document.
 Bool ReadOctaneKernel(const BaseDocument* doc, OctaneKernel& kernel);

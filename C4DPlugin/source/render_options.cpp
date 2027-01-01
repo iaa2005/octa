@@ -35,7 +35,8 @@ void RenderOptions::Apply(spkRenderSettings& s) const
 	s.infoScale = info == SPK_INFO_Z_DEPTH || info == SPK_INFO_POSITION ? float(infoScale) : 1.0f;
 	s.filterSize = float(filterSize);
 	s.causticBlur = float(causticBlur);
-	s.flags = (alphaChannel && !keepEnvironment ? SPK_RENDER_HIDE_ENVIRONMENT : 0u) | (irradiance ? SPK_RENDER_IRRADIANCE : 0u) | (infoBump ? SPK_RENDER_INFO_BUMP : 0u);
+	s.flags = (alphaChannel && !keepEnvironment ? SPK_RENDER_HIDE_ENVIRONMENT : 0u) | (irradiance ? SPK_RENDER_IRRADIANCE : 0u) | (infoBump ? SPK_RENDER_INFO_BUMP : 0u)
+		| (nestedGlass ? 0u : SPK_RENDER_SEPARATE_GLASS);
 	s.noiseThreshold = adaptive ? float(maxon::Max(noiseThreshold, 1e-4)) : 0.0f;
 	s.minSamples = count(minSamples);
 	s.adaptiveGroup = count(groupPixels);
@@ -136,6 +137,7 @@ static void ApplyOctaneKernel(const BaseDocument* doc, RenderOptions& o)
 	o.specularDepth = k.specularDepth;
 	o.depth = maxon::Max(maxon::Max(k.diffuseDepth, k.specularDepth), o.scatterDepth);
 	o.causticBlur = k.causticBlur;
+	o.nestedGlass = k.nestedGlass;
 	o.clamp = k.clamp;
 	o.filterSize = k.filterSize;
 	o.alphaChannel = k.alphaChannel;

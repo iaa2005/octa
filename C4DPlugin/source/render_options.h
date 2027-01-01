@@ -21,6 +21,7 @@ struct RenderOptions
 	Bool infoBump = true;
 	Float filterSize = 1.2;
 	Float causticBlur = 0.0;
+	Bool nestedGlass = true;        // glass inside glass refracts by the difference of the two
 	Bool alphaChannel = false, keepEnvironment = false;
 	Bool irradiance = false;
 	Bool adaptive = false;

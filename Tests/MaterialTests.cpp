@@ -166,6 +166,14 @@ void testNestedTransmission()
 	SPK_VERIFY(spkSetCamera(scene.engine, &camera));
 	scene.settings(16, 16, 2);
 	expectNear("two successive 1.5 index ratios", mean(scene.render(512), 1), 0.96 * 0.96, 0.012);
+	spkRenderSettings settings{};
+	settings.width = settings.height = 16;
+	settings.maxDepth = 2;
+	settings.rouletteDepth = 4;
+	settings.flags = SPK_RENDER_SEPARATE_GLASS;
+	SPK_VERIFY(spkSetRenderSettings(scene.engine, &settings));
+	const double second = 1 - (1.25 / 3.25) * (1.25 / 3.25);
+	expectNear("each surface borders on air", mean(scene.render(512), 1), 0.96 * second, 0.012);
 }
 
 void testThinFilmColour()
