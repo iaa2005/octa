@@ -205,9 +205,23 @@ void testDamage()
 	expect(spkReadScene(there.engine, scenes.c_str(), nonsense.c_str(), 0) != SPK_OK, "names are checked", 0, 0);
 }
 
+// A full drive or a folder that is gone must not spoil the picture.
+void testAlone()
+{
+	Shared here("alone");
+	const auto before = here.s.render(8);
+	const std::string scenes = here.folder + "/scenes";
+	std::filesystem::remove_all(scenes);
+	std::ofstream(scenes) << "no folder any more";
+	here.materials[0].baseColor[0] *= 0.5f;
+	expect(spkSetMaterials(here.s.engine, here.materials.data(), 3) == SPK_OK, "the scene can still be changed", 0, 0);
+	const auto after = here.s.render(8);
+	expect(maxDifference(before, after) > 1e-3, "and is rendered", maxDifference(before, after), 1e-3);
+}
+
 } // namespace
 
 void addNetworkTests(TestList& tests)
 {
-	tests.insert(tests.end(), { { "travel", testTravel }, { "films", testFilms }, { "damage", testDamage } });
+	tests.insert(tests.end(), { { "travel", testTravel }, { "films", testFilms }, { "damage", testDamage }, { "alone", testAlone } });
 }

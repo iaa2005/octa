@@ -30,6 +30,23 @@ std::filesystem::path pathOf(const char* text)
 	const std::string_view view(text);
 	return std::filesystem::path(std::u8string(view.begin(), view.end()));
 }
+
+// Work for the other computers. Whatever goes wrong there, a full drive for example, this computer goes on alone.
+template <typename Work> void share(spkEngine engine, Work&& work)
+{
+	if (!engine->cluster)
+		return;
+	try
+	{
+		work(*engine->cluster);
+	}
+	catch (const std::exception& e)
+	{
+		if (engine->log)
+			engine->log(true, std::string("rendering goes on without other computers: ") + e.what());
+		engine->cluster.reset();
+	}
+}
 } // namespace
 
 std::string& spektra::lastError()
@@ -80,8 +97,7 @@ spkResult spkCreateMesh(spkEngine engine, const spkMeshDesc* desc, uint32_t* geo
 	return guard([&] {
 		requireArguments(engine, desc, geometry);
 		*geometry = engine->renderer.createMesh(*desc);
-		if (engine->cluster)
-			engine->cluster->scene().mesh(*geometry, *desc);
+		share(engine, [&](spektra::net::Cluster& c) { c.scene().mesh(*geometry, *desc); });
 		return SPK_OK;
 	});
 }
@@ -91,8 +107,7 @@ spkResult spkCreateCurves(spkEngine engine, const spkCurvesDesc* desc, uint32_t*
 	return guard([&] {
 		requireArguments(engine, desc, geometry);
 		*geometry = engine->renderer.createCurves(*desc);
-		if (engine->cluster)
-			engine->cluster->scene().curves(*geometry, *desc);
+		share(engine, [&](spektra::net::Cluster& c) { c.scene().curves(*geometry, *desc); });
 		return SPK_OK;
 	});
 }
@@ -102,8 +117,7 @@ spkResult spkCreateVolume(spkEngine engine, const spkVolumeDesc* desc, uint32_t*
 	return guard([&] {
 		requireArguments(engine, desc, geometry);
 		*geometry = engine->renderer.createVolume(*desc);
-		if (engine->cluster)
-			engine->cluster->scene().volume(*geometry, *desc);
+		share(engine, [&](spektra::net::Cluster& c) { c.scene().volume(*geometry, *desc); });
 		return SPK_OK;
 	});
 }
@@ -113,8 +127,7 @@ spkResult spkUpdatePositions(spkEngine engine, uint32_t geometry, const float* p
 	return guard([&] {
 		requireArguments(engine, positions);
 		engine->renderer.updatePositions(geometry, positions, normals);
-		if (engine->cluster)
-			engine->cluster->scene().positions(geometry, positions, normals);
+		share(engine, [&](spektra::net::Cluster& c) { c.scene().positions(geometry, positions, normals); });
 		return SPK_OK;
 	});
 }
@@ -124,8 +137,7 @@ spkResult spkDestroyGeometry(spkEngine engine, uint32_t geometry)
 	return guard([&] {
 		requireArguments(engine);
 		engine->renderer.destroyGeometry(geometry);
-		if (engine->cluster)
-			engine->cluster->scene().destroyGeometry(geometry);
+		share(engine, [&](spektra::net::Cluster& c) { c.scene().destroyGeometry(geometry); });
 		return SPK_OK;
 	});
 }
@@ -135,8 +147,7 @@ spkResult spkCreateTexture(spkEngine engine, const spkTextureDesc* desc, uint32_
 	return guard([&] {
 		requireArguments(engine, desc, texture);
 		*texture = engine->renderer.createTexture(*desc);
-		if (engine->cluster)
-			engine->cluster->scene().texture(*texture, *desc);
+		share(engine, [&](spektra::net::Cluster& c) { c.scene().texture(*texture, *desc); });
 		return SPK_OK;
 	});
 }
@@ -146,8 +157,7 @@ spkResult spkDestroyTexture(spkEngine engine, uint32_t texture)
 	return guard([&] {
 		requireArguments(engine);
 		engine->renderer.destroyTexture(texture);
-		if (engine->cluster)
-			engine->cluster->scene().destroyTexture(texture);
+		share(engine, [&](spektra::net::Cluster& c) { c.scene().destroyTexture(texture); });
 		return SPK_OK;
 	});
 }
@@ -157,8 +167,7 @@ spkResult spkCreateSdf(spkEngine engine, const spkSdfDesc* desc, uint32_t* geome
 	return guard([&] {
 		requireArguments(engine, desc, geometry);
 		*geometry = engine->renderer.createSdf(*desc);
-		if (engine->cluster)
-			engine->cluster->scene().sdf(*geometry, *desc);
+		share(engine, [&](spektra::net::Cluster& c) { c.scene().sdf(*geometry, *desc); });
 		return SPK_OK;
 	});
 }
@@ -217,8 +226,7 @@ spkResult spkSetMaterials(spkEngine engine, const spkMaterial* materials, uint32
 	return guard([&] {
 		requireArguments(engine);
 		engine->renderer.setMaterials(materials, count);
-		if (engine->cluster)
-			engine->cluster->scene().materials(materials, count);
+		share(engine, [&](spektra::net::Cluster& c) { c.scene().materials(materials, count); });
 		return SPK_OK;
 	});
 }
@@ -229,8 +237,7 @@ spkResult spkSetInstances(spkEngine engine, const spkInstance* instances, uint32
 	return guard([&] {
 		requireArguments(engine);
 		engine->renderer.setInstances(instances, instanceCount, materialTable, materialTableCount);
-		if (engine->cluster)
-			engine->cluster->scene().instances(instances, instanceCount, materialTable, materialTableCount);
+		share(engine, [&](spektra::net::Cluster& c) { c.scene().instances(instances, instanceCount, materialTable, materialTableCount); });
 		return SPK_OK;
 	});
 }
@@ -240,8 +247,7 @@ spkResult spkSetCamera(spkEngine engine, const spkCamera* camera)
 	return guard([&] {
 		requireArguments(engine, camera);
 		engine->renderer.setCamera(*camera);
-		if (engine->cluster)
-			engine->cluster->scene().camera(*camera);
+		share(engine, [&](spektra::net::Cluster& c) { c.scene().camera(*camera); });
 		return SPK_OK;
 	});
 }
@@ -251,8 +257,7 @@ spkResult spkSetEnvironment(spkEngine engine, const spkEnvironment* environment)
 	return guard([&] {
 		requireArguments(engine, environment);
 		engine->renderer.setEnvironment(*environment);
-		if (engine->cluster)
-			engine->cluster->scene().environment(*environment);
+		share(engine, [&](spektra::net::Cluster& c) { c.scene().environment(*environment); });
 		return SPK_OK;
 	});
 }
@@ -262,8 +267,7 @@ spkResult spkSetRenderSettings(spkEngine engine, const spkRenderSettings* settin
 	return guard([&] {
 		requireArguments(engine, settings);
 		engine->renderer.setSettings(*settings);
-		if (engine->cluster)
-			engine->cluster->scene().settings(*settings);
+		share(engine, [&](spektra::net::Cluster& c) { c.scene().settings(*settings); });
 		return SPK_OK;
 	});
 }
@@ -275,14 +279,13 @@ spkResult spkRender(spkEngine engine, uint32_t samples)
 		// Also tells when it is over, however it ends.
 		struct Rest
 		{
-			net::Cluster* cluster;
-			~Rest() { if (cluster) cluster->rest(); }
-		} rest{ engine->cluster.get() };
-		if (engine->cluster)
-			engine->cluster->offer(engine->interactive);
+			spkEngine engine;
+			~Rest() { if (engine->cluster) engine->cluster->rest(); }
+		} rest{ engine };
+		share(engine, [&](spektra::net::Cluster& c) { c.offer(engine->interactive); });
 		const bool whole = engine->renderer.render(samples);
-		if (whole && engine->cluster)
-			engine->cluster->collect(engine->renderer);
+		if (whole)
+			share(engine, [&](spektra::net::Cluster& c) { c.collect(engine->renderer); });
 		return whole ? SPK_OK : SPK_CANCELLED;
 	});
 }
@@ -383,8 +386,7 @@ spkResult spkSetGeometryMotion(spkEngine engine, uint32_t geometry, const float*
 	return guard([&] {
 		requireArguments(engine);
 		engine->renderer.setGeometryMotion(geometry, positions, normals, keyCount);
-		if (engine->cluster)
-			engine->cluster->scene().geometryMotion(geometry, positions, normals, keyCount);
+		share(engine, [&](spektra::net::Cluster& c) { c.scene().geometryMotion(geometry, positions, normals, keyCount); });
 		return SPK_OK;
 	});
 }
@@ -394,8 +396,7 @@ spkResult spkSetInstanceMotion(spkEngine engine, const float* transforms, uint32
 	return guard([&] {
 		requireArguments(engine);
 		engine->renderer.setInstanceMotion(transforms, keyCount);
-		if (engine->cluster)
-			engine->cluster->scene().instanceMotion(transforms, keyCount);
+		share(engine, [&](spektra::net::Cluster& c) { c.scene().instanceMotion(transforms, keyCount); });
 		return SPK_OK;
 	});
 }
@@ -405,8 +406,7 @@ spkResult spkSetCameraMotion(spkEngine engine, const spkCamera* cameras, uint32_
 	return guard([&] {
 		requireArguments(engine);
 		engine->renderer.setCameraMotion(cameras, keyCount);
-		if (engine->cluster)
-			engine->cluster->scene().cameraMotion(cameras, keyCount);
+		share(engine, [&](spektra::net::Cluster& c) { c.scene().cameraMotion(cameras, keyCount); });
 		return SPK_OK;
 	});
 }
@@ -416,8 +416,7 @@ spkResult spkSetLights(spkEngine engine, const spkLight* lights, uint32_t count)
 	return guard([&] {
 		requireArguments(engine);
 		engine->renderer.setLights(lights, count);
-		if (engine->cluster)
-			engine->cluster->scene().lights(lights, count);
+		share(engine, [&](spektra::net::Cluster& c) { c.scene().lights(lights, count); });
 		return SPK_OK;
 	});
 }
@@ -427,8 +426,7 @@ spkResult spkSetBackplate(spkEngine engine, const spkBackplate* backplate)
 	return guard([&] {
 		requireArguments(engine, backplate);
 		engine->renderer.setBackplate(*backplate);
-		if (engine->cluster)
-			engine->cluster->scene().backplate(*backplate);
+		share(engine, [&](spektra::net::Cluster& c) { c.scene().backplate(*backplate); });
 		return SPK_OK;
 	});
 }
@@ -438,8 +436,7 @@ spkResult spkSetDaylight(spkEngine engine, const spkDaylight* daylight)
 	return guard([&] {
 		requireArguments(engine, daylight);
 		engine->renderer.setDaylight(*daylight);
-		if (engine->cluster)
-			engine->cluster->scene().daylight(*daylight);
+		share(engine, [&](spektra::net::Cluster& c) { c.scene().daylight(*daylight); });
 		return SPK_OK;
 	});
 }
@@ -449,8 +446,7 @@ spkResult spkCreateIesTexture(spkEngine engine, const char* text, size_t length,
 	return guard([&] {
 		requireArguments(engine, text, texture);
 		*texture = engine->renderer.createIesTexture(text, length, peakCandela);
-		if (engine->cluster)
-			engine->cluster->scene().ies(*texture, text, length);
+		share(engine, [&](spektra::net::Cluster& c) { c.scene().ies(*texture, text, length); });
 		return SPK_OK;
 	});
 }

@@ -288,7 +288,15 @@ void writeFile(const std::filesystem::path& path, const void* data, size_t size)
 		}
 	}
 	std::error_code error;
-	std::filesystem::rename(fresh, path, error);
+	// Scanners of viruses hold files that were just written for a moment.
+	for (int i = 0; i < 20; ++i)
+	{
+		std::filesystem::rename(fresh, path, error);
+		std::error_code ignored;
+		if (!error || std::filesystem::exists(path, ignored))
+			break;
+		Sleep(20);
+	}
 	if (error)
 	{
 		// Somebody is reading the same content; that one is as good.
