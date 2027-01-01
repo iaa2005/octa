@@ -17,7 +17,7 @@ namespace
 // Plugin ids of the parts of Octane, as they appear in documents.
 enum : Int32
 {
-	OCT_MATERIAL = 1029501, OCT_MIX_MATERIAL = 1029622, OCT_PORTAL = 1029623, OCT_COMPOSITE = 1040075, OCT_CLIPPING = 1056989, OCT_SHADOW_CATCHER = 1057003,
+	OCT_MATERIAL = 1029501, OCT_MIX_MATERIAL = 1029622, OCT_PORTAL = 1029623, OCT_COMPOSITE = 1040075, OCT_LAYERED = 1052933, OCT_LAYER = 1052932, OCT_CLIPPING = 1056989, OCT_SHADOW_CATCHER = 1057003,
 	OCT_STANDARD_SURFACE = 1058763, OCT_HAIR = 1054119,
 	OCT_MIX = 1029505, OCT_CLAMP = 1029511, OCT_INVERT = 1029514, OCT_ADD = 1038877, OCT_SUBTRACT = 1038878, OCT_TRIPLANAR = 1038882,
 	OCT_INSTANCE_HIGHLIGHT = 1060155,
@@ -129,6 +129,110 @@ public:
 		: _sync(sync), _colors(colors), _tag(tag), _build(build), _depth(depth), _emitterArea(emitterArea) { }
 
 	maxon::Result<void> Read(BaseMaterial* material)
+	{
+		iferr_scope;
+		const BaseContainer& data = material->GetDataInstanceRef();
+		const Int32 type = material->GetType();
+		if (_depth > 7)
+			return maxon::OK;
+		if (type != OCT_LAYERED && type != OCT_MATERIAL && type != OCT_STANDARD_SURFACE)
+			return ReadBase(material);
+
+		maxon::BaseArray<BaseShader*> layers;
+		BaseMaterial* base = material;
+		if (type == OCT_LAYERED)
+		{
+			base = nullptr;
+			maxon::BaseArray<LinkedNode> parts;
+			CollectLinks(data, true, parts) iferr_return;
+			if (!parts.IsEmpty())
+				base = static_cast<BaseMaterial*>(parts[0].node);
+			for (Int32 i = 0; i < 12; ++i)
+			{
+				if (data.GetBool(1280 + i, true))
+					CollectLayers(Link(data, 1300 + i), layers, 0) iferr_return;
+			}
+		}
+		else
+		{
+			CollectLayers(Link(data, type == OCT_MATERIAL ? 2630 : 2593), layers, 0) iferr_return;
+		}
+		if (layers.IsEmpty())
+		{
+			if (base == material)
+				return ReadBase(material);
+			if (base)
+				return Reader(_sync, _colors, _tag, _build, _depth + 1, _emitterArea).Read(base);
+			return maxon::OK;
+		}
+
+		MaterialBuild backing;
+		Reader reader(_sync, _colors, _tag, backing, _depth + 1, _emitterArea);
+		if (base == material)
+		{
+			reader.ReadBase(base) iferr_return;
+		}
+		else if (base)
+		{
+			reader.Read(base) iferr_return;
+		}
+		UInt32 below = _sync.AddBuild(std::move(backing)) iferr_return;
+		for (Int i = 0; i < layers.GetCount(); ++i)
+		{
+			const BaseContainer& layer = layers[i]->GetDataInstanceRef();
+			const Int32 kind = layer.GetInt32(1191, layer.GetInt32(1190, 1));
+			const Bool glass = kind == 16 || kind == 32;
+			MaterialBuild top, step;
+			Reader surface(_sync, _colors, _tag, top, _depth + 1);
+			const Value tint = surface.Read(layer, NOTOK, 2000, 1.0, true) iferr_return;
+			surface.Set(SPK_PIN_BASE_COLOR, tint) iferr_return;
+			if (glass)
+			{
+				surface.Set(SPK_PIN_SPECULAR, tint) iferr_return;
+				top.values.ior = 1.5f;
+			}
+			top.values.metallic = kind == 4 ? 1.0f : 0.0f;
+			const Value rough = surface.Read(layer, NOTOK, 2003, 0.2, false) iferr_return;
+			surface.Set(kind == 8 ? SPK_PIN_SHEEN_ROUGHNESS : SPK_PIN_ROUGHNESS, rough) iferr_return;
+			surface.Relief(layer, 2004, 2005, SPK_PIN_BUMP, SPK_PIN_NORMAL) iferr_return;
+
+			MaterialBuild& target = i + 1 == layers.GetCount() ? _build : step;
+			target.values.mixFirst = _sync.AddBuild(std::move(top)) iferr_return;
+			target.values.mixSecond = below;
+			target.values.mixLayer = glass ? SPK_LAYER_SPECULAR : kind == 8 ? SPK_LAYER_SHEEN : SPK_LAYER_OPAQUE;
+			Reader blend(_sync, _colors, _tag, target, _depth);
+			const Value mask = blend.Read(layer, NOTOK, 2006, 1.0, false) iferr_return;
+			blend.Set(SPK_PIN_MIX_AMOUNT, mask) iferr_return;
+			if (i + 1 < layers.GetCount())
+			{
+				below = _sync.AddBuild(std::move(step)) iferr_return;
+			}
+		}
+		return maxon::OK;
+	}
+
+	maxon::Result<void> CollectLayers(BaseShader* shader, maxon::BaseArray<BaseShader*>& layers, Int32 depth)
+	{
+		iferr_scope;
+		if (!shader || shader->GetType() != OCT_LAYER || depth >= 8 || layers.GetCount() >= 12)
+			return maxon::OK;
+		const BaseContainer& data = shader->GetDataInstanceRef();
+		const Int32 kind = data.GetInt32(1191, data.GetInt32(1190, 1));
+		if (!kind || !data.GetBool(1194, true))
+			return maxon::OK;
+		if (kind != 2)
+		{
+			layers.Append(shader) iferr_return;
+			return maxon::OK;
+		}
+		for (Int32 i = 0; i < 8; ++i)
+		{
+			CollectLayers(Link(data, 2050 + i), layers, depth + 1) iferr_return;
+		}
+		return maxon::OK;
+	}
+
+	maxon::Result<void> ReadBase(BaseMaterial* material)
 	{
 		iferr_scope;
 		const BaseContainer& data = material->GetDataInstanceRef();
@@ -388,6 +492,7 @@ private:
 			case SPK_PIN_COAT_COLOR: StorePositive(value.constant, 1.0, m.coatColor); break;
 			case SPK_PIN_TRANSMISSION_COLOR: StorePositive(value.constant, 1.0, m.transmissionColor); break;
 			case SPK_PIN_EMISSION: StorePositive(value.constant, 1.0, m.emission); break;
+			case SPK_PIN_MIX_AMOUNT: m.mixAmount = float(maxon::Clamp01(number)); break;
 			case SPK_PIN_METALLIC: m.metallic = float(maxon::Clamp01(number)); break;
 			case SPK_PIN_ROUGHNESS: m.roughness = float(maxon::Clamp01(number)); break;
 			case SPK_PIN_ANISOTROPY: m.anisotropy = float(maxon::ClampValue(number, -1.0, 1.0)); break;
@@ -1528,6 +1633,7 @@ Bool IsOctaneMaterial(const BaseMaterial* material)
 		case OCT_MIX_MATERIAL:
 		case OCT_PORTAL:
 		case OCT_COMPOSITE:
+		case OCT_LAYERED:
 		case OCT_CLIPPING:
 		case OCT_SHADOW_CATCHER:
 		case OCT_STANDARD_SURFACE:

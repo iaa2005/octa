@@ -51,12 +51,18 @@ def octane(doc, kind, values):
     return m
 
 
-def retyped(kind, values):
+def retyped(kind, values, layer=False):
     """A document whose only material has another type."""
     doc = c4d.documents.BaseDocument()
     m = original().GetClone()
     doc.InsertMaterial(m)
     put(blank(m), values)
+    if layer:
+        shader = c4d.BaseShader(c4d.Xcolor)
+        m.InsertShader(shader)
+        shader.SetName("Layer")
+        put(shader.GetDataInstance(), {1191: 1, 1194: True})
+        m.GetDataInstance().SetLink(1301, shader)
     path = os.path.join(OUTPUT, "retyped.c4d")
     c4d.documents.SaveDocument(doc, path, c4d.SAVEDOCUMENTFLAGS_DONTADDTORECENTLIST, c4d.FORMAT_C4DEXPORT)
     with open(path, "rb") as file:
@@ -66,6 +72,8 @@ def retyped(kind, values):
         old, new = struct.pack(order, MATERIAL), struct.pack(order, kind)
         found += content.count(old)
         content = content.replace(old, new)
+        if layer:
+            content = content.replace(struct.pack(order, c4d.Xcolor), struct.pack(order, 1052932))
     with open(path, "wb") as file:
         file.write(content)
     loaded = c4d.documents.LoadDocument(path, c4d.SCENEFILTER_MATERIALS)
@@ -95,6 +103,22 @@ def grey(image, x0, y0, x1, y1):
 
 
 BLACK = {2515: c4d.Vector(0), 2518: 0.0, 2523: 0.0, 2532: 0.2}
+
+
+def stacked():
+    source, m = retyped(1052933, {1200: 2}, layer=True)
+
+    def make(enabled):
+        def build(doc):
+            copy = m.GetClone()
+            doc.InsertMaterial(copy)
+            base = octane(doc, DIFFUSE, {2515: c4d.Vector(0.1)})
+            copy.GetDataInstance().SetLink(1300, base)
+            copy.GetDataInstance().GetLink(1301, doc).GetDataInstance().SetBool(1194, enabled)
+            return copy
+        return build
+    near("disabled layer leaves the base", level(make(False)), 0.1, 0.03)
+    near("opaque diffuse layer covers the base", level(make(True)), 1.0, 0.05)
 
 
 def layers():
@@ -181,7 +205,7 @@ def hair():
 
 
 def steps():
-    for test in (layers, standard, hair):
+    for test in (layers, standard, hair, stacked):
         print("-- " + test.__name__)
         try:
             test()
