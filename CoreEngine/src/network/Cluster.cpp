@@ -23,7 +23,7 @@ namespace
 {
 
 constexpr double kRest = 0.4;       // seconds without a change before others get the scene
-constexpr double kDone = 3.0;       // seconds without a sample: nobody waits for the picture any more
+constexpr double kDone = 5.0;       // seconds without a sample: nobody waits for the picture any more
 constexpr uint32_t kLongest = 64u << 20;
 
 double now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
@@ -78,7 +78,7 @@ void Cluster::offer(bool editing)
 	const uint64_t revision = scene_.revision();
 	{
 		std::lock_guard lock(mutex_);
-		wanted_ = now();
+		rendering_ = true;
 	}
 	if (revision == offered_ || (editing && scene_.quietFor() < kRest))
 		return;
@@ -89,6 +89,13 @@ void Cluster::offer(bool editing)
 	busy_ = true;       // a new scene says so by itself
 	arrivals_.clear();
 	signal_.notify_all();
+}
+
+void Cluster::rest()
+{
+	std::lock_guard lock(mutex_);
+	rendering_ = false;
+	wanted_ = now();
 }
 
 void Cluster::collect(Renderer& renderer)
@@ -195,7 +202,7 @@ void Cluster::talk(uintptr_t handle)
 			if (stop_)
 				return;
 			message = std::exchange(outgoing_, {});
-			const bool busy = now() - wanted_ < kDone;
+			const bool busy = rendering_ || now() - wanted_ < kDone;
 			if (message.empty() && offered_ && busy != busy_)
 			{
 				busy_ = busy;

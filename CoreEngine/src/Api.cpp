@@ -272,6 +272,12 @@ spkResult spkRender(spkEngine engine, uint32_t samples)
 {
 	return guard([&] {
 		requireArguments(engine);
+		// Also tells when it is over, however it ends.
+		struct Rest
+		{
+			net::Cluster* cluster;
+			~Rest() { if (cluster) cluster->rest(); }
+		} rest{ engine->cluster.get() };
 		if (engine->cluster)
 			engine->cluster->offer(engine->interactive);
 		const bool whole = engine->renderer.render(samples);

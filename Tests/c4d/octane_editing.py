@@ -125,4 +125,5 @@ def steps():
         check("and can be switched off", abs(again - dark) < 5, (again, dark))
     v.send(v.STOP)
     yield 0.2
+    c4d.CallCommand(v.VIEWER)       # closes it, the next test opens it again
     finish()

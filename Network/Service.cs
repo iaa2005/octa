@@ -759,11 +759,10 @@ class Worker
 				{
 					resting = true;
 					Tell("pause");
-					Samples = 0;
 				}
 				foreach (var j in jobs)
 					if (j.Missing.Count == 0)
-						j.From.Send("state " + j.Job + " " + (j.Failures < 3 ? 0 : 3) + " 0");
+						j.From.Send("state " + j.Job + " " + (j.Failures < 3 ? 0 : 3) + " " + (j == current ? Samples : 0));
 				// The memory of the card belongs to the user again after a while.
 				if (process != null && resting && (jobs.Count == 0 || !may) && DateTime.UtcNow - rested > TimeSpan.FromMinutes(2))
 					Stop();
@@ -793,6 +792,7 @@ class Worker
 			{
 				resting = false;
 				Tell("resume");
+				next.From.Send("state " + next.Job + " " + (Samples > 0 ? 2 : 1) + " " + Samples);
 			}
 		}
 	}
@@ -1088,6 +1088,13 @@ class Engine
 	{
 		lock (gate)
 			states.Remove(from.Id);
+	}
+
+	public bool IsRendering(string id)
+	{
+		string[] s;
+		lock (gate)
+			return states.TryGetValue(id, out s) && (s[0] == "1" || s[0] == "2");
 	}
 
 	public long SamplesOf(string id)
@@ -1908,9 +1915,9 @@ public class Service
 				row.Detail = link.Gpu;
 				row.SameVersion = link.Version == Version;
 				row.Samples = engines.Sum(e => e.SamplesOf(p.Id));
-				row.Renders = row.Samples > 0;
+				row.Renders = engines.Any(e => e.IsRendering(p.Id));
 				row.State = !row.SameVersion ? "has version " + link.Version + ", both need the same" : !p.Enabled ? "switched off here" : row.Renders ? "rendering for you, " + row.Samples + " samples"
-					: link.Shares ? link.Doing.Length > 0 ? link.Doing : "ready" : "busy: " + link.Doing;
+					: link.Shares ? link.Doing.Length > 0 && link.Doing != "rendering for " + Settings.Name ? link.Doing : row.Samples > 0 ? "ready, gave " + row.Samples + " samples" : "ready" : "busy: " + link.Doing;
 				return row;
 			}).ToList();
 	}

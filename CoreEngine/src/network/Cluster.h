@@ -23,6 +23,8 @@ public:
 	void offer(bool editing);
 	// After a sample: adds what has come in meanwhile.
 	void collect(Renderer& renderer);
+	// After every attempt to render, however it ended.
+	void rest();
 
 	std::vector<spkNetworkNode> nodes();
 
@@ -45,7 +47,8 @@ private:
 	std::condition_variable signal_;
 	std::string outgoing_;                      // the newest scene, until it is sent
 	uint64_t offered_ = 0;
-	double wanted_ = 0.0;                       // when a sample was last asked for
+	bool rendering_ = false;
+	double wanted_ = 0.0;                       // when the last sample was finished
 	bool busy_ = true;                          // what the service thinks
 	std::map<std::string, Arrival> arrivals_;   // the newest picture of every computer
 	bool fresh_ = false;
