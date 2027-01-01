@@ -33,10 +33,14 @@ abstract class Target
 	}
 }
 
-// Cinema 4D finds the plugin through a link in its preferences.
+// Cinema 4D finds the plugin in its preferences: 2024 through a link, 2025 in a folder with its own build of the plugin,
+// where everything that both share is a link or a copy.
 class CinemaTarget : Target
 {
-	const string Link = "Octa", Supported = "2024";
+	const string Link = "Octa", Mark = "octa.shared", Plugin = "spektra.xdl64";
+	// The file with the plugin for a version, as it is called where Octa is installed.
+	static readonly Dictionary<string, string> Builds = new Dictionary<string, string> { { "2024", Plugin }, { "2025", "spektra.2025" } };
+	static readonly string[] Shared = { "res", "library", "help", "user" }, Copied = { "spektra_engine.dll", "slang-compiler.dll", "LICENSE" };
 	public static string Root = IOPath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Maxon");
 
 	string preferences, version;
@@ -53,10 +57,10 @@ class CinemaTarget : Target
 			if (!match.Success)
 				continue;
 			var target = new CinemaTarget { preferences = folder, version = match.Groups[1].Value, Id = "cinema:" + IOPath.GetFileName(folder), Name = "Cinema 4D " + match.Groups[1].Value };
-			if (target.version != Supported)
+			if (!Builds.ContainsKey(target.version))
 			{
 				target.Usable = target.Recommended = false;
-				target.Note = "needs Cinema 4D " + Supported;
+				target.Note = "needs Cinema 4D " + string.Join(" or ", Builds.Keys);
 			}
 			found.Add(target);
 		}
@@ -74,27 +78,54 @@ class CinemaTarget : Target
 		return Directory.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
 	}
 
-	public override bool Connected { get { return IsLink(Path); } }
+	bool IsOwnFolder { get { return !IsLink(Path) && File.Exists(IOPath.Combine(Path, Mark)); } }
+
+	public override bool Connected { get { return IsLink(Path) || IsOwnFolder; } }
 
 	public override void Connect(string folder)
 	{
 		Directory.CreateDirectory(IOPath.GetDirectoryName(Path));
 		if (Directory.Exists(Path) || File.Exists(Path))
 			throw new IOException("There is already something else at " + Path);
-		var info = new ProcessStartInfo("cmd.exe", "/d /c mklink /J \"" + Path + "\" \"" + folder + "\"") { CreateNoWindow = true, UseShellExecute = false };
+		if (Builds[version] == Plugin)
+		{
+			MakeLink(Path, folder);
+			return;
+		}
+		Directory.CreateDirectory(Path);
+		File.WriteAllText(IOPath.Combine(Path, Mark), folder);
+		foreach (var name in Shared)
+			MakeLink(IOPath.Combine(Path, name), IOPath.Combine(folder, name));
+		foreach (var name in Copied)
+			File.Copy(IOPath.Combine(folder, name), IOPath.Combine(Path, name));
+		File.Copy(IOPath.Combine(folder, Builds[version]), IOPath.Combine(Path, Plugin));
+	}
+
+	void MakeLink(string link, string to)
+	{
+		var info = new ProcessStartInfo("cmd.exe", "/d /c mklink /J \"" + link + "\" \"" + to + "\"") { CreateNoWindow = true, UseShellExecute = false };
 		using (var process = Process.Start(info))
 		{
 			process.WaitForExit();
-			if (process.ExitCode != 0 || !IsLink(Path))
-				throw new IOException(Name + " could not be connected: " + Path);
+			if (process.ExitCode != 0 || !IsLink(link))
+				throw new IOException(Name + " could not be connected: " + link);
 		}
 	}
 
 	public override void Disconnect()
 	{
-		// Only the link goes, never what it leads to.
+		// Only links go, never what they lead to.
 		if (IsLink(Path))
 			Directory.Delete(Path, false);
+		else if (IsOwnFolder)
+		{
+			foreach (var name in Shared.Select(n => IOPath.Combine(Path, n)).Where(IsLink))
+				Directory.Delete(name, false);
+			foreach (var name in Copied.Concat(new[] { Plugin, Mark }))
+				File.Delete(IOPath.Combine(Path, name));
+			if (!Directory.EnumerateFileSystemEntries(Path).Any())
+				Directory.Delete(Path, false);
+		}
 	}
 
 	public override bool Running { get { return Process.GetProcessesByName("Cinema 4D").Length > 0; } }
