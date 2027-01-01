@@ -17,6 +17,7 @@ if (Test-Path $work) { Remove-Item $work -Recurse -Force }
 $stage = New-Item -ItemType Directory -Force (Join-Path $work 'stage')
 Copy-Item (Join-Path $Plugin '*') $stage -Recurse -Exclude '*.pdb', '*.lib', '*.exp', '*.ilk'
 Copy-Item (Join-Path $root 'LICENSE') $stage
+Copy-Item (Join-Path $PSScriptRoot 'bitcount-OFL.txt') $stage
 foreach ($name in 'spektra.xdl64', 'spektra_engine.dll', 'slang-compiler.dll') {
 	if (-not (Test-Path (Join-Path $stage $name))) { throw "$name is missing in $Plugin." }
 }
@@ -40,10 +41,18 @@ static class Product
 }
 }
 "@ | Set-Content $product -Encoding UTF8
+# WPF finds fonts only in the resources that carry the name of the program.
+$faces = Join-Path $work "$([IO.Path]::GetFileNameWithoutExtension($Out)).g.resources"
+$writer = New-Object Resources.ResourceWriter $faces
+$font = [IO.File]::OpenRead((Join-Path $PSScriptRoot 'bitcount.ttf'))
+$writer.AddResource('bitcount.ttf', $font)
+$writer.Generate()
+$writer.Close()
+$font.Close()
 $references = 'WPF\PresentationFramework.dll', 'WPF\PresentationCore.dll', 'WPF\WindowsBase.dll', 'System.Xaml.dll', 'System.dll', 'System.Core.dll',
 	'System.Windows.Forms.dll', 'System.IO.Compression.dll', 'System.IO.Compression.FileSystem.dll' | ForEach-Object { '/reference:' + (Join-Path $framework $_) }
 & $compiler /nologo /target:winexe /platform:x64 /optimize+ /langversion:latest "/out:$Out" "/win32icon:$(Join-Path $PSScriptRoot 'octa.ico')" "/win32manifest:$(Join-Path $PSScriptRoot 'setup.manifest')" `
-	"/resource:$payload,payload.zip" $references $product (Join-Path $PSScriptRoot 'Setup.cs')
+	"/resource:$payload,payload.zip" "/resource:$faces" $references $product (Join-Path $PSScriptRoot 'Setup.cs')
 if ($LASTEXITCODE -ne 0) { throw 'The setup program could not be compiled.' }
 Remove-Item $work -Recurse -Force
 '{0}  {1:N1} MB  version {2}' -f (Resolve-Path $Out), ((Get-Item $Out).Length / 1MB), $version

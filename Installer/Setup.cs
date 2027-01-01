@@ -429,7 +429,8 @@ class Ghost : FrameworkElement
 class MainWindow : Window
 {
 	static readonly Brush Ink = Solid(0x0b, 0x0b, 0x0b), Hot = Solid(0xff, 0x4d, 0x00), Paper = Brushes.White, Quiet = Solid(0xb4, 0xb4, 0xb0), Edge = Solid(0x3a, 0x3a, 0x38);
-	static readonly FontFamily Display = new FontFamily("Bahnschrift"), Text = new FontFamily("Segoe UI");
+	// The dotted face of the website travels inside the program.
+	static readonly FontFamily Display = new FontFamily(new Uri("pack://application:,,,/"), "./#Bitcount Single Open Default, Bahnschrift"), Text = new FontFamily("Segoe UI");
 	const string LogoPath = "F0 M445.6 264A55.6 55.6 0 0 0 342 236.2L308.3 295A16.2 16.2 0 0 0 322.3 319.6H337C346 319.6 349.8 325 351.6 333L353.2 340A17 17 0 0 0 382 349.6L391 340.8C397 335 404 335 410.5 338.8L421.5 345.6A15.6 15.6 0 0 0 445.6 332ZM363.5 276.8a14.3 20.6 0 1 1 28.6 0a14.3 20.6 0 1 1-28.6 0ZM403.7 276.8a14.3 20.6 0 1 1 28.6 0a14.3 20.6 0 1 1-28.6 0Z";
 
 	readonly StackPanel page = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom };
@@ -515,7 +516,7 @@ class MainWindow : Window
 	void Begin(string headline, string text)
 	{
 		page.Children.Clear();
-		page.Children.Add(new TextBlock { Text = headline, FontFamily = Display, FontWeight = FontWeights.Bold, FontSize = 58, LineHeight = 58, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, TextWrapping = TextWrapping.Wrap });
+		page.Children.Add(new TextBlock { Text = headline, FontFamily = Display, FontWeight = FontWeights.Medium, FontSize = 66, LineHeight = 62, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, TextWrapping = TextWrapping.Wrap });
 		if (text != null)
 			page.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 14, 0, 0), LineHeight = 22 });
 	}
@@ -538,7 +539,7 @@ class MainWindow : Window
 	static Button Styled(string text, Brush back, Brush fore, Brush hoverBack, Brush hoverFore, Thickness line, Action action)
 	{
 		var button = new Button { Content = text, Template = Plate(22, 13), Background = back, Foreground = fore, BorderBrush = Paper, BorderThickness = line,
-			FontFamily = Display, FontWeight = FontWeights.SemiBold, FontSize = 18, Cursor = Cursors.Hand, Margin = new Thickness(0, 0, 12, 0) };
+			FontFamily = Display, FontWeight = FontWeights.Medium, FontSize = 21, Cursor = Cursors.Hand, Margin = new Thickness(0, 0, 12, 0) };
 		button.MouseEnter += (s, e) => { button.Background = hoverBack; button.Foreground = hoverFore; };
 		button.MouseLeave += (s, e) => { button.Background = back; button.Foreground = fore; };
 		button.Click += (s, e) => action();
@@ -589,7 +590,7 @@ class MainWindow : Window
 			ShowInstalled(installed, message);
 			return;
 		}
-		Begin("Octa for\nCinema 4D", "Unbiased spectral GPU renderer for Cinema 4D 2024. All files go into one folder.");
+		Begin("Octa for\nCinema 4D", "Unbiased spectral GPU renderer for Cinema 4D 2024.");
 		var row = new DockPanel { Margin = new Thickness(0, 20, 0, 0) };
 		var browse = Flat("Change", Browse);
 		DockPanel.SetDock(browse, Dock.Right);
