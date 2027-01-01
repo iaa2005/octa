@@ -61,7 +61,7 @@ struct Model
 	std::vector<Design> designs;
 	std::vector<Placed> parts;
 	std::vector<Branch> tree;                   // every line before those below it
-	std::string title;
+	std::string title, file;                    // the name, and the path once the document was saved
 	std::array<float, 3> low{}, high{};
 };
 

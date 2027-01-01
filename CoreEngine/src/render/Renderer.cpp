@@ -1356,8 +1356,8 @@ SceneTables Renderer::buildTables()
 		const bool layered = v.coat > 0.0f || v.filmThickness > 0.0f || v.diffuseTransmission > 0.0f || v.sheen[0] + v.sheen[1] + v.sheen[2] > 0.0f
 			|| linked(m, SPK_PIN_COAT) || linked(m, SPK_PIN_FILM_THICKNESS) || linked(m, SPK_PIN_DIFFUSE_TRANSMISSION) || linked(m, SPK_PIN_SHEEN);
 		tables.features |= (m.active ? gpu::kFeatureGraphs : 0u) | (layered ? gpu::kFeatureLayers : 0u)
-			| (record.flags & gpu::kMaterialScatter ? gpu::kFeatureMedia : 0u) | (record.flags & (gpu::kMaterialSeenOnly | gpu::kMaterialFakeShadow) ? gpu::kFeatureSpecial : 0u)
-			| (v.kind == SPK_KIND_SHADOW_CATCHER ? gpu::kFeatureStage : 0u)
+			| (record.flags & gpu::kMaterialScatter ? gpu::kFeatureMedia : 0u) | (record.flags & gpu::kMaterialSeenOnly ? gpu::kFeatureSpecial : 0u)
+			| (v.kind == SPK_KIND_SHADOW_CATCHER || (record.flags & gpu::kMaterialFakeShadow) ? gpu::kFeatureStage : 0u)
 			| ((v.kind != SPK_KIND_UNIVERSAL && v.kind != SPK_KIND_SHADOW_CATCHER) || record.mixLayer > gpu::kLayerOpaque || (v.coat > 0.0f && v.coatColor[0] * v.coatColor[1] * v.coatColor[2] < 1.0f)
 				|| linked(m, SPK_PIN_COAT_COLOR) ? gpu::kFeatureSpecial : 0u);
 	}

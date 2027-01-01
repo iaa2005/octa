@@ -117,7 +117,8 @@ Reconstructed from `benchmark.orbx` of OctaneBench 2025.2.1. Type numbers and in
 - **Materials** come from the model: the name of the material of a part and its colour decide the look. A metal is shown bare only when its colour is a middle grey, because KOMPAS gives a default steel to every part, painted or not.
 - **Tree.** Subassemblies and parts are listed as KOMPAS nests them, equal neighbours on one line. A change to a subassembly goes to every kind of part in it. Surfaces that KOMPAS hides, such as helpers under the skin of a part, are left out.
 - **Perspective.** With perspective the pick rays begin somewhere between the eye and the model; the eye is where they meet.
-- **Settings** of parts, light, camera and picture are kept per document in `%LOCALAPPDATA%\Octa\KOMPAS`. The files of KOMPAS are never changed.
+- **Settings** of parts, light, camera and picture lie next to the model as `Model.a3d.octa`, written once something was changed. Unsaved documents and folders without the right to write fall back to `%LOCALAPPDATA%\Octa\KOMPAS`. The files of KOMPAS are never changed.
+- **Mouse** as in KOMPAS: the right button turns, the pressed wheel moves, the turned wheel zooms; a left click picks a part. Turning goes about the axis of the model that points up in the picture.
 - **Faults stay inside.** `guard.cpp` catches faults of the graphics driver in the render thread and while the window opens. The window then shows the code, `%LOCALAPPDATA%\Octa\kompas.log` names the module and the place, and `kompas-crash.dmp` holds the threads.
 - **Own runtime.** The engine and `octa.rtw` link the C++ runtime statically, since an older shared one breaks `std::mutex` of newer compilers. Only `slang-compiler.dll` still needs the shared one; without it materials lose their nodes and rendering goes on.
 - **Registration.** KOMPAS lists its libraries in `%APPDATA%\ASCON\KOMPAS-3D\<version>\<program>.kit.config` and writes the list again when it closes. `Installer/Targets.cs` adds Octa there while KOMPAS is not running and keeps a copy of the first list as `.before-octa`. `octa.xml` next to the library describes the button for the ribbon.
@@ -129,7 +130,7 @@ Tested on AMD Radeon 780M and Intel Arc (Core Ultra 7 155H, driver 101.8826). Wh
 - No pointer moved to the slots of one pixel (`frame.deep + offset`): its compiler crashes. Indices work.
 - No any-hit program that notes something and then rejects the hit: the notes are lost. Volumes are collected with a ray query.
 - No division by zero where infinity is meant: rays exactly along an axis missed the bounds of volumes, see `inverseDirection()`.
-- Patience: it compiles the full path tracer for three to four minutes, once per version. The result is kept in the pipeline cache. Scenes that only need shadow catchers and softened caustics, as in KOMPAS-3D, take a lighter one that is ready in 73 seconds.
+- Patience: it compiles the full path tracer for three to four minutes, once per version. The result is kept in the pipeline cache. Scenes that only need shadow catchers, softened caustics and shadows through glass, as in KOMPAS-3D, take a lighter one that is ready in 73 seconds.
 
 ## Octane data in .c4d files
 

@@ -357,6 +357,7 @@ bool ModelReader::begin(double fineness)
 	s_->fineness = fineness;
 	s_->model = std::make_unique<Model>();
 	s_->model->title = utf8(s_->document->Name);
+	s_->model->file = utf8(s_->document->PathName);
 	const State::Scan scan = State::scan(top);
 	const std::vector<State::Found>& found = scan.found;
 	std::map<std::string, uint64_t> shapes;

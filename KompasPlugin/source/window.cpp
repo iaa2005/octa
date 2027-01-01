@@ -103,6 +103,7 @@ public:
 	~Window();
 
 	HWND handle = nullptr;
+	void finish() { store(); }
 	HINSTANCE module() const { return module_; }
 	Options options;
 	std::unique_ptr<Renderer> renderer;
@@ -141,8 +142,9 @@ private:
 	void chooseColour(bool page);
 	void choosePicture();
 	void load();
-	void store() const;
-	std::filesystem::path file() const;
+	void store();
+	std::filesystem::path beside() const;
+	std::filesystem::path onThisComputer() const;
 
 	// What the selection stands for: a part or one of its colours, or every part of a subassembly.
 	std::vector<Target> targets() const;
@@ -175,7 +177,9 @@ private:
 	bool reading_ = false;
 	uintptr_t document_ = 0;
 	double checked_ = 0.0, pause_ = 0.7;    // for changes of the model
-	std::string title_;
+	std::string title_, file_;
+	Options stored_;                        // as they are in the file
+	uintptr_t loaded_ = 0;                  // the document the choices belong to
 	int line_ = -1;                         // selected in the tree
 	int design_ = -1;                       // the part there, or the first one of the subassembly
 	int paint_ = -1;                        // one of its colours, or all
@@ -184,12 +188,12 @@ private:
 	uint64_t serial_ = 0;
 	bool paused_ = false, fresh_ = false, focusing_ = false;
 	float scale_ = 1.0f;
-	std::array<float, 3> centre_{}, low_{}, high_{};
+	std::array<float, 3> centre_{}, low_{}, high_{}, upright_{ 0, 1, 0 };
 
 	D2D1_POINT_2F mouse_{}, last_{};
 	bool preparing_ = false, hidden_ = false;
 	bool pressed_ = false, moved_ = false;
-	int dragging_ = 0;                      // a slider, or -1: the view, -2: the view sideways
+	int dragging_ = 0;                      // a slider, or -1: turning the view, -2: moving it, -3: a click on a part
 
 	ID2D1FactoryPtr factory_;
 	IDWriteFactoryPtr write_;
@@ -263,8 +267,15 @@ Window::~Window()
 		factory->UnregisterFontFileLoader(face_);
 }
 
-// The choices for a document stay on this computer; the files of KOMPAS are never written.
-std::filesystem::path Window::file() const
+// The choices for a document lie next to it, "Model.a3d.octa", and go where it goes. The files of KOMPAS are never written.
+std::filesystem::path Window::beside() const
+{
+	const std::filesystem::path model(wide(file_));
+	return file_.empty() || !model.has_parent_path() ? std::filesystem::path() : std::filesystem::path(model.wstring() + L".octa");
+}
+
+// For documents that were never saved, and where nothing may be written next to them. Versions before 0.4 kept all of them here.
+std::filesystem::path Window::onThisComputer() const
 {
 	wchar_t folder[MAX_PATH];
 	GetEnvironmentVariableW(L"LOCALAPPDATA", folder, MAX_PATH);
@@ -276,7 +287,11 @@ void Window::load()
 	options = {};
 	size = 0;
 	quality = 1;
-	std::ifstream in(file());
+	std::ifstream in;
+	if (const std::filesystem::path own = beside(); !own.empty())
+		in.open(own);
+	if (!in.is_open())
+		in.open(onThisComputer());
 	std::string line;
 	while (std::getline(in, line))
 	{
@@ -296,7 +311,15 @@ void Window::load()
 		else if (name == "light") words >> options.lightAngle >> options.lightHeight >> options.lightPower >> options.sunSize;
 		else if (name == "camera") words >> options.focal >> options.blur;
 		else if (name == "picture") words >> options.exposure >> options.contrast >> options.saturation >> options.highlights >> options.bloom >> options.vignette;
-		else if (name == "map") std::getline(words >> std::ws, options.picture);
+		else if (name == "map")
+		{
+			std::getline(words >> std::ws, options.picture);
+			// A picture that went along with the model.
+			std::error_code missing;
+			const std::filesystem::path given(wide(options.picture)), moved = std::filesystem::path(wide(file_)).parent_path() / given.filename();
+			if (!std::filesystem::exists(given, missing) && std::filesystem::exists(moved, missing))
+				options.picture = reinterpret_cast<const char*>(moved.u8string().c_str());
+		}
 		else if (name == "finish")
 		{
 			Target t;
@@ -322,15 +345,16 @@ void Window::load()
 				options.finishes[t] = f;
 		}
 	}
+	stored_ = options;
 }
 
-void Window::store() const
+void Window::store()
 {
-	if (title_.empty())
+	if (title_.empty() || options == stored_)
 		return;
-	std::error_code ignored;
-	std::filesystem::create_directories(file().parent_path(), ignored);
-	std::ofstream out(file());
+	stored_ = options;
+	std::ostringstream out;
+	out << "octa 1\n";
 	const Options& o = options;
 	out << "surroundings " << int(o.surroundings) << "\nground " << int(o.ground) << "\nbackdrop " << int(o.backdrop) << "\npage " << o.page[0] << ' ' << o.page[1] << ' ' << o.page[2] << "\nlight " << o.lightAngle << ' '
 		<< o.lightHeight << ' ' << o.lightPower << ' ' << o.sunSize << "\ncamera " << o.focal << ' ' << o.blur << "\npicture " << o.exposure << ' ' << o.contrast << ' ' << o.saturation << ' ' << o.highlights << ' ' << o.bloom << ' '
@@ -344,6 +368,22 @@ void Window::store() const
 		out << "finish " << int(t.paint.has_value()) << ' ' << int(p.r) << ' ' << int(p.g) << ' ' << int(p.b) << ' ' << int(p.specularity) << ' ' << int(p.shininess) << ' ' << int(p.opacity) << ' ' << int(f.look) << ' '
 			<< int(f.colour.has_value()) << ' ' << c[0] << ' ' << c[1] << ' ' << c[2] << ' ' << f.roughness << ' ' << f.metallic << ' ' << f.coat << ' ' << f.relief << ' ' << f.clear << ' ' << f.glow << ' ' << t.part << '\n';
 	}
+	// Written beside and then put in place, so that a full disk or a lost connection leaves the old file.
+	const auto write = [&](const std::filesystem::path& path) {
+		const std::filesystem::path fresh(path.wstring() + L".new");
+		std::ofstream to(fresh, std::ios::binary);
+		to << out.str();
+		to.close();
+		if (to && MoveFileExW(fresh.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING))
+			return true;
+		DeleteFileW(fresh.c_str());
+		return false;
+	};
+	if (const std::filesystem::path own = beside(); !own.empty() && write(own))
+		return;
+	std::error_code ignored;
+	std::filesystem::create_directories(onThisComputer().parent_path(), ignored);
+	write(onThisComputer());
 }
 
 void Window::post()
@@ -361,6 +401,8 @@ void Window::update()
 
 void Window::tick()
 {
+	if (dragging_ == 0)
+		store();
 	if (renderer && std::exchange(preparing_, renderer->preparing()) != preparing_)
 		InvalidateRect(handle, nullptr, FALSE);
 	if (reading_)
@@ -369,12 +411,16 @@ void Window::tick()
 		if (!reading_)
 			if (std::shared_ptr<const Model> model = reader_.take(); model && !model->parts.empty())
 			{
-				const std::string selected = line_ >= 0 && title_ == model->title ? path(uint32_t(line_)) : std::string();
+				const std::string selected = line_ >= 0 && title_ == model->title && file_ == model->file ? path(uint32_t(line_)) : std::string();
 				const int paint = paint_;
-				if (title_ != model->title)
+				if (title_ != model->title || file_ != model->file)
 				{
 					title_ = model->title;
-					load();
+					file_ = model->file;
+					// Saved under another name it keeps its choices, unless there are some next to it already.
+					std::error_code missing;
+					if (std::exchange(loaded_, document_) != document_ || std::filesystem::exists(beside(), missing))
+						load();
 					renderer->setOptions(options);
 					resize();
 					open_.clear();
@@ -436,6 +482,18 @@ void Window::tick()
 	}
 }
 
+// The axis of the model next to the upward direction of the picture.
+static std::array<float, 3> uprightAxis(const View& view)
+{
+	int best = 1;
+	for (int i = 0; i < 3; ++i)
+		if (std::abs(view.up[i]) > std::abs(view.up[best]) + 0.01f)
+			best = i;
+	std::array<float, 3> axis{};
+	axis[size_t(best)] = view.up[best] < 0.0f ? -1.0f : 1.0f;
+	return axis;
+}
+
 // From the eye to the middle of the model, along the view.
 static float distanceTo(const std::array<float, 3>& point, const View& view)
 {
@@ -462,7 +520,7 @@ void Window::showHeight(float height)
 
 void Window::orbit(float dx, float dy)
 {
-	// About the middle of the model; the vertical axis stays vertical.
+	// About the middle of the model, and about the axis of it that points up in the picture. It stays the same while the button is held.
 	const auto turn = [](std::array<float, 3>& v, const std::array<float, 3>& axis, float angle) {
 		const float c = std::cos(angle), s = std::sin(angle), d = (v[0] * axis[0] + v[1] * axis[1] + v[2] * axis[2]) * (1.0f - c);
 		v = { v[0] * c + (axis[1] * v[2] - axis[2] * v[1]) * s + axis[0] * d, v[1] * c + (axis[2] * v[0] - axis[0] * v[2]) * s + axis[1] * d, v[2] * c + (axis[0] * v[1] - axis[1] * v[0]) * s + axis[2] * d };
@@ -474,7 +532,7 @@ void Window::orbit(float dx, float dy)
 		for (int i = 0; i < 3; ++i)
 			view.position[i] = centre_[i] + arm[i];
 	};
-	both({ 0, 1, 0 }, -dx * 0.008f);
+	both(upright_, -dx * 0.008f);
 	both(view.right, -dy * 0.008f);
 	renderer->setView(view);
 }
@@ -1080,7 +1138,6 @@ void Window::chooseLook()
 		return;
 	// A new look starts with its own numbers; only the colour stays.
 	edit([&](Finish& f) { f = Finish{ Look(picked - 1), f.colour }; });
-	store();
 	post();
 }
 
@@ -1107,7 +1164,6 @@ void Window::chooseColour(bool page)
 		options.page = c;
 	else
 		edit([&](Finish& f) { f.colour = c; });
-	store();
 	post();
 }
 
@@ -1127,7 +1183,6 @@ void Window::choosePicture()
 	name.pop_back();
 	options.picture = name;
 	options.surroundings = Surroundings::PICTURE;
-	store();
 	post();
 }
 
@@ -1217,33 +1272,35 @@ LRESULT Window::message(UINT id, WPARAM w, LPARAM l)
 			case WM_LBUTTONUP:
 			case WM_MBUTTONDOWN:
 			case WM_MBUTTONUP:
+			case WM_RBUTTONDOWN:
+			case WM_RBUTTONUP:
 			{
 				mouse_ = { float(GET_X_LPARAM(l)) / scale_, float(GET_Y_LPARAM(l)) / scale_ };
 				RECT r;
 				GetClientRect(handle, &r);
 				const float edge = float(r.right) / scale_ - panelWidth(), tall = float(r.bottom) / scale_;
-				if (id == WM_LBUTTONDOWN || id == WM_MBUTTONDOWN)
+				// As in KOMPAS: the wheel moves when pressed, the right button turns. The left one picks a part.
+				if (id == WM_LBUTTONDOWN || id == WM_MBUTTONDOWN || id == WM_RBUTTONDOWN)
 				{
 					SetCapture(handle);
 					last_ = mouse_;
 					moved_ = false;
+					upright_ = uprightAxis(view);
 					if (id == WM_LBUTTONDOWN && hit(arrowArea()))
 					{
 						hidden_ = !hidden_;
 						resize();
 					}
 					else if (mouse_.x < edge)
-						dragging_ = id == WM_LBUTTONDOWN ? -1 : -2;
-					else
+						dragging_ = id == WM_RBUTTONDOWN ? -1 : id == WM_MBUTTONDOWN ? -2 : -3;
+					else if (id == WM_LBUTTONDOWN)
 						pressed_ = true;
 				}
-				else if (id == WM_LBUTTONUP || id == WM_MBUTTONUP)
+				else if (id == WM_LBUTTONUP || id == WM_MBUTTONUP || id == WM_RBUTTONUP)
 				{
 					ReleaseCapture();
-					if (const D2D1_RECT_F a = pictureArea(); dragging_ == -1 && !moved_ && hit(a))
+					if (const D2D1_RECT_F a = pictureArea(); dragging_ == -3 && !moved_ && hit(a))
 						renderer->pick((mouse_.x - a.left) / (a.right - a.left), (mouse_.y - a.top) / (a.bottom - a.top));
-					if (dragging_ > 0)
-						store();
 					dragging_ = 0;
 				}
 				else if (dragging_ < 0)
@@ -1252,6 +1309,8 @@ LRESULT Window::message(UINT id, WPARAM w, LPARAM l)
 					if (!moved_ && std::abs(dx) + std::abs(dy) < 4.0f)
 						return 0;
 					moved_ = true;
+					if (dragging_ == -3)
+						return 0;
 					follow = false;
 					if (dragging_ == -1)
 						orbit(dx, dy);
@@ -1359,6 +1418,7 @@ void closeWindow()
 	if (!g_window)
 		return;
 	KillTimer(g_window->handle, kTimer);
+	g_window->finish();
 	const HWND handle = std::exchange(g_window->handle, nullptr);
 	const std::unique_ptr<Window> window = std::move(g_window);
 	if (window->renderer && window->renderer->preparing())

@@ -1554,7 +1554,7 @@ PathResult tracePath(FrameRecord* frame, inout Rng rng, inout Film film, float h
 			roundEdges(frame, material, front, hit, rng);
 			if (uses(kFeatureStage) && frame.causticBlur > 0.0 && diffuseEvents > 0u)
 				material.roughness = max(material.roughness, frame.causticBlur);
-			if (uses(kFeatureSpecial) && afterDiffuse && (material.flags & kMaterialFakeShadow) != 0u)
+			if (uses(kFeatureStage) && afterDiffuse && (material.flags & kMaterialFakeShadow) != 0u)
 			{
 				// Light samples went straight through here, and so does the path that stands in for them.
 				if (++walk > 64u)
@@ -1700,7 +1700,7 @@ PathResult tracePath(FrameRecord* frame, inout Rng rng, inout Film film, float h
 				{
 					float weight = light.delta ? 1.0 : powerHeuristic(light.pdf, value.pdf);
 					float4 arriving = throughput * spectrum.emission(light.radiance) * (visibility / light.pdf * weight);
-					if (uses(kFeatureSpecial) && any(tint != 1.0))
+					if (uses(kFeatureStage) && any(tint != 1.0))
 						arriving *= spectrum.reflectance(tint);
 					if (uses(kFeatureSpecial) && previousCell != kNoCell && light.group < kLightGroups)
 						addFloat(frame.lightWeights + previousCell * kLightGroups + light.group, luminance(light.radiance) * average(value.total()) * visibility / light.pdf);
