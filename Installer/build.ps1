@@ -1,6 +1,8 @@
-# Packs the built plugin into one setup program: Installer\build.ps1 [-Plugin build\plugin\Release\spektra] [-Out build\OctaSetup.exe]
+# Packs the built plugins into one setup program:
+# Installer\build.ps1 [-Plugin build\plugin\Release\spektra] [-Kompas build\bin\Release\octa.rtw] [-Out build\OctaSetup.exe]
 param(
 	[string]$Plugin = (Join-Path $PSScriptRoot '..\build\plugin\Release\spektra'),
+	[string]$Kompas = (Join-Path $PSScriptRoot '..\build\bin\Release\octa.rtw'),
 	[string]$Out = (Join-Path $PSScriptRoot '..\build\OctaSetup.exe')
 )
 $ErrorActionPreference = 'Stop'
@@ -16,9 +18,9 @@ $work = Join-Path (Split-Path $Out) 'setup'
 if (Test-Path $work) { Remove-Item $work -Recurse -Force }
 $stage = New-Item -ItemType Directory -Force (Join-Path $work 'stage')
 Copy-Item (Join-Path $Plugin '*') $stage -Recurse -Exclude '*.pdb', '*.lib', '*.exp', '*.ilk'
-Copy-Item (Join-Path $root 'LICENSE') $stage
+Copy-Item $Kompas, (Join-Path $root 'KompasPlugin\octa.xml'), (Join-Path $root 'LICENSE') $stage
 Copy-Item (Join-Path $PSScriptRoot 'bitcount-OFL.txt') $stage
-foreach ($name in 'spektra.xdl64', 'spektra_engine.dll', 'slang-compiler.dll') {
+foreach ($name in 'spektra.xdl64', 'spektra_engine.dll', 'slang-compiler.dll', 'octa.rtw', 'octa.xml') {
 	if (-not (Test-Path (Join-Path $stage $name))) { throw "$name is missing in $Plugin." }
 }
 $payload = Join-Path $work 'payload.zip'
@@ -49,10 +51,10 @@ $writer.AddResource('bitcount.ttf', $font)
 $writer.Generate()
 $writer.Close()
 $font.Close()
-$references = 'WPF\PresentationFramework.dll', 'WPF\PresentationCore.dll', 'WPF\WindowsBase.dll', 'System.Xaml.dll', 'System.dll', 'System.Core.dll',
+$references = 'WPF\PresentationFramework.dll', 'WPF\PresentationCore.dll', 'WPF\WindowsBase.dll', 'System.Xaml.dll', 'System.dll', 'System.Core.dll', 'System.Xml.dll',
 	'System.Windows.Forms.dll', 'System.IO.Compression.dll', 'System.IO.Compression.FileSystem.dll' | ForEach-Object { '/reference:' + (Join-Path $framework $_) }
 & $compiler /nologo /target:winexe /platform:x64 /optimize+ /langversion:latest "/out:$Out" "/win32icon:$(Join-Path $PSScriptRoot 'octa.ico')" "/win32manifest:$(Join-Path $PSScriptRoot 'setup.manifest')" `
-	"/resource:$payload,payload.zip" "/resource:$faces" $references $product (Join-Path $PSScriptRoot 'Setup.cs')
+	"/resource:$payload,payload.zip" "/resource:$faces" $references $product (Join-Path $PSScriptRoot 'Setup.cs') (Join-Path $PSScriptRoot 'Targets.cs')
 if ($LASTEXITCODE -ne 0) { throw 'The setup program could not be compiled.' }
 Remove-Item $work -Recurse -Force
 '{0}  {1:N1} MB  version {2}' -f (Resolve-Path $Out), ((Get-Item $Out).Length / 1MB), $version

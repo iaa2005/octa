@@ -1,7 +1,9 @@
-// Installer of Octa: one file with the plugin inside. Everything goes into one folder; Cinema 4D finds it
-// through a link in its preferences. The same program updates and removes it later.
+// Installer of Octa: one file with the plugins inside. Everything goes into one folder, and the programs chosen
+// are told where it is, see Targets.cs. The same program updates and removes it later.
 //
-//   OctaSetup.exe [/silent] [/uninstall] [/folder=PATH] [/prefs=PATH] [/keep=0|1]
+//   OctaSetup.exe [/silent] [/uninstall] [/folder=PATH] [/programs=ID,ID] [/prefs=PATH] [/ascon=PATH] [/keep=0|1]
+//
+// /programs: as in "cinema:Maxon Cinema 4D 2024_1A2B3C4D,kompas:24:kStudy". /prefs and /ascon: other folders of settings, for tests.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -34,11 +36,8 @@ namespace Octa
 
 static class Setup
 {
-	public const string Host = "Maxon Cinema 4D 2024";
 	const string Uninstall = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Octa";
-	const string Link = "Octa", UserFolder = "user", Tool = "OctaSetup.exe", Mark = "octa.version";
-
-	public static string PreferencesRoot = IOPath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Maxon");
+	const string UserFolder = "user", Tool = "OctaSetup.exe", Mark = "octa.version";
 
 	public static string DefaultFolder
 	{
@@ -60,44 +59,28 @@ static class Setup
 		return File.ReadAllText(IOPath.Combine(folder, Mark)).Trim();
 	}
 
-	// Preference folders of the supported Cinema 4D. The ones with a suffix belong to other tools of it.
-	public static List<string> Preferences()
+	// What was chosen last time, or what is recommended.
+	public static List<string> Chosen(List<Target> targets)
 	{
-		if (!Directory.Exists(PreferencesRoot))
-			return new List<string>();
-		return Directory.GetDirectories(PreferencesRoot, Host + "_*").Where(d => Regex.IsMatch(IOPath.GetFileName(d), "_[0-9A-Fa-f]{8}$")).ToList();
+		using (var key = Registry.CurrentUser.OpenSubKey(Uninstall))
+		{
+			var before = InstalledFolder() == null ? null : key.GetValue("Programs") as string;
+			if (before != null)
+				return before.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).ToList();
+		}
+		// Older versions only knew Cinema 4D and did not write down which.
+		return targets.Where(t => t.Connected || t.Recommended).Select(t => t.Id).ToList();
 	}
 
-	public static bool HostIsRunning()
+	// Programs that hold files of Octa or would undo what is changed.
+	public static string Running(IEnumerable<Target> targets)
 	{
-		return Process.GetProcessesByName("Cinema 4D").Length > 0;
+		return targets.Where(t => t.Usable && t.Running).Select(t => t is CinemaTarget ? "Cinema 4D" : t.Name).FirstOrDefault();
 	}
 
 	public static bool IsLink(string path)
 	{
 		return Directory.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
-	}
-
-	static void CreateLink(string link, string target)
-	{
-		var info = new ProcessStartInfo("cmd.exe", "/d /c mklink /J \"" + link + "\" \"" + target + "\"") { CreateNoWindow = true, UseShellExecute = false };
-		using (var process = Process.Start(info))
-		{
-			process.WaitForExit();
-			if (process.ExitCode != 0 || !IsLink(link))
-				throw new IOException("Cinema 4D could not be connected: " + link);
-		}
-	}
-
-	static void RemoveLinks()
-	{
-		foreach (var preferences in Preferences())
-		{
-			var link = IOPath.Combine(preferences, "plugins", Link);
-			// Only the link goes, never what it leads to.
-			if (IsLink(link))
-				Directory.Delete(link, false);
-		}
 	}
 
 	// A folder can be used when it is new, empty or already ours.
@@ -138,18 +121,18 @@ static class Setup
 		directory.Delete(false);
 	}
 
-	public static void Install(string folder, Action<double, string> progress)
+	public static void Install(string folder, List<Target> targets, Action<double, string> progress)
 	{
 		folder = IOPath.GetFullPath(folder);
 		var problem = Problem(folder);
 		if (problem != null)
 			throw new IOException(problem);
-		var preferences = Preferences();
-		if (preferences.Count == 0)
-			throw new IOException("No preferences of Cinema 4D 2024 were found. Start Cinema 4D once, then run this setup again.");
+		if (targets.Count == 0)
+			throw new IOException("Choose at least one program.");
 		var before = InstalledFolder();
 		progress(0.02, "Preparing");
-		RemoveLinks();
+		foreach (var target in Target.All().Where(t => t.Connected))
+			target.Disconnect();
 		if (Directory.Exists(folder))
 			RemoveProgram(folder);
 		Directory.CreateDirectory(folder);
@@ -185,21 +168,16 @@ static class Setup
 			RemoveTool(before);
 		}
 		Directory.CreateDirectory(IOPath.Combine(folder, UserFolder, "library"));
-		progress(0.95, "Connecting Cinema 4D");
-		foreach (var p in preferences)
+		foreach (var target in targets)
 		{
-			var plugins = IOPath.Combine(p, "plugins");
-			Directory.CreateDirectory(plugins);
-			var link = IOPath.Combine(plugins, Link);
-			if (Directory.Exists(link) || File.Exists(link))
-				throw new IOException("There is already something else at " + link);
-			CreateLink(link, folder);
+			progress(0.95, "Connecting " + target.Name);
+			target.Connect(folder);
 		}
 		var self = Assembly.GetExecutingAssembly().Location;
 		var tool = IOPath.Combine(folder, Tool);
 		if (!string.Equals(self, tool, StringComparison.OrdinalIgnoreCase))
 			File.Copy(self, tool, true);
-		Register(folder, tool);
+		Register(folder, tool, targets);
 		progress(1.0, "Done");
 	}
 
@@ -250,15 +228,16 @@ static class Setup
 				CopyMissing(directory, IOPath.Combine(to, IOPath.GetFileName(directory)));
 	}
 
-	static void Register(string folder, string tool)
+	static void Register(string folder, string tool, List<Target> targets)
 	{
 		using (var key = Registry.CurrentUser.CreateSubKey(Uninstall))
 		{
-			key.SetValue("DisplayName", "Octa for Cinema 4D");
+			key.SetValue("DisplayName", "Octa");
 			key.SetValue("DisplayVersion", Product.Version);
 			key.SetValue("Publisher", "Octa");
 			key.SetValue("DisplayIcon", tool);
 			key.SetValue("InstallLocation", folder);
+			key.SetValue("Programs", string.Join(",", targets.Select(t => t.Id)));
 			key.SetValue("UninstallString", "\"" + tool + "\" /uninstall");
 			key.SetValue("QuietUninstallString", "\"" + tool + "\" /uninstall /silent");
 			key.SetValue("ModifyPath", "\"" + tool + "\"");
@@ -270,8 +249,11 @@ static class Setup
 	// keep: leave the user's library, textures and log.
 	public static void Remove(string folder, bool keep, Action<double, string> progress)
 	{
-		progress(0.1, "Disconnecting Cinema 4D");
-		RemoveLinks();
+		foreach (var target in Target.All().Where(t => t.Connected))
+		{
+			progress(0.1, "Disconnecting " + target.Name);
+			target.Disconnect();
+		}
 		progress(0.4, "Removing files");
 		RemoveProgram(folder);
 		var user = IOPath.Combine(folder, UserFolder);
@@ -286,19 +268,6 @@ static class Setup
 		Registry.CurrentUser.DeleteSubKeyTree(Uninstall, false);
 		RemoveTool(folder);
 		progress(1.0, "Done");
-	}
-
-	// The program of Cinema 4D the preferences belong to is not recorded; look in the usual places.
-	public static string FindHost()
-	{
-		foreach (var drive in DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady))
-			foreach (var folder in new[] { Host, IOPath.Combine("Program Files", Host) })
-			{
-				var program = IOPath.Combine(drive.RootDirectory.FullName, folder, "Cinema 4D.exe");
-				if (File.Exists(program))
-					return program;
-			}
-		return null;
 	}
 }
 
@@ -439,6 +408,8 @@ class MainWindow : Window
 	Release update;
 	string folder;
 	bool busy;
+	List<Target> targets;
+	HashSet<string> chosen;
 
 	static Brush Solid(byte r, byte g, byte b)
 	{
@@ -451,9 +422,11 @@ class MainWindow : Window
 	{
 		this.folder = folder ?? Setup.InstalledFolder() ?? Setup.DefaultFolder;
 		this.removing = removing;
+		targets = Target.All();
+		chosen = new HashSet<string>(Setup.Chosen(targets));
 		Title = "Octa Setup";
 		Width = 920;
-		Height = 540;
+		Height = 600;
 		WindowStyle = WindowStyle.None;
 		ResizeMode = ResizeMode.CanMinimize;
 		WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -590,7 +563,8 @@ class MainWindow : Window
 			ShowInstalled(installed, message);
 			return;
 		}
-		Begin("Octa for\nCinema 4D", "Unbiased spectral GPU renderer for Cinema 4D 2024.");
+		Begin("Install Octa", "Unbiased spectral GPU renderer.");
+		Programs();
 		var row = new DockPanel { Margin = new Thickness(0, 20, 0, 0) };
 		var browse = Flat("Change", Browse);
 		DockPanel.SetDock(browse, Dock.Right);
@@ -599,11 +573,32 @@ class MainWindow : Window
 		var path = new TextBlock { Text = folder, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = folder, VerticalAlignment = VerticalAlignment.Center };
 		row.Children.Add(new Border { BorderBrush = Edge, BorderThickness = new Thickness(0, 0, 0, 2), Padding = new Thickness(0, 6, 0, 8), Child = path });
 		page.Children.Add(row);
-		if (Setup.Preferences().Count == 0)
-			message = message ?? "Cinema 4D 2024 was not found. Install it and start it once first.";
 		if (message != null)
 			Say(message);
-		Buttons(Primary("Install", () => Run("Installing", p => Setup.Install(folder, p), ShowDone)));
+		Buttons(Primary("Install", () => Run("Installing", p => Setup.Install(folder, Wanted(), p), ShowDone)));
+	}
+
+	// A line for every program that was found.
+	void Programs()
+	{
+		var list = new StackPanel { Margin = new Thickness(0, 16, 0, 0) };
+		foreach (var target in targets)
+		{
+			var t = target;
+			var box = new CheckBox { IsChecked = t.Usable && chosen.Contains(t.Id), IsEnabled = t.Usable, Foreground = t.Usable ? Paper : Quiet, Margin = new Thickness(0, 5, 0, 5), VerticalContentAlignment = VerticalAlignment.Center,
+				Content = new TextBlock { Text = t.Name + (t.Note == null ? "" : ", " + t.Note), Margin = new Thickness(6, 0, 0, 0) } };
+			box.Checked += (s, e) => chosen.Add(t.Id);
+			box.Unchecked += (s, e) => chosen.Remove(t.Id);
+			list.Children.Add(box);
+		}
+		if (targets.Count == 0)
+			list.Children.Add(new TextBlock { Text = "Neither Cinema 4D nor KOMPAS-3D was found. Install one of them and start it once.", Foreground = Hot, TextWrapping = TextWrapping.Wrap });
+		page.Children.Add(new ScrollViewer { Content = list, MaxHeight = 170, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+	}
+
+	List<Target> Wanted()
+	{
+		return targets.Where(t => t.Usable && chosen.Contains(t.Id)).ToList();
 	}
 
 	void Browse()
@@ -622,18 +617,19 @@ class MainWindow : Window
 		var version = Setup.InstalledVersion(installed);
 		folder = installed;
 		bool newer = new Version(Product.Version) > new Version(version);
-		Begin(newer ? "Update to " + Product.Version : "Octa " + version, (newer ? "Version " + version + " is installed in " : "Installed in ") + installed + ". Your library is kept when you update or reinstall.");
+		Begin(newer ? "Update to " + Product.Version : "Octa " + version, (newer ? "Version " + version + " is installed in " : "Installed in ") + installed + ". Your library is kept when you update or change something.");
+		Programs();
 		if (message != null)
 			Say(message);
 		var status = new TextBlock { Foreground = Quiet, Margin = new Thickness(0, 14, 0, 0) };
-		Action install = () => Run(newer ? "Updating" : "Reinstalling", p => Setup.Install(installed, p), ShowDone);
+		Action install = () => Run(newer ? "Updating" : "Installing", p => Setup.Install(installed, Wanted(), p), ShowDone);
 		if (newer)
 			Buttons(Primary("Update", install), Second("Uninstall", ShowRemove));
 		else
 		{
 			page.Children.Add(status);
 			var check = Primary(update == null ? "Update" : "Update to " + update.Version, (Action)(() => { if (update == null) Check(status); else Fetch(); }));
-			Buttons(check, Second("Reinstall", install), Second("Uninstall", ShowRemove));
+			Buttons(check, Second("Apply", install), Second("Uninstall", ShowRemove));
 		}
 	}
 
@@ -676,7 +672,7 @@ class MainWindow : Window
 			Buttons(Primary("Close", Close));
 			return;
 		}
-		Begin("Uninstall Octa", "The plugin and its link in Cinema 4D are removed. Scenes are not touched.");
+		Begin("Uninstall Octa", "Octa leaves all programs it was connected with. Scenes and models are not touched.");
 		var keep = new CheckBox { Content = "Keep my library, textures and log", IsChecked = true, Foreground = Paper, Margin = new Thickness(0, 18, 0, 0), VerticalContentAlignment = VerticalAlignment.Center };
 		page.Children.Add(keep);
 		Buttons(Primary("Uninstall", () => { bool k = keep.IsChecked == true; Run("Removing", p => Setup.Remove(installed, k, p), () => ShowRemoved(k, installed)); }),
@@ -691,20 +687,20 @@ class MainWindow : Window
 
 	void ShowDone()
 	{
-		Begin("Ready", "Choose Octa in Render Settings, or open Octa, Live Viewer in the main menu.");
-		var host = Setup.FindHost();
-		if (host != null)
-			Buttons(Primary("Start Cinema 4D", () => { Process.Start(new ProcessStartInfo(host) { UseShellExecute = true }); Close(); }), Second("Close", Close));
-		else
-			Buttons(Primary("Close", Close));
+		var used = Wanted();
+		Begin("Ready", string.Join("\n", used.Select(t => t.Hint).Distinct()));
+		var start = used.Where(t => t.Program != null).GroupBy(t => t.GetType()).Select(g => g.First()).Take(2)
+			.Select(t => Second("Start " + (t is CinemaTarget ? "Cinema 4D" : "KOMPAS-3D"), () => { Process.Start(new ProcessStartInfo(t.Program) { UseShellExecute = true }); Close(); }));
+		Buttons(start.Concat(new[] { Primary("Close", Close) }).ToArray());
 	}
 
 	// Does the work next to the window and shows how far it is.
 	async void Run(string headline, Action<Action<double, string>> work, Action then)
 	{
-		if (headline != "Downloading" && Setup.HostIsRunning())
+		var open = headline == "Downloading" ? null : Setup.Running(targets.Where(t => t.Connected || chosen.Contains(t.Id)));
+		if (open != null)
 		{
-			ShowStart("Close Cinema 4D first, then try again.");
+			ShowStart("Close " + open + " first, then try again.");
 			return;
 		}
 		Begin(headline, null);
@@ -746,7 +742,9 @@ static class Program
 		Func<string, string> option = name => arguments.Where(a => a.StartsWith("/" + name + "=", StringComparison.OrdinalIgnoreCase)).Select(a => a.Substring(name.Length + 2).Trim('"')).FirstOrDefault();
 		Func<string, bool> flag = name => arguments.Any(a => string.Equals(a, "/" + name, StringComparison.OrdinalIgnoreCase));
 		if (option("prefs") != null)
-			Setup.PreferencesRoot = option("prefs");
+			CinemaTarget.Root = option("prefs");
+		if (option("ascon") != null)
+			KompasTarget.Root = option("ascon");
 		if (!flag("silent"))
 		{
 			new Application().Run(new MainWindow(option("folder"), flag("uninstall")));
@@ -754,8 +752,12 @@ static class Program
 		}
 		try
 		{
-			if (Setup.HostIsRunning() && option("prefs") == null)
-				throw new IOException("Cinema 4D is running.");
+			var all = Target.All();
+			var chosen = option("programs") != null ? option("programs").Split(',').ToList() : Setup.Chosen(all);
+			var targets = all.Where(t => t.Usable && chosen.Contains(t.Id)).ToList();
+			var open = option("prefs") == null && option("ascon") == null ? Setup.Running(all.Where(t => t.Connected || chosen.Contains(t.Id))) : null;
+			if (open != null)
+				throw new IOException(open + " is running.");
 			var folder = option("folder") ?? Setup.InstalledFolder();
 			if (flag("uninstall"))
 			{
@@ -763,7 +765,7 @@ static class Program
 					Setup.Remove(folder, option("keep") != "0", (share, text) => { });
 			}
 			else
-				Setup.Install(folder ?? Setup.DefaultFolder, (share, text) => { });
+				Setup.Install(folder ?? Setup.DefaultFolder, targets, (share, text) => { });
 			return 0;
 		}
 		catch (Exception error)
