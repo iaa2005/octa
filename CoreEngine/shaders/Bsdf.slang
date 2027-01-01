@@ -159,6 +159,7 @@ float interfaceAlbedo(float* table, float ior, float roughness, float cosine)
 // How far rough reflections go from microfacets to the strength of a smooth surface; measured.
 static const float kClearGrazing = 0.9;
 
+
 struct Lobes
 {
 	float sheen, coat, metal, specular, diffuse, diffuseTransmit, transmit;
@@ -214,6 +215,19 @@ struct Bsdf
 	float roughness;
 	ThinFilm film;
 
+	// Rough reflections of Octane keep a round shape around the mirror direction at every angle, where microfacets
+	// stretch at grazing ones. What would go below the surface folds back, so no light is lost.
+	bool directional() { return clearGrazing && metallic == 0.0 && transmission == 0.0 && roughness > 0.0; }
+	float mirrorExponent() { return max(1.0 / max(square(roughness), 1e-6) - 1.0, 0.0); }
+	float mirrorPdf(float3 wo, float3 wi)
+	{
+		float n = mirrorExponent();
+		float a = -dot(wo.xy, wi.xy);
+		float b = wo.z * wi.z;
+		float front = a + b > 0.0 ? pow(saturate(a + b), n) : 0.0;
+		float back = a - b > 0.0 ? pow(saturate(a - b), n) : 0.0;
+		return (front + back) * ((n + 1.0) / kTwoPi);
+	}
 	float coatFresnel(float cosine) { return coat * fresnelDielectric(cosine, coatEta); }
 
 	// Reflectance of the bare dielectric interface, film included, tint excluded.
@@ -229,7 +243,7 @@ struct Bsdf
 	{
 		float rough = interfaceAlbedo(interfaceTable, ior, roughness, cosine);
 		if (clearGrazing)
-			return lerp(float4(rough), interface(cosine), kClearGrazing);
+			return directional() ? interface(cosine) : lerp(float4(rough), interface(cosine), kClearGrazing);
 		if (!film.active())
 			return float4(rough);
 		return saturate(interface(cosine) * rough / max(fresnelDielectric(cosine, max(eta, 1.0 / eta)), 1e-4));
@@ -344,7 +358,13 @@ struct Bsdf
 		{
 			float3 h = normalize(wo + wi);
 			float hv = max(dot(wo, h), 1e-6);
-			if (l.metal + l.specular > 0.0)
+			if (l.specular > 0.0 && directional())
+			{
+				float density = mirrorPdf(wo, wi);
+				r.glossy += dielectric * specularColor * bodyLoss(wo.z) * density;
+				r.pdf += l.specular * density;
+			}
+			else if (l.metal + l.specular > 0.0)
 			{
 				float dg = base.d(h) * base.g2(wo, wi) / (4.0 * wo.z);
 				if (metallic > 0.0)
@@ -446,6 +466,14 @@ struct Bsdf
 		pick -= l.metal + l.specular;
 		if (pick < 0.0)
 		{
+			if (directional())
+			{
+				float z = pow(u.y, 1.0 / (mirrorExponent() + 1.0));
+				float s = sqrt(saturate(1.0 - z * z)), phi = kTwoPi * u.x;
+				wi = Frame::fromNormal(float3(-wo.xy, wo.z)).toWorld(float3(s * cos(phi), s * sin(phi), z));
+				wi.z = abs(wi.z);
+				return wi.z > 0.0;
+			}
 			wi = reflect(-wo, base.sample(wo, u));
 			return wi.z > 0.0;
 		}

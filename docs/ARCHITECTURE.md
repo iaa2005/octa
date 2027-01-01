@@ -120,6 +120,7 @@ How the values are meant was measured: eight scenes of several artists were rend
 | Bump maps | a white picture stands for a centimetre, procedural patterns for a tenth of that |
 | Noise | contrast around one half, then gamma; as relief nothing is cut off, or flat places appear between the waves |
 | Turbulence as relief | without a projection, 16 waves across the mesh and about 8 cm high (fitted to one scene) |
+| White of old documents | a flat spectrum: lamps given by temperature turn bluish, (0.80, 1.05, 1.10) at 6500 K |
 | Fake Shadows | light samples and paths from matte surfaces go straight through, tinted by the transmission at every surface |
 | Direct lighting | lights found through glass after a matte surface do not count, so glass without Fake Shadows casts dark shadows |
 | Dirt | the radius is in metres |
@@ -127,7 +128,7 @@ How the values are meant was measured: eight scenes of several artists were rend
 | Displacement | black stays in place; an inverted picture pushes inwards |
 | Projection of the texture tag | box, flat, cylinder and sphere as Cinema 4D projects them, also from a tag on a parent |
 | Distribution of emission | a constant colour multiplies the light; pictures and photometric files are not read |
-| Rough reflections | between GGX and the strength of a smooth surface (`SPK_MATERIAL_CLEAR_GRAZING`), so brighter at grazing angles |
+| Rough reflections | as strong as those of a smooth surface (`SPK_MATERIAL_CLEAR_GRAZING`); on coatings a round lobe cos^n around the mirror direction, n = 1/roughness² − 1, which does not stretch at grazing angles |
 | Lamps with a light tag | power / π, per square metre (surface brightness) or for the whole lamp; invisible lamps show in reflections with the sky behind them |
 | Black bodies on materials | 4.5 % of the power unless a texture says otherwise, per square metre or for the whole surface; the colours are those of a black body |
 | Emission that is not visible on diffuse | seen by the camera, in mirrors and through glass, lights nothing |
@@ -141,7 +142,7 @@ How the values are meant was measured: eight scenes of several artists were rend
 | Bloom and glare | bloom shares out `1 - exp(-power / 80)` of all light evenly over all distances; glare adds, in proportion to bloom power × glare power, a glow around bright spots and an even veil over the picture |
 | Kernel | taken from the settings Octane saved in the document (1029499) as long as *Use Octane Settings of the Document* is on: type, GI mode, depths, GI clamp, caustic blur, filter |
 
-Known gaps: volumes from VDB files, hair and standard surface materials, the coating, sheen and anisotropy of Universal materials, the tint of films that are not neutral, and the wide tail of highlights on half rough floors. Post work that authors did in Photoshop is of course not in the scene.
+Known gaps: volumes from VDB files, hair and standard surface materials, the coating, sheen and anisotropy of Universal materials, the tint of films that are not neutral. Post work that authors did in Photoshop is of course not in the scene.
 
 ## Mix Material and relief
 

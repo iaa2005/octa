@@ -42,7 +42,9 @@ constexpr Channel kDiffuseChannel = { 2515, 2518, 2517, 2563 }, kSpecularChannel
 // the digital cameras of the last group; the others use the film that came closest in pictures.
 constexpr UChar kFilms99[] = { 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 5, 4, 6, 7, 8 };
 constexpr UChar kFilms201[] = { 1, 2, 3, 39, 40, 44, 45, 46, 47, 50, 49, 48, 28, 30, 31, 32, 33, 34, 29, 41, 42, 43 };
-constexpr UChar kFilms301[] = { 35, 36, 37, 38, 51, 34, 34, 34, 34, 34, 34 };
+// The measured curves of the DSC-S315 come in the opposite order: what finished pictures show of the first and the third
+// resembles the last and the fourth of the database.
+constexpr UChar kFilms301[] = { 35, 36, 37, 38, 51, 52, 34, 53, 54, 55, 56 };
 
 UInt32 GetFilm(Int32 number)
 {
@@ -71,7 +73,17 @@ Vector Temperature(Float kelvin)
 }
 
 // The colour of the glow around lamps of 2400 to 10200 kelvin on finished pictures is that of a black body.
-Vector BlackBody(Float kelvin) { return Temperature(kelvin) * 1.2; }
+// Documents from before the choice of a white light take a flat spectrum for white, which makes daylight look blue.
+constexpr Int32 kSettings = 1029499;    // what the dialog of Octane holds for the document
+
+Vector BlackBody(Float kelvin, const BaseDocument* doc)
+{
+	const BaseContainer* settings = doc ? doc->GetDataInstanceRef().GetContainerInstance(kSettings) : nullptr;
+	const Int32 kernel = settings ? settings->GetInt32(3001) : 0;
+	const Bool daylight = !settings || settings->GetInt32(kernel == 1 ? 3556 : kernel == 3 ? 3368 : kernel == 4 ? 3359 : 3212) == 1;
+	const Vector white = daylight ? Vector(1.0) : Vector(0.80, 1.05, 1.10);
+	return Temperature(kelvin) * white * 1.2;
+}
 
 struct LinkedNode
 {
@@ -802,7 +814,7 @@ private:
 			return maxon::OK;
 		// The power is a flux unless it is given for every square metre.
 		const Float power = data.GetFloat(body ? 2021 : 2171, 100.0) / PI / (_emitterArea > 0.0 ? _emitterArea : 1.0);
-		Vector color = body ? BlackBody(data.GetFloat(2020, 6500.0)) : Vector(1.0);
+		Vector color = body ? BlackBody(data.GetFloat(2020, 6500.0), _sync.GetDocument()) : Vector(1.0);
 		if (BaseShader* texture = Link(data, body ? 2024 : 2170))
 		{
 			if (texture->GetType() == OCT_RGB)
@@ -963,7 +975,7 @@ Bool ReadOctaneLight(BaseObject* op, Float area, OctaneLight& light)
 	const Float exitance = data->GetBool(1161, true) ? data->GetFloat(1151, 100.0) / (data->GetBool(1166, true) ? 1.0 : maxon::Max(area, 1e-6)) : 0.0;
 	Vector color(1.0);
 	if (data->GetInt32(1159) == 0)
-		color = BlackBody(data->GetFloat(1152, 6500.0));
+		color = BlackBody(data->GetFloat(1152, 6500.0), op->GetDocument());
 	else if (const BaseList2D* texture = data->GetLink(1155, op->GetDocument(), Xbase))
 	{
 		const BaseContainer& t = static_cast<const BaseShader*>(texture)->GetDataInstanceRef();
@@ -1089,8 +1101,6 @@ void ReadPost(const BaseContainer& data, const ImagerIds& id, spkPostSettings& p
 	post.veil = float(maxon::Clamp01(power * glare * 0.0055));
 }
 
-// What the dialog of Octane holds for the document.
-constexpr Int32 kSettings = 1029499;
 constexpr Int32 kOwnSettings = 1005;    // the render settings hold a kernel of their own
 
 } // namespace

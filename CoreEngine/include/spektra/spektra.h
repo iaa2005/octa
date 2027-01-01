@@ -620,7 +620,7 @@ typedef enum spkDenoiser
 } spkDenoiser;
 
 /* Everything after the film: denoising, lens effects and the camera imager. */
-#define SPK_FILM_COUNT 52               /* 0 is no film, the others are measured responses; see spkGetFilmName */
+#define SPK_FILM_COUNT 57               /* 0 is no film, the others are measured responses; see spkGetFilmName */
 
 typedef struct spkPostSettings
 {

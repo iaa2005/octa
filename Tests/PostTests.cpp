@@ -249,7 +249,7 @@ void testImager()
 	settings.filmGamma = 1;
 	expectNear("gamma before the film", before, process(s, settings)[center + 1], 1e-3);
 	settings.film = SPK_FILM_COUNT - 1;
-	expect(process(s, settings)[center + 1] > 0 && std::string(spkGetFilmName(SPK_FILM_COUNT - 1)) == "Digital DSC-S315", "the last film", 1, 1);
+	expect(process(s, settings)[center + 1] > 0 && std::string(spkGetFilmName(SPK_FILM_COUNT - 1)) == "Digital FP2900Z", "the last film", 1, 1);
 }
 
 void testBloom()
