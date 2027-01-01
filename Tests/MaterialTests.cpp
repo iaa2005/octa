@@ -835,7 +835,7 @@ void testDisplacement()
 	d.format = SPK_TEXTURE_RGBA32F;
 	d.wrap = SPK_WRAP_CLAMP;
 	{
-		// Only the shared diagonal fits. Its midpoint stands for the whole quad, so it shows the peak averaged with its surroundings.
+		// Only the shared diagonal fits. Its midpoint must sample the peak once.
 		std::array<float, 3 * 3 * 4> peak{};
 		std::fill_n(peak.begin() + 16, 4, 1.0f);
 		d.pixels = peak.data();
@@ -846,8 +846,14 @@ void testDisplacement()
 		const MeshData grid = displace(makeQuad({ -1, 0, 1 }, { 2, 0, 0 }, { 0, 0, -2 }), d, 4, &limited);
 		expect(limited && grid.indices.size() == 12 && grid.positions.size() == 15 && openEdges(grid) == 4,
 			"limited grid shares its diagonal", double(grid.indices.size() / 3), 4);
-		const float middle = grid.positions[grid.positions.size() - 2];
-		expect(middle > 0.05f && middle < 0.95f, "height on the diagonal", middle, 0.25);
+		expectNear("height on the diagonal", grid.positions[grid.positions.size() - 2], 1, 1e-6);
+		// On a fine map the same point stands for many texels; a single bright one hardly lifts it.
+		std::vector<float> speck(64 * 64 * 4, 0.0f);
+		std::fill_n(speck.begin() + (32 * 64 + 32) * 4, 4, 1.0f);
+		d.pixels = speck.data();
+		d.width = d.height = 64;
+		const MeshData calm = displace(makeQuad({ -1, 0, 1 }, { 2, 0, 0 }, { 0, 0, -2 }), d, 4, &limited);
+		expect(calm.positions[calm.positions.size() - 2] < 0.1f, "single texels are averaged", calm.positions[calm.positions.size() - 2], 0);
 	}
 	{
 		// A view keeps what is smaller than a pixel whole and refines what is near.

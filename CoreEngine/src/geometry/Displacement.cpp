@@ -82,12 +82,12 @@ public:
 		}
 	}
 
-	// Distance along the normal at a texture coordinate, with the placement of image nodes, averaged over what the
-	// point stands for.
+	// Distance along the normal at a texture coordinate, with the placement of image nodes, averaged over half of
+	// what the point stands for: steps stay steep and single texels do not show.
 	float at(float u, float v, float footprint) const
 	{
 		const float texels = footprint * float(std::max(levels_[0].width, levels_[0].height));
-		const Level& level = levels_[std::min(size_t(std::max(std::log2(std::max(texels, 1.0f)), 0.0f)), levels_.size() - 1)];
+		const Level& level = levels_[std::min(size_t(std::max(std::log2(std::max(0.5f * texels, 1.0f)), 0.0f)), levels_.size() - 1)];
 		const float x = u - 0.5f, y = v - 0.5f, c = std::cos(d_.rotation), s = std::sin(d_.rotation);
 		const float px = (c * x - s * y) * d_.scale[0] + 0.5f + d_.offset[0], py = (s * x + c * y) * d_.scale[1] + 0.5f + d_.offset[1];
 		const float fx = px * float(level.width) - 0.5f, fy = py * float(level.height) - 0.5f;
@@ -178,6 +178,11 @@ public:
 		// The nearest the edge can come.
 		const float distance = v_.orthographic ? 1.0f : std::max(std::sqrt(dot(p, p)) - 0.5f * length, 0.05f * length);
 		float pixels = length / std::max(v_.pixel * distance, 1e-12f);
+		// An edge that points away from the eye looks short. Steps of the relief stand upright on it, though, so it
+		// counts for more than it shows.
+		const float along = v_.orthographic ? e.z : dot(e, p) / std::max(std::sqrt(dot(p, p)), 1e-12f);
+		const float seen = length > 0.0f ? std::sqrt(std::max(1.0f - along * along / (length * length), 0.0f)) : 1.0f;
+		pixels *= std::sqrt(std::max(seen, 0.02f));
 		if (v_.left < v_.right)
 		{
 			const float depth = v_.orthographic ? 1.0f : std::max(p.z, 0.0f) + length;
