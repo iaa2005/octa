@@ -43,10 +43,24 @@ struct Placed
 	std::array<float, 12> transform{};          // rows of a 3x4 matrix
 };
 
+// A line of the tree of an assembly. Equal neighbours share one.
+struct Branch
+{
+	static constexpr uint32_t kNone = ~0u;
+
+	std::string key;                            // within its parent
+	std::string name;
+	uint32_t parent = kNone;
+	uint32_t design = kNone;                    // none: a subassembly
+	uint32_t depth = 0, copies = 0;
+	uint32_t end = 0;                           // the first line after everything below it
+};
+
 struct Model
 {
 	std::vector<Design> designs;
 	std::vector<Placed> parts;
+	std::vector<Branch> tree;                   // every line before those below it
 	std::string title;
 	std::array<float, 3> low{}, high{};
 };

@@ -129,7 +129,7 @@ maxon::Result<maxon::DataDictionary> SpektraViewportMaterial::GetMaterialParamet
 		return value;
 	};
 	namespace view = maxon::NODESPACE::EXCHANGE::BUNDLE::VIEWPORTMATERIAL;
-	const maxon::IdAndVersion asset = _graph.GetNode(_endNode).GetValue(maxon::nodes::AssetId).GetValueOrDefault() iferr_return;
+	const maxon::IdAndVersion asset = ValueOrDefault(_graph.GetNode(_endNode).GetValue(maxon::nodes::AssetId)) iferr_return;
 	const maxon::Id kind = asset.Get<0>();
 	const maxon::Bool metal = kind == maxon::Id("net.spektra.node.metallic") || number(maxon::Id("metallic"), 0.0) > 0.5;
 	const maxon::Bool glass = kind == maxon::Id("net.spektra.node.specular");

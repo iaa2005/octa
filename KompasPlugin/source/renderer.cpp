@@ -228,6 +228,12 @@ std::string Renderer::error()
 	return error_;
 }
 
+bool Renderer::preparing() const
+{
+	const double since = since_;
+	return since > 0.0 && now() - since > 1.5;
+}
+
 void Renderer::start()
 {
 	const unsigned long fault = guarded("the render thread", [](void* self) { static_cast<Renderer*>(self)->run(); }, this);
@@ -347,7 +353,9 @@ void Renderer::run()
 			if (first)
 				writeLog("first picture, " + std::to_string(shownWidth_) + " x " + std::to_string(shownHeight_));
 			const double start = now();
+			since_ = start;
 			const spkResult result = spkRender(engine, 1);
+			since_ = 0.0;
 			if (result == SPK_CANCELLED)
 			{
 				partial = true;

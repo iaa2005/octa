@@ -944,17 +944,18 @@ void roundEdges(FrameRecord* frame, MaterialRecord material, bool front, inout S
 // A path adds its light to the depth it met first. Depths that are close together share a slot.
 void addDeep(FrameRecord* frame, uint pixel, float depth, float3 light)
 {
-	DeepSlot* slots = frame.deep + pixel * frame.deepSlots;
+	// Indices instead of a pointer to the first slot: the compiler in Intel's driver crashes on that.
+	uint first = pixel * frame.deepSlots;
 	uint best = 0u;
 	float nearest = kInfinity;
 	for (uint i = 0u; i < frame.deepSlots; ++i)
 	{
-		DeepSlot slot = slots[i];
+		DeepSlot slot = frame.deep[first + i];
 		if (slot.light.w == 0.0)
 		{
 			slot.light = float4(light, 1.0);
 			slot.front = slot.back = depth;
-			slots[i] = slot;
+			frame.deep[first + i] = slot;
 			return;
 		}
 		float gap = max(slot.front - depth, depth - slot.back);
@@ -967,11 +968,11 @@ void addDeep(FrameRecord* frame, uint pixel, float depth, float3 light)
 			break;
 	}
 	// Close enough, or everything is taken: the nearest one grows.
-	DeepSlot slot = slots[best];
+	DeepSlot slot = frame.deep[first + best];
 	slot.light += float4(light, 1.0);
 	slot.front = min(slot.front, depth);
 	slot.back = max(slot.back, depth);
-	slots[best] = slot;
+	frame.deep[first + best] = slot;
 }
 
 void showIrradiance(inout MaterialRecord m)

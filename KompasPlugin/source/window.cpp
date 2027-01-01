@@ -18,6 +18,8 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <set>
 #include <sstream>
 
 namespace octa
@@ -32,6 +34,7 @@ _COM_SMARTPTR_TYPEDEF(ID2D1SolidColorBrush, __uuidof(ID2D1SolidColorBrush));
 _COM_SMARTPTR_TYPEDEF(ID2D1Bitmap, __uuidof(ID2D1Bitmap));
 _COM_SMARTPTR_TYPEDEF(IDWriteFactory, __uuidof(IDWriteFactory));
 _COM_SMARTPTR_TYPEDEF(IDWriteTextFormat, __uuidof(IDWriteTextFormat));
+_COM_SMARTPTR_TYPEDEF(IDWriteInlineObject, __uuidof(IDWriteInlineObject));
 _COM_SMARTPTR_TYPEDEF(IWICImagingFactory, __uuidof(IWICImagingFactory));
 _COM_SMARTPTR_TYPEDEF(IWICStream, __uuidof(IWICStream));
 _COM_SMARTPTR_TYPEDEF(IWICBitmapEncoder, __uuidof(IWICBitmapEncoder));
@@ -94,6 +97,7 @@ public:
 	~Window();
 
 	HWND handle = nullptr;
+	HINSTANCE module() const { return module_; }
 	Options options;
 	std::unique_ptr<Renderer> renderer;
 	Picture picture;
@@ -105,6 +109,9 @@ public:
 	void post();
 	void update();
 	void orbit(float dx, float dy);
+	// How much of the plane through the middle of the model the picture shows, in centimetres.
+	float shownHeight() const;
+	void showHeight(float height);
 	// Shows all of the model from where the view looks.
 	void fit();
 	// Looks from a direction in degrees at the middle of the model.
@@ -129,9 +136,15 @@ private:
 	void store() const;
 	std::filesystem::path file() const;
 
-	// The finish behind the selection, made when there is none yet.
-	Target target() const;
-	Finish& edited();
+	// What the selection stands for: a part or one of its colours, or every part of a subassembly.
+	std::vector<Target> targets() const;
+	// Changes the finishes behind the selection, made when there are none yet.
+	void edit(const std::function<void(Finish&)>& change);
+	// Selects a line of the tree, opens everything above it and brings it into view.
+	void mark(uint32_t line, int paint = -1);
+	void reveal(uint32_t line);
+	std::string path(uint32_t line) const;
+	std::vector<uint32_t> visible() const;  // lines of the tree that are not in a closed branch
 	D2D1_RECT_F pictureArea() const;        // of the window, in pixels of the panel
 
 	// Parts of the panel; they answer whether they were clicked or changed.
@@ -148,12 +161,13 @@ private:
 	HINSTANCE module_;
 	ModelReader reader_;
 	std::shared_ptr<const Model> model_;
-	std::vector<uint32_t> order_;           // designs by name
+	std::set<std::string> open_;            // branches of the tree, by their paths
 	bool reading_ = false;
 	uintptr_t document_ = 0;
 	double checked_ = 0.0, pause_ = 0.7;    // for changes of the model
 	std::string title_;
-	int design_ = -1;                       // selected, and
+	int line_ = -1;                         // selected in the tree
+	int design_ = -1;                       // the part there, or the first one of the subassembly
 	int paint_ = -1;                        // one of its colours, or all
 	bool everywhere_ = false;               // that colour on all parts
 	float scroll_ = 0.0f;
@@ -163,6 +177,7 @@ private:
 	std::array<float, 3> centre_{}, low_{}, high_{};
 
 	D2D1_POINT_2F mouse_{}, last_{};
+	bool preparing_ = false;
 	bool pressed_ = false, moved_ = false;
 	int dragging_ = 0;                      // a slider, or -1: the view, -2: the view sideways
 
@@ -195,6 +210,10 @@ Window::Window(HINSTANCE module) : module_(module)
 		_com_util::CheckError(write_->CreateTextFormat(L"Segoe UI", nullptr, weight, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"en-us", &f));
 		f->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
 		f->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+		IDWriteInlineObjectPtr dots;
+		const DWRITE_TRIMMING trimming{ DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0 };
+		if (SUCCEEDED(write_->CreateEllipsisTrimmingSign(f, &dots)))
+			f->SetTrimming(&trimming, dots);
 		return f;
 	};
 	text13_ = format(13.0f, DWRITE_FONT_WEIGHT_NORMAL);
@@ -307,31 +326,35 @@ void Window::update()
 
 void Window::tick()
 {
+	if (renderer && std::exchange(preparing_, renderer->preparing()) != preparing_)
+		InvalidateRect(handle, nullptr, FALSE);
 	if (reading_)
 	{
 		reading_ = reader_.step(0.05);
 		if (!reading_)
 			if (std::shared_ptr<const Model> model = reader_.take(); model && !model->parts.empty())
 			{
-				const std::string selected = design_ >= 0 ? model_->designs[size_t(design_)].key : std::string();
+				const std::string selected = line_ >= 0 && title_ == model->title ? path(uint32_t(line_)) : std::string();
+				const int paint = paint_;
 				if (title_ != model->title)
 				{
 					title_ = model->title;
 					load();
 					renderer->setOptions(options);
 					resize();
+					open_.clear();
+					scroll_ = 0.0f;
 				}
 				model_ = model;
-				order_.resize(model->designs.size());
-				for (uint32_t i = 0; i < order_.size(); ++i)
-					order_[i] = i;
-				std::stable_sort(order_.begin(), order_.end(), [&](uint32_t a, uint32_t b) { return model->designs[a].name < model->designs[b].name; });
-				design_ = -1;
-				for (size_t i = 0; i < model->designs.size(); ++i)
-					if (!selected.empty() && model->designs[i].key == selected)
-						design_ = int(i);
-				if (design_ < 0 || paint_ >= int(model->designs[size_t(design_)].mesh->paints.size()))
-					paint_ = -1;
+				// A short tree is shown as a whole.
+				if (open_.empty() && model->tree.size() <= 24)
+					for (uint32_t i = 0; i < model->tree.size(); ++i)
+						if (model->tree[i].design == Branch::kNone)
+							open_.insert(path(i));
+				line_ = design_ = paint_ = -1;
+				for (uint32_t i = 0; i < model->tree.size() && !selected.empty() && line_ < 0; ++i)
+					if (path(i) == selected)
+						mark(i, paint);
 				for (int i = 0; i < 3; ++i)
 					centre_[i] = 0.5f * (model->low[i] + model->high[i]);
 				low_ = model->low;
@@ -366,7 +389,7 @@ void Window::tick()
 		// Rounding of the pick rays is not a movement.
 		float change = std::abs(current.height - view.height) / view.height + (current.perspective != view.perspective ? 1.0f : 0.0f);
 		for (int i = 0; i < 3; ++i)
-			change += std::abs(current.forward[i] - view.forward[i]) + std::abs(current.up[i] - view.up[i]) + std::abs(current.position[i] - view.position[i]) / view.height;
+			change += std::abs(current.forward[i] - view.forward[i]) + std::abs(current.up[i] - view.up[i]) + std::abs(current.position[i] - view.position[i]) / shownHeight();
 		if (change > 2e-4f)
 		{
 			view = current;
@@ -375,6 +398,30 @@ void Window::tick()
 				InvalidateRect(handle, nullptr, FALSE);
 		}
 	}
+}
+
+// From the eye to the middle of the model, along the view.
+static float distanceTo(const std::array<float, 3>& point, const View& view)
+{
+	float along = 0.0f;
+	for (int i = 0; i < 3; ++i)
+		along += (point[i] - view.position[i]) * view.forward[i];
+	return std::max(along, 0.1f);
+}
+
+float Window::shownHeight() const { return view.perspective ? view.height * distanceTo(centre_, view) : view.height; }
+
+void Window::showHeight(float height)
+{
+	if (!view.perspective)
+	{
+		view.height = height;
+		return;
+	}
+	// With perspective the eye comes closer, the angle stays.
+	const float way = distanceTo(centre_, view) - height / view.height;
+	for (int i = 0; i < 3; ++i)
+		view.position[i] += way * view.forward[i];
 }
 
 void Window::orbit(float dx, float dy)
@@ -470,36 +517,89 @@ void Window::resize()
 	renderer->setLimit(kQualities[quality].samples);
 }
 
+std::string Window::path(uint32_t line) const
+{
+	const Branch& b = model_->tree[line];
+	return b.parent == Branch::kNone ? b.key : path(b.parent) + "/" + b.key;
+}
+
+std::vector<uint32_t> Window::visible() const
+{
+	std::vector<uint32_t> lines;
+	for (uint32_t i = 0; i < model_->tree.size();)
+	{
+		lines.push_back(i);
+		i = model_->tree[i].design == Branch::kNone && !open_.count(path(i)) ? model_->tree[i].end : i + 1;
+	}
+	return lines;
+}
+
+void Window::mark(uint32_t line, int paint)
+{
+	line_ = int(line);
+	uint32_t part = line;
+	while (model_->tree[part].design == Branch::kNone)
+		++part;                                 // a subassembly always holds something
+	design_ = int(model_->tree[part].design);
+	paint_ = part == line && paint < int(model_->designs[size_t(design_)].mesh->paints.size()) ? paint : -1;
+	everywhere_ = false;
+}
+
+void Window::reveal(uint32_t line)
+{
+	for (uint32_t i = model_->tree[line].parent; i != Branch::kNone; i = model_->tree[i].parent)
+		open_.insert(path(i));
+	const std::vector<uint32_t> lines = visible();
+	scroll_ = std::max(float(std::find(lines.begin(), lines.end(), line) - lines.begin()) * 26.0f - 60.0f, 0.0f);
+}
+
 void Window::select(const std::string& name, int paint)
 {
 	if (!model_)
 		return;
-	for (size_t i = 0; i < model_->designs.size(); ++i)
-		if (model_->designs[i].key == name || model_->designs[i].key.rfind(name, 0) == 0)
+	for (uint32_t i = 0; i < model_->tree.size(); ++i)
+		if (model_->tree[i].key.rfind(name, 0) == 0 || model_->tree[i].name.rfind(name, 0) == 0)
 		{
-			design_ = int(i);
-			paint_ = paint < int(model_->designs[i].mesh->paints.size()) ? paint : -1;
-			everywhere_ = false;
+			mark(i, paint);
+			reveal(i);
 			return;
 		}
 }
 
-Target Window::target() const
+std::vector<Target> Window::targets() const
 {
-	const Design& d = model_->designs[size_t(design_)];
+	std::vector<Target> all;
+	const Branch& b = model_->tree[size_t(line_)];
+	if (b.design == Branch::kNone)
+	{
+		for (uint32_t i = uint32_t(line_) + 1; i < b.end; ++i)
+			if (const uint32_t d = model_->tree[i].design; d != Branch::kNone)
+				all.push_back({ model_->designs[d].key, std::nullopt });
+		std::sort(all.begin(), all.end());
+		all.erase(std::unique(all.begin(), all.end()), all.end());
+		return all;
+	}
+	const Design& d = model_->designs[b.design];
 	if (paint_ < 0)
-		return { d.key, std::nullopt };
-	return { everywhere_ ? std::string() : d.key, d.mesh->paints[size_t(paint_)] };
+		all.push_back({ d.key, std::nullopt });
+	else
+		all.push_back({ everywhere_ ? std::string() : d.key, d.mesh->paints[size_t(paint_)] });
+	return all;
 }
 
-Finish& Window::edited()
+void Window::edit(const std::function<void(Finish&)>& change)
 {
-	const Target t = target();
-	// What is said of the whole part replaces what was said of its colours, and everywhere means here as well.
-	if (!t.paint || t.part.empty())
-		for (auto i = options.finishes.begin(); i != options.finishes.end();)
-			i = i->first != t && (t.part.empty() ? i->first.paint == t.paint || (!i->first.paint && i->first.part == model_->designs[size_t(design_)].key) : i->first.part == t.part) ? options.finishes.erase(i) : std::next(i);
-	return options.finishes[t];
+	for (const Target& t : targets())
+	{
+		// What is said of the whole part replaces what was said of its colours, and everywhere means here as well.
+		if (!t.paint || t.part.empty())
+			for (auto i = options.finishes.begin(); i != options.finishes.end();)
+				i = i->first != t && (t.part.empty() ? i->first.paint == t.paint || (!i->first.paint && i->first.part == model_->designs[size_t(design_)].key) : i->first.part == t.part) ? options.finishes.erase(i) : std::next(i);
+		Finish& f = options.finishes[t];
+		change(f);
+		if (f == Finish{})
+			options.finishes.erase(t);
+	}
 }
 
 void Window::text(const std::wstring& t, const D2D1_RECT_F& r, IDWriteTextFormat* f, const D2D1_COLOR_F& c, DWRITE_TEXT_ALIGNMENT a)
@@ -573,70 +673,104 @@ void Window::partsTab(float x, float y, float width, float bottom)
 {
 	if (!model_)
 		return;
-	const float settings = design_ >= 0 ? 392.0f : 0.0f, list = std::max(bottom - settings - y, 90.0f), end = y + list;
+	const float settings = line_ >= 0 ? 392.0f : 0.0f, list = std::max(bottom - settings - y, 90.0f), end = y + list;
 	const D2D1_RECT_F area{ x, y, x + width, end };
 	constexpr float kRow = 26.0f;
-	scroll_ = std::clamp(scroll_, 0.0f, std::max(float(order_.size()) * kRow - list, 0.0f));
+	const std::vector<uint32_t> lines = visible();
+	scroll_ = std::clamp(scroll_, 0.0f, std::max(float(lines.size()) * kRow - list, 0.0f));
+	const auto own = [&](uint32_t design) {
+		const std::string& key = model_->designs[design].key;
+		const auto found = options.finishes.lower_bound(Target{ key, std::nullopt });
+		return found != options.finishes.end() && found->first.part == key;
+	};
 	target_->PushAxisAlignedClip(area, D2D1_ANTIALIAS_MODE_ALIASED);
-	for (size_t i = 0; i < order_.size(); ++i)
+	for (size_t i = 0; i < lines.size(); ++i)
 	{
 		const float top = y + float(i) * kRow - scroll_;
 		if (top > end || top < y - kRow)
 			continue;
-		const Design& d = model_->designs[order_[i]];
+		const Branch& b = model_->tree[lines[i]];
 		const D2D1_RECT_F row{ x, top, x + width, top + kRow - 1 };
-		const bool over = hit(row) && hit(area) && dragging_ == 0, marked = design_ == int(order_[i]);
+		const bool over = hit(row) && hit(area) && dragging_ == 0, marked = line_ == int(lines[i]), group = b.design == Branch::kNone;
 		if (over || marked)
 			fill(row, marked ? kEdge : kRaised);
-		const size_t shown = std::min<size_t>(d.mesh->paints.size(), 3);
-		for (size_t c = 0; c < shown; ++c)
-			swatch({ x + 4 + float(c) * 9, top + 6, x + 12 + float(c) * 9, top + 19 }, *finishOf(d, d.mesh->paints[c], options).colour);
-		std::wstring name = wide(d.name);
-		if (d.copies > 1)
-			name += L"  \u00d7" + std::to_wstring(d.copies);
-		text(name, { x + 36, top, x + width - 26, top + kRow - 1 }, text13_, kPaper);
-		const auto own = options.finishes.lower_bound(Target{ d.key, std::nullopt });
-		if (own != options.finishes.end() && own->first.part == d.key)
+		const float from = x + 4 + float(std::min(b.depth, 10u)) * 14.0f;
+		bool changed = false;
+		if (group)
+		{
+			const bool open = open_.count(path(lines[i])) != 0;
+			text(open ? L"\u25be" : L"\u25b8", { from, top, from + 16, top + kRow - 1 }, text13_, kQuiet);
+			for (uint32_t k = lines[i] + 1; k < b.end && !open && !changed; ++k)
+				changed = model_->tree[k].design != Branch::kNone && own(model_->tree[k].design);
+		}
+		else
+		{
+			const Design& d = model_->designs[b.design];
+			const size_t shown = std::min<size_t>(d.mesh->paints.size(), 3);
+			for (size_t c = 0; c < shown; ++c)
+				swatch({ from + float(c) * 9, top + 6, from + 8 + float(c) * 9, top + 19 }, *finishOf(d, d.mesh->paints[c], options).colour);
+			changed = own(b.design);
+		}
+		std::wstring name = wide(b.name);
+		if (b.copies > 1)
+			name += L"  \u00d7" + std::to_wstring(b.copies);
+		text(name, { from + (group ? 16.0f : 32.0f), top, x + width - 18, top + kRow - 1 }, text13_, kPaper);
+		if (changed)
 			fill({ x + width - 12, top + 10, x + width - 6, top + 16 }, kHot);
 		if (over && pressed_)
 		{
 			pressed_ = false;
-			design_ = int(order_[i]);
-			paint_ = -1;
-			everywhere_ = false;
+			// The arrow opens and closes, and so does a second click on the name.
+			if (group && (mouse_.x < from + 18 || marked))
+			{
+				const std::string key = path(lines[i]);
+				if (!open_.erase(key))
+					open_.insert(key);
+			}
+			else
+				mark(lines[i]);
+			InvalidateRect(handle, nullptr, FALSE);
 		}
 	}
 	target_->PopAxisAlignedClip();
-	if (design_ < 0)
+	if (line_ < 0)
 		return;
 
+	const Branch& chosen = model_->tree[size_t(line_)];
+	const bool group = chosen.design == Branch::kNone;
+	const std::vector<Target> selected = targets();
 	const Design& d = model_->designs[size_t(design_)];
 	y = end + 8;
 	fill({ x, y, x + width, y + 1 }, kEdge);
 	y += 8;
-	text(wide(d.name), { x, y, x + width, y + 20 }, text13_, kPaper);
+	text(wide(chosen.name), { x, y, x + width, y + 20 }, text13_, kPaper);
 	y += 19;
-	text(d.material.empty() ? L"No material in KOMPAS" : wide(d.material), { x, y, x + width, y + 18 }, small11_, kQuiet);
+	text(group ? L"Subassembly" : d.material.empty() ? L"No material in KOMPAS" : wide(d.material), { x, y, x + width, y + 18 }, small11_, kQuiet);
 	y += 24;
-	// Which of its colours.
-	float at = x;
-	if (button(L"All", { at, y, at + 40, y + 24 }, paint_ < 0))
-		paint_ = -1, everywhere_ = false;
-	at += 44;
-	for (size_t i = 0; i < d.mesh->paints.size() && at + 24 < x + width - 84; ++i, at += 27)
+	if (group)
+		text(L"Changes apply to all " + std::to_wstring(selected.size()) + L" kinds of parts in it", { x, y, x + width, y + 24 }, small11_, kPaper);
+	else
 	{
-		const D2D1_RECT_F r{ at, y, at + 24, y + 24 };
-		if (paint_ == int(i))
-			fill({ r.left - 2, r.top - 2, r.right + 2, r.bottom + 2 }, kHot);
-		swatch(r, *finishOf(d, d.mesh->paints[i], options).colour);
-		if (pressed_ && hit(r))
+		// Which of its colours.
+		float at = x;
+		if (button(L"All", { at, y, at + 40, y + 24 }, paint_ < 0))
+			paint_ = -1, everywhere_ = false;
+		at += 44;
+		for (size_t i = 0; i < d.mesh->paints.size() && at + 24 < x + width - 84; ++i, at += 27)
 		{
-			pressed_ = false;
-			paint_ = int(i);
+			const D2D1_RECT_F r{ at, y, at + 24, y + 24 };
+			if (paint_ == int(i))
+				fill({ r.left - 2, r.top - 2, r.right + 2, r.bottom + 2 }, kHot);
+			swatch(r, *finishOf(d, d.mesh->paints[i], options).colour);
+			if (pressed_ && hit(r))
+			{
+				pressed_ = false;
+				paint_ = int(i);
+			}
 		}
+		if (paint_ >= 0 && button(L"Everywhere", { x + width - 80, y, x + width, y + 24 }, everywhere_))
+			everywhere_ = !everywhere_;
 	}
-	if (paint_ >= 0 && button(L"Everywhere", { x + width - 80, y, x + width, y + 24 }, everywhere_))
-		everywhere_ = !everywhere_;
 	y += 34;
 
 	Finish f = finishOf(d, d.mesh->paints[size_t(std::max(paint_, 0))], options);
@@ -652,7 +786,7 @@ void Window::partsTab(float x, float y, float width, float bottom)
 	const auto value = [&](const wchar_t* title, int id, float Finish::* member) {
 		if (percent(title, id, f.*member, x, y, width))
 		{
-			edited().*member = f.*member;
+			edit([&](Finish& e) { e.*member = f.*member; });
 			changed = true;
 		}
 		y -= 6;
@@ -664,9 +798,10 @@ void Window::partsTab(float x, float y, float width, float bottom)
 	value(L"Transparent", 15, &Finish::clear);
 	value(L"Glow", 16, &Finish::glow);
 	y += 4;
-	if (options.finishes.count(target()) && button(L"Back to KOMPAS", { x + half + 6, y, x + width, y + 24 }, false))
+	if (std::any_of(selected.begin(), selected.end(), [&](const Target& t) { return options.finishes.count(t) != 0; }) && button(L"Back to KOMPAS", { x + half + 6, y, x + width, y + 24 }, false))
 	{
-		options.finishes.erase(target());
+		for (const Target& t : selected)
+			options.finishes.erase(t);
 		changed = true;
 	}
 	if (changed)
@@ -736,18 +871,18 @@ void Window::cameraTab(float x, float y, float width)
 	turned |= slider(L"Height", 32, elevation, -89.0f, 89.0f, line, x, y, width);
 	if (turned)
 		look(azimuth, elevation);
-	float zoom = std::log2(std::max(view.height, 1e-3f));
+	float zoom = std::log2(std::max(shownHeight(), 1e-3f));
 	const float whole = std::log2(std::max({ high_[0] - low_[0], high_[1] - low_[1], high_[2] - low_[2], 1e-2f }));
-	swprintf_s(line, L"%.0f mm", view.height * 10.0f);
+	swprintf_s(line, L"%.0f mm", shownHeight() * 10.0f);
 	if (slider(L"Height of the picture", 33, zoom, whole + 2.0f, whole - 6.0f, line, x, y, width))
 	{
-		view.height = std::exp2(zoom);
+		showHeight(std::exp2(zoom));
 		follow = false;
 		renderer->setView(view);
 	}
 	float lens = options.focal <= 0.0f ? 0.0f : std::clamp(std::log2(options.focal / 18.0f) / std::log2(200.0f / 18.0f), 0.0f, 1.0f) * 0.94f + 0.06f;
 	if (options.focal <= 0.0f)
-		swprintf_s(line, L"Parallel, as in KOMPAS");
+		swprintf_s(line, view.perspective ? L"As in KOMPAS" : L"Parallel, as in KOMPAS");
 	else
 		swprintf_s(line, L"%.0f mm", options.focal);
 	bool changed = false;
@@ -868,6 +1003,8 @@ void Window::paint()
 		target_->DrawBitmap(bitmap_, pictureArea(), 1.0f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
 	if (const std::string error = renderer->error(); !error.empty())
 		text(wide(error), { 20, 20, width - 20, 60 }, text13_, kHot);
+	else if (preparing_)
+		text(L"Preparing shaders for this graphics card. The first start can take a few minutes.", { 20, 20, width - 20, 60 }, text13_, kHot);
 	panel(width, float(r.bottom) / scale_);
 	pressed_ = false;
 	if (target_->EndDraw() == D2DERR_RECREATE_TARGET)
@@ -879,9 +1016,9 @@ void Window::paint()
 
 void Window::chooseLook()
 {
-	if (design_ < 0)
+	if (line_ < 0)
 		return;
-	const auto chosen = options.finishes.find(target());
+	const auto chosen = options.finishes.find(targets().front());
 	const int current = chosen == options.finishes.end() ? 0 : int(chosen->second.look);
 	HMENU menu = CreatePopupMenu();
 	for (int i = 0; i < int(Look::COUNT); ++i)
@@ -893,17 +1030,14 @@ void Window::chooseLook()
 	if (picked <= 0)
 		return;
 	// A new look starts with its own numbers; only the colour stays.
-	Finish& f = edited();
-	f = Finish{ Look(picked - 1), f.colour };
-	if (f == Finish{})
-		options.finishes.erase(target());
+	edit([&](Finish& f) { f = Finish{ Look(picked - 1), f.colour }; });
 	store();
 	post();
 }
 
 void Window::chooseColour(bool page)
 {
-	if (!page && design_ < 0)
+	if (!page && line_ < 0)
 		return;
 	static COLORREF kept[16];
 	std::array<float, 3> c = options.page;
@@ -923,7 +1057,7 @@ void Window::chooseColour(bool page)
 	if (page)
 		options.page = c;
 	else
-		edited().colour = c;
+		edit([&](Finish& f) { f.colour = c; });
 	store();
 	post();
 }
@@ -1001,16 +1135,16 @@ LRESULT Window::message(UINT id, WPARAM w, LPARAM l)
 					else if (hit->target && model_)
 					{
 						tab = Tab::PARTS;
-						everywhere_ = false;
-						for (size_t i = 0; i < order_.size(); ++i)
-							if (const Design& d = model_->designs[order_[i]]; d.key == hit->target->part)
+						for (uint32_t i = 0; i < model_->tree.size(); ++i)
+							if (const uint32_t design = model_->tree[i].design; design != Branch::kNone && model_->designs[design].key == hit->target->part)
 							{
-								design_ = int(order_[i]);
-								const auto found = std::find(d.mesh->paints.begin(), d.mesh->paints.end(), *hit->target->paint);
-								paint_ = d.mesh->paints.size() > 1 && found != d.mesh->paints.end() ? int(found - d.mesh->paints.begin()) : -1;
-								scroll_ = std::max(float(i) * 26.0f - 60.0f, 0.0f);
-								if (found != d.mesh->paints.end())
-									break;
+								const std::vector<Paint>& paints = model_->designs[design].mesh->paints;
+								const auto found = std::find(paints.begin(), paints.end(), *hit->target->paint);
+								if (found == paints.end())
+									continue;
+								mark(i, paints.size() > 1 ? int(found - paints.begin()) : -1);
+								reveal(i);
+								break;
 							}
 					}
 				}
@@ -1069,7 +1203,7 @@ LRESULT Window::message(UINT id, WPARAM w, LPARAM l)
 						orbit(dx, dy);
 					else
 					{
-						const float unit = view.height / tall;
+						const float unit = shownHeight() / tall;
 						for (int i = 0; i < 3; ++i)
 							view.position[i] += (-dx * view.right[i] + dy * view.up[i]) * unit;
 						renderer->setView(view);
@@ -1095,7 +1229,7 @@ LRESULT Window::message(UINT id, WPARAM w, LPARAM l)
 				else
 				{
 					follow = false;
-					view.height *= std::pow(0.88f, turns);
+					showHeight(shownHeight() * std::pow(0.88f, turns));
 					renderer->setView(view);
 				}
 				InvalidateRect(handle, nullptr, FALSE);
@@ -1138,6 +1272,8 @@ void showWindow(HINSTANCE module)
 	type.hCursor = LoadCursorW(nullptr, IDC_ARROW);
 	type.lpszClassName = L"OctaKompas";
 	type.hIcon = LoadIconW(module, MAKEINTRESOURCEW(101));
+	// KOMPAS can take the library out and load it at another place; the class would keep the old address.
+	UnregisterClassW(type.lpszClassName, module);
 	RegisterClassW(&type);
 	g_window = std::make_unique<Window>(module);
 	const HWND handle = CreateWindowExW(0, type.lpszClassName, L"Octa", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, 1400, 940, GetActiveWindow(), nullptr, module, nullptr);
@@ -1171,8 +1307,16 @@ void closeWindow()
 	KillTimer(g_window->handle, kTimer);
 	const HWND handle = std::exchange(g_window->handle, nullptr);
 	const std::unique_ptr<Window> window = std::move(g_window);
+	if (window->renderer && window->renderer->preparing())
+	{
+		// The driver cannot be interrupted, and KOMPAS should not wait for it.
+		HMODULE self;
+		GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<const wchar_t*>(&closeWindow), &self);
+		std::thread([renderer = std::move(window->renderer)]() mutable { renderer.reset(); }).detach();
+	}
 	window->renderer.reset();
 	DestroyWindow(handle);
+	UnregisterClassW(L"OctaKompas", window->module());
 }
 
 bool saveWhenDone(const wchar_t* path, unsigned samples, double seconds)

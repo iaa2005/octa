@@ -119,7 +119,7 @@ public:
 	{
 		iferr_scope;
 		spkMaterial& m = _build.values;
-		const maxon::IdAndVersion asset = end.GetValue(maxon::nodes::AssetId).GetValueOrDefault() iferr_return;
+		const maxon::IdAndVersion asset = ValueOrDefault(end.GetValue(maxon::nodes::AssetId)) iferr_return;
 		const maxon::Id kind = asset.Get<0>();
 		if (kind == maxon::Id("net.spektra.node.mixmaterial"))
 			return ReadMix(end);
@@ -332,7 +332,7 @@ public:
 			if (option.first == detail)
 				d.levelOfDetail = option.second;
 		const GraphNode node = source.GetAncestor(maxon::NODE_KIND::NODE) iferr_return;
-		const maxon::IdAndVersion asset = node.GetValue(maxon::nodes::AssetId).GetValueOrDefault() iferr_return;
+		const maxon::IdAndVersion asset = ValueOrDefault(node.GetValue(maxon::nodes::AssetId)) iferr_return;
 		if (asset.Get<0>() == maxon::Id("net.spektra.node.image"))
 		{
 			const Input power = Read(node, maxon::Id("power"), true) iferr_return;
@@ -436,7 +436,7 @@ public:
 			MaterialBuild& target = i + 1 == count ? _build : step;
 			target.values.mixFirst = top;
 			target.values.mixSecond = below;
-			const maxon::IdAndVersion asset = parts[i].GetValue(maxon::nodes::AssetId).GetValueOrDefault() iferr_return;
+			const maxon::IdAndVersion asset = ValueOrDefault(parts[i].GetValue(maxon::nodes::AssetId)) iferr_return;
 			const maxon::Id kind = asset.Get<0>();
 			target.values.mixLayer = kind == maxon::Id("net.spektra.node.layerspecular") ? SPK_LAYER_SPECULAR
 				: kind == maxon::Id("net.spektra.node.layersheen") ? SPK_LAYER_SHEEN : SPK_LAYER_OPAQUE;
@@ -529,7 +529,7 @@ public:
 		if (source.IsPopulated())
 		{
 			const GraphNode node = source.GetAncestor(maxon::NODE_KIND::NODE) iferr_return;
-			const maxon::IdAndVersion asset = node.GetValue(maxon::nodes::AssetId).GetValueOrDefault() iferr_return;
+			const maxon::IdAndVersion asset = ValueOrDefault(node.GetValue(maxon::nodes::AssetId)) iferr_return;
 			if (asset.Get<0>() == maxon::Id("net.spektra.node.gradient"))
 			{
 				const Input a = Read(node, maxon::Id("start"), true) iferr_return;
@@ -643,7 +643,7 @@ private:
 		if (!source.IsPopulated())
 			return GraphNode();
 		const GraphNode node = source.GetAncestor(maxon::NODE_KIND::NODE) iferr_return;
-		const maxon::IdAndVersion asset = node.GetValue(maxon::nodes::AssetId).GetValueOrDefault() iferr_return;
+		const maxon::IdAndVersion asset = ValueOrDefault(node.GetValue(maxon::nodes::AssetId)) iferr_return;
 		if (IsMaterialNode(asset.Get<0>()))
 			return node;
 		return FindMaterial(source, depth + 1);
@@ -755,7 +755,7 @@ private:
 		if (source.IsPopulated())
 		{
 			const GraphNode node = source.GetAncestor(maxon::NODE_KIND::NODE) iferr_return;
-			const maxon::IdAndVersion asset = node.GetValue(maxon::nodes::AssetId).GetValueOrDefault() iferr_return;
+			const maxon::IdAndVersion asset = ValueOrDefault(node.GetValue(maxon::nodes::AssetId)) iferr_return;
 			if (asset.Get<0>().ToString().StartsWith("net.spektra.node."_s))
 			{
 				result.found = true;
@@ -1555,7 +1555,7 @@ maxon::Result<Bool> TranslateNodeMaterial(BaseMaterial* material, MaterialSync& 
 				{
 					iferr_scope;
 					const GraphNode node = connection.first.GetAncestor(maxon::NODE_KIND::NODE) iferr_return;
-					const maxon::IdAndVersion asset = node.GetValue(maxon::nodes::AssetId).GetValueOrDefault() iferr_return;
+					const maxon::IdAndVersion asset = ValueOrDefault(node.GetValue(maxon::nodes::AssetId)) iferr_return;
 					if (!IsMaterialNode(asset.Get<0>()))
 						return true;
 					user = node;
@@ -1578,7 +1578,7 @@ maxon::Result<void> TranslateSubject(const maxon::GraphNode& subject, MaterialSy
 	if (!subject.IsValid())
 		return maxon::IllegalArgumentError(MAXON_SOURCE_LOCATION, "The preview has no subject."_s);
 	const GraphNode node = subject.GetAncestor(maxon::NODE_KIND::NODE) iferr_return;
-	const maxon::IdAndVersion asset = node.GetValue(maxon::nodes::AssetId).GetValueOrDefault() iferr_return;
+	const maxon::IdAndVersion asset = ValueOrDefault(node.GetValue(maxon::nodes::AssetId)) iferr_return;
 	isMaterial = IsMaterialNode(asset.Get<0>());
 	GraphReader reader(sync, colors, build);
 	if (isMaterial)

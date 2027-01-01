@@ -13,6 +13,11 @@
 #include "tags.h"
 #include "vectron.h"
 
+#if API_VERSION >= 2025000
+namespace cinema
+{
+#endif
+
 Bool PluginStart()
 {
 	// Without the engine (for example without a Vulkan driver) the renderer still registers
@@ -62,3 +67,7 @@ Bool PluginMessage(Int32 id, void* data)
 	}
 	return false;
 }
+
+#if API_VERSION >= 2025000
+}
+#endif

@@ -692,8 +692,9 @@ void SceneBuilder::setCamera(const View& view, const Options& options, uint32_t 
 	float along = 0.0f;
 	for (int i = 0; i < 3; ++i)
 		along += (centre_[i] - view.position[i]) * view.forward[i];
+	const float shown = view.perspective ? view.height * std::max(along, 0.1f) : view.height;
 	float back = 0.0f;
-	if (view.perspective)
+	if (view.perspective && options.focal <= 0.0f)
 	{
 		c.projection = SPK_PERSPECTIVE;
 		c.horizontalFov = 2.0f * std::atan(0.5f * view.height * aspect);
@@ -710,7 +711,7 @@ void SceneBuilder::setCamera(const View& view, const Options& options, uint32_t 
 		const float half = 12.0f / options.focal;
 		c.projection = SPK_PERSPECTIVE;
 		c.horizontalFov = 2.0f * std::atan(half * aspect);
-		back = along - 0.5f * view.height / half;
+		back = along - 0.5f * shown / half;
 	}
 	for (int i = 0; i < 3; ++i)
 		c.position[i] = view.position[i] + back * view.forward[i];
@@ -724,7 +725,7 @@ void SceneBuilder::setCamera(const View& view, const Options& options, uint32_t 
 	}
 	// A blur that looks the same whatever the model measures.
 	if (c.projection == SPK_PERSPECTIVE)
-		c.lensRadius = options.blur * options.blur * 0.06f * view.height;
+		c.lensRadius = options.blur * options.blur * 0.06f * shown;
 	check(spkSetCamera(engine_, &c));
 }
 

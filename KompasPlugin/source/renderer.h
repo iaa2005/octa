@@ -45,6 +45,8 @@ public:
 	};
 	std::optional<Hit> picked();
 	std::string error();
+	// The graphics driver is compiling: nothing new for a while. Some take minutes, once per version.
+	bool preparing() const;
 
 private:
 	void start();
@@ -66,6 +68,7 @@ private:
 	uint64_t serial_ = 0;
 	std::string error_;
 	std::atomic<bool> stop_ = false;
+	std::atomic<double> since_ = 0.0;           // when the current sample began; 0: none is running
 	std::atomic<spkEngine> engine_ = nullptr;
 	std::vector<float> pixels_;
 	std::string oidn_;

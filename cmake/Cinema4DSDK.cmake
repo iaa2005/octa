@@ -22,8 +22,14 @@ if(NOT EXISTS "${C4D_ROOT}/frameworks/cinema.framework/source/c4d.h")
 endif()
 
 set(C4D_SOURCE_PROCESSOR_DIR "${C4D_ROOT}/frameworks/settings/sourceprocessor")
-set(C4D_SOURCE_PROCESSOR
-	"${C4D_SOURCE_PROCESSOR_DIR}/Python37/python.exe" "${C4D_SOURCE_PROCESSOR_DIR}/sourceprocessor.py")
+# The SDK of 2024 brings its own Python, later ones use that of the computer.
+if(EXISTS "${C4D_SOURCE_PROCESSOR_DIR}/Python37/python.exe")
+	set(C4D_PYTHON "${C4D_SOURCE_PROCESSOR_DIR}/Python37/python.exe")
+else()
+	find_package(Python3 REQUIRED COMPONENTS Interpreter)
+	set(C4D_PYTHON "${Python3_EXECUTABLE}")
+endif()
+set(C4D_SOURCE_PROCESSOR "${C4D_PYTHON}" "${C4D_SOURCE_PROCESSOR_DIR}/sourceprocessor.py")
 
 function(_c4d_process directory)
 	execute_process(COMMAND ${C4D_SOURCE_PROCESSOR} ${ARGN} "${directory}"
@@ -114,6 +120,12 @@ function(spektra_add_c4d_module target directory)
 	add_library(${target} MODULE ${ARGN} "${register}")
 	target_include_directories(${target} PRIVATE "${directory}/source" "${generated}/${folder}/hxx")
 	target_link_libraries(${target} PRIVATE c4d_cinema c4d_volume c4d_nodespace c4d_corenodes)
+	if(EXISTS "${directory}/source/compat.h")
+		# Not for register.cpp, which defines the module before it includes anything.
+		set(own ${ARGN})
+		list(FILTER own INCLUDE REGEX "\\.cpp$")
+		set_property(SOURCE ${own} APPEND PROPERTY COMPILE_OPTIONS "/FI${directory}/source/compat.h")
+	endif()
 	file(STRINGS "${directory}/project/projectdefinition.txt" module_id REGEX "^ModuleId=")
 	string(REPLACE "ModuleId=" "" module_id "${module_id}")
 	target_compile_definitions(${target} PRIVATE "MAXON_MODULE_ID=\"${module_id}\"")

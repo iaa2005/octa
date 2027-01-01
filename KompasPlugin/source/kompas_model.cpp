@@ -98,6 +98,18 @@ struct ModelReader::State
 		Matrix place;
 		std::string key;
 		uint64_t look;                          // own colour and the like
+		uint32_t group;                         // the subassembly it is in
+	};
+	struct Group
+	{
+		std::string key, name;
+		uint32_t parent;
+		uint32_t copies = 0;
+	};
+	struct Scan
+	{
+		std::vector<Found> found;
+		std::vector<Group> groups;              // the first one is the document
 	};
 	struct Kept
 	{
@@ -129,17 +141,18 @@ struct ModelReader::State
 
 	static std::string idOf(const Found& f) { return f.key + '#' + std::to_string(f.look); }
 
-	static std::vector<Found> scan(const api7::IPart7Ptr& top)
+	static Scan scan(const api7::IPart7Ptr& top)
 	{
-		std::vector<Found> found;
+		Scan scan;
+		scan.groups.push_back({ {}, {}, Branch::kNone });
 		if (yes(top->Detail))
-			add(found, top, kIdentity);
+			add(scan.found, top, kIdentity, 0);
 		else
-			walk(found, top, kIdentity, 0);
-		return found;
+			walk(scan, top, kIdentity, 0, 0);
+		return scan;
 	}
 
-	static void walk(std::vector<Found>& found, const api7::IPart7Ptr& parent, const Matrix& outer, int depth)
+	static void walk(Scan& scan, const api7::IPart7Ptr& parent, const Matrix& outer, uint32_t group, int depth)
 	{
 		const api7::IParts7Ptr parts = parent->Parts;
 		const long count = parts && depth < 32 ? parts->Count : 0;
@@ -160,21 +173,35 @@ struct ModelReader::State
 				std::copy(m.begin(), m.end(), place.begin());
 			place = multiply(place, outer);
 			if (yes(part->Detail))
-				add(found, part, place);
+				add(scan.found, part, place, group);
 			else
-				walk(found, part, place, depth + 1);
+			{
+				const std::string key = keyOf(part);
+				size_t at = 1;
+				while (at < scan.groups.size() && (scan.groups[at].parent != group || scan.groups[at].key != key))
+					++at;
+				if (at == scan.groups.size())
+					scan.groups.push_back({ key, object ? utf8(object->Name) : key, group });
+				++scan.groups[at].copies;
+				walk(scan, part, place, uint32_t(at), depth + 1);
+			}
 		}
 	}
 
-	static void add(std::vector<Found>& found, const api7::IPart7Ptr& part, const Matrix& place)
+	static std::string keyOf(const api7::IPart7Ptr& part)
 	{
-		const api7::IColorParam7Ptr color = part;
 		const std::string file = utf8(part->FileName);
 		const api7::IModelObjectPtr object = part;
 		std::string key = file.substr(file.find_last_of("\\/") + 1) + '|' + utf8(part->Marking);
 		if (file.empty() && object)
 			key += utf8(object->Name);          // designed inside the assembly
-		found.push_back({ part, place, std::move(key), color ? combine(uint64_t(uint32_t(color->Color)), uint64_t(color->UseColor)) : 0 });
+		return key;
+	}
+
+	static void add(std::vector<Found>& found, const api7::IPart7Ptr& part, const Matrix& place, uint32_t group)
+	{
+		const api7::IColorParam7Ptr color = part;
+		found.push_back({ part, place, keyOf(part), color ? combine(uint64_t(uint32_t(color->Color)), uint64_t(color->UseColor)) : 0, group });
 	}
 
 	// Changes with the shape of a part, as far as that can be told without its mesh.
@@ -227,11 +254,20 @@ struct ModelReader::State
 		const api5::ksPartPtr part = app5->TransferInterface(job.part, 1, 0);
 		const api5::ksEntityCollectionPtr faces = part ? part->EntityCollection(short(ks3d::o3d_face)) : nullptr;
 		const long count = faces ? faces->GetCount() : 0;
+		// Millimetres between a surface and its triangles. Fine for small parts: labels lie a tenth above what carries them.
+		double box[6]{};
+		if (part)
+			part->GetGabarit(VARIANT_TRUE, VARIANT_TRUE, &box[0], &box[1], &box[2], &box[3], &box[4], &box[5]);
+		const double size = std::sqrt((box[3] - box[0]) * (box[3] - box[0]) + (box[4] - box[1]) * (box[4] - box[1]) + (box[5] - box[2]) * (box[5] - box[2]));
+		const double sag = size > 0.0 ? std::clamp(size / 3000.0, 0.02, 0.3) : 0.1;
 		std::map<Paint, uint32_t> slots;
 		for (long i = 0; i < count; ++i)
 		{
 			const api5::ksEntityPtr entity = faces->GetByIndex(i);
-			const api5::ksFaceDefinitionPtr face = entity ? entity->GetDefinition() : nullptr;
+			// Surfaces that only helped to build the part are hidden and may lie right under its skin.
+			if (!entity || yes(entity->hidden))
+				continue;
+			const api5::ksFaceDefinitionPtr face = entity->GetDefinition();
 			const api5::ksTessellationPtr net = face ? face->GetTessellation() : nullptr;
 			if (!net)
 				continue;
@@ -244,7 +280,7 @@ struct ModelReader::State
 			const uint32_t slot = slots.try_emplace(paint, uint32_t(slots.size())).first->second;
 			if (slot == mesh.paints.size())
 				mesh.paints.push_back(paint);
-			net->SetFacetSag(0.3 * fineness);      // millimetres between the surface and its triangles
+			net->SetFacetSag(sag * fineness);
 			net->SetFacetAngle(0.25 * std::sqrt(fineness));
 			net->refresh();
 			_variant_t points, indices, normals;
@@ -285,6 +321,8 @@ struct ModelReader::State
 		}
 		if (mesh.normals.size() != mesh.positions.size())
 			mesh.normals.clear();
+		if (mesh.paints.empty())
+			mesh.paints.emplace_back();         // nothing to see, but it has a line in the tree
 		model->designs[job.design].mesh = made;
 	}
 };
@@ -319,7 +357,8 @@ bool ModelReader::begin(double fineness)
 	s_->fineness = fineness;
 	s_->model = std::make_unique<Model>();
 	s_->model->title = utf8(s_->document->Name);
-	const std::vector<State::Found> found = State::scan(top);
+	const State::Scan scan = State::scan(top);
+	const std::vector<State::Found>& found = scan.found;
 	std::map<std::string, uint64_t> shapes;
 	s_->state = s_->stateOf(found, shapes);
 	std::map<std::string, uint32_t> designs;
@@ -343,6 +382,34 @@ bool ModelReader::begin(double fineness)
 		}
 		s_->place(f, known->second);
 	}
+	// The tree: subassemblies and parts below each group by name, equal parts on one line.
+	std::vector<std::map<uint32_t, uint32_t>> inside(scan.groups.size());
+	for (const State::Found& f : found)
+		++inside[f.group][designs[State::idOf(f)]];
+	std::vector<Branch>& tree = s_->model->tree;
+	const std::vector<Design>& all = s_->model->designs;
+	const auto grow = [&](const auto& self, uint32_t group, uint32_t parent, uint32_t depth) -> void {
+		std::vector<uint32_t> groups;
+		for (uint32_t g = 1; g < scan.groups.size(); ++g)
+			if (scan.groups[g].parent == group)
+				groups.push_back(g);
+		std::stable_sort(groups.begin(), groups.end(), [&](uint32_t a, uint32_t b) { return scan.groups[a].name < scan.groups[b].name; });
+		for (const uint32_t g : groups)
+		{
+			const size_t line = tree.size();
+			tree.push_back({ scan.groups[g].key, scan.groups[g].name, parent, Branch::kNone, depth, scan.groups[g].copies });
+			self(self, g, uint32_t(line), depth + 1);
+			if (tree.size() == line + 1)
+				tree.pop_back();                // everything in it is hidden
+			else
+				tree[line].end = uint32_t(tree.size());
+		}
+		std::vector<std::pair<uint32_t, uint32_t>> parts(inside[group].begin(), inside[group].end());
+		std::stable_sort(parts.begin(), parts.end(), [&](const auto& a, const auto& b) { return all[a.first].name < all[b.first].name; });
+		for (const auto& [design, copies] : parts)
+			tree.push_back({ all[design].key, all[design].name, parent, design, depth, copies, uint32_t(tree.size() + 1) });
+	};
+	grow(grow, 0, Branch::kNone, 0);
 	s_->ids.clear();
 	for (const auto& [id, design] : designs)
 		s_->ids[design] = id;
@@ -356,7 +423,7 @@ bool ModelReader::changed()
 	if (!top)
 		return false;
 	std::map<std::string, uint64_t> shapes;
-	return s_->stateOf(State::scan(top), shapes) != s_->state;
+	return s_->stateOf(State::scan(top).found, shapes) != s_->state;
 }
 
 bool ModelReader::step(double seconds)
@@ -445,6 +512,15 @@ bool ModelReader::readView(View& view) const
 		side = { a[0] - view.forward[0], a[1] - view.forward[1], a[2] - view.forward[2] };
 		const float c = b[0] * view.forward[0] + b[1] * view.forward[1] + b[2] * view.forward[2];
 		rise = { b[0] / c - view.forward[0], b[1] / c - view.forward[1], b[2] / c - view.forward[2] };
+		// The rays begin somewhere between the eye and the model. The eye is where they meet.
+		double across = 0.0, spread = 0.0;
+		for (int k = 0; k < 3; ++k)
+		{
+			across += (o[1][k] - o[0][k]) * (d[1][k] - d[0][k]);
+			spread += (d[1][k] - d[0][k]) * (d[1][k] - d[0][k]);
+		}
+		const double t = spread > 0.0 ? -across / spread : 0.0;
+		view.position = turned(o[0][0] + t * d[0][0], o[0][1] + t * d[0][1], o[0][2] + t * d[0][2], 0.1);
 	}
 	else
 	{

@@ -238,9 +238,9 @@ maxon::Result<void> EditorGraph::Load(BaseMaterial* material, BaseDocument* doc)
 			EditorNode& n = nodes.Append() iferr_return;
 			n.node = node;
 			n.id = node.GetId().ToString();
-			const maxon::IdAndVersion asset = node.GetValue(maxon::nodes::AssetId).GetValueOrDefault() iferr_return;
+			const maxon::IdAndVersion asset = ValueOrDefault(node.GetValue(maxon::nodes::AssetId)) iferr_return;
 			n.info = FindInfo(asset.Get<0>());
-			const maxon::String name = node.GetValue(maxon::NODE::BASE::NAME).GetValueOrDefault() iferr_return;
+			const maxon::String name = ValueOrDefault(node.GetValue(maxon::NODE::BASE::NAME)) iferr_return;
 			n.name = !name.IsEmpty() ? name : n.info ? maxon::String(n.info->name) : asset.Get<0>().ToString();
 			return true;
 		}, maxon::NODE_KIND::NODE) iferr_return;
