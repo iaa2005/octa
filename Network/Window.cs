@@ -54,6 +54,87 @@ class MenuLook : Forms.ToolStripProfessionalRenderer
 	}
 }
 
+// Eight cells for a code. What is typed or pasted goes into an invisible field above them.
+class CodeCells : Grid
+{
+	public const int Count = 8;
+	static readonly Brush Ink = new SolidColorBrush(Color.FromRgb(0x0b, 0x0b, 0x0b)), Edge = new SolidColorBrush(Color.FromRgb(0x3a, 0x3a, 0x38)), Hot = new SolidColorBrush(Color.FromRgb(0xff, 0x4d, 0x00));
+	readonly Border[] cells = new Border[Count];
+	readonly TextBlock[] letters = new TextBlock[Count];
+	readonly TextBox input = new TextBox { Opacity = 0, Cursor = Cursors.IBeam, CharacterCasing = CharacterCasing.Upper };
+	public event Action Filled = delegate { }, Edited = delegate { };
+
+	// shown: a code to read, or null for one to type.
+	public CodeCells(string shown = null)
+	{
+		HorizontalAlignment = HorizontalAlignment.Left;
+		var row = new StackPanel { Orientation = Orientation.Horizontal };
+		for (int i = 0; i < Count; ++i)
+		{
+			if (i == Count / 2)
+				row.Children.Add(new Border { Width = 12, Height = 2, Background = Edge, Margin = new Thickness(6, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center });
+			letters[i] = new TextBlock { FontFamily = new FontFamily("Consolas"), FontWeight = FontWeights.Bold, FontSize = 28, Foreground = shown == null ? Brushes.White : Hot, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+			cells[i] = new Border { Width = 42, Height = 52, Margin = new Thickness(0, 0, i == Count - 1 ? 0 : 6, 0), Background = Ink, BorderBrush = Edge, BorderThickness = new Thickness(1), Child = letters[i] };
+			row.Children.Add(cells[i]);
+		}
+		Children.Add(row);
+		if (shown != null)
+		{
+			Put(Plain(shown));
+			return;
+		}
+		System.Windows.Automation.AutomationProperties.SetName(input, "Code");
+		Children.Add(input);
+		input.TextChanged += (s, e) =>
+		{
+			var plain = Plain(input.Text);
+			if (plain != input.Text)
+			{
+				input.Text = plain;         // comes here again
+				input.CaretIndex = plain.Length;
+				return;
+			}
+			Put(plain);
+			Edited();
+			if (plain.Length == Count)
+				Filled();
+		};
+		// Typing always goes on at the end.
+		input.SelectionChanged += (s, e) =>
+		{
+			if (input.SelectionLength == 0 && input.CaretIndex != input.Text.Length)
+				input.CaretIndex = input.Text.Length;
+		};
+		input.GotKeyboardFocus += (s, e) => Put(input.Text);
+		input.LostKeyboardFocus += (s, e) => Put(input.Text);
+	}
+
+	public string Code { get { return input.Text; } }
+
+	public void Start() { Dispatcher.BeginInvoke(new Action(() => input.Focus()), DispatcherPriority.Input); }
+
+	public void Clear()
+	{
+		input.Text = "";
+		Start();
+	}
+
+	// Only what codes consist of: no dash, no spaces.
+	static string Plain(string text)
+	{
+		return new string(text.ToUpperInvariant().Where(c => Octa.Code.Letters.IndexOf(c) >= 0).Take(Count).ToArray());
+	}
+
+	void Put(string text)
+	{
+		for (int i = 0; i < Count; ++i)
+		{
+			letters[i].Text = i < text.Length ? text[i].ToString() : "";
+			cells[i].BorderBrush = input.IsKeyboardFocused && i == Math.Min(text.Length, Count - 1) ? Hot : i < text.Length ? Brushes.White : Edge;
+		}
+	}
+}
+
 class MainWindow : Window
 {
 	static readonly Brush Ink = Solid(0x0b, 0x0b, 0x0b), Hot = Solid(0xff, 0x4d, 0x00), Paper = Brushes.White, Quiet = Solid(0xb4, 0xb4, 0xb0), Edge = Solid(0x3a, 0x3a, 0x38), Card = Solid(0x17, 0x17, 0x17);
@@ -320,7 +401,7 @@ class MainWindow : Window
 		pairing.Children.Clear();
 		var all = new StackPanel();
 		all.Children.Add(Line("Type this on the other computer within ten minutes:", 14, Quiet));
-		all.Children.Add(new TextBlock { Text = code, FontFamily = new FontFamily("Consolas"), FontWeight = FontWeights.Bold, FontSize = 48, Foreground = Hot, Margin = new Thickness(0, 4, 0, 8) });
+		all.Children.Add(new CodeCells(code) { Margin = new Thickness(0, 10, 0, 14) });
 		var close = Press("Done", () =>
 		{
 			service.NoCode();
@@ -335,16 +416,25 @@ class MainWindow : Window
 	{
 		pairing.Children.Clear();
 		var all = new StackPanel();
-		all.Children.Add(Line(name == null ? "Address of the other computer and the code it shows:" : "The code that " + name + " shows:", 14, Quiet));
-		TextBox where = Field(address, 170), code = Field("", 130);
-		code.CharacterCasing = CharacterCasing.Upper;
-		code.MaxLength = 12;
+		all.Children.Add(Line(name == null ? "Address of the other computer:" : "The code that " + name + " shows:", 14, Quiet));
+		var where = Field(address, 220);
+		var code = new CodeCells { Margin = new Thickness(0, 10, 0, 12) };
 		var answer = Line("", 13, Hot);
 		Button connect = null;
 		Action go = async () =>
 		{
-			string to = where.Text, typed = code.Text;
+			string to = where.Text.Trim(), typed = code.Code;
+			if (!connect.IsEnabled)
+				return;
+			if (to.Length == 0 || typed.Length < CodeCells.Count)
+			{
+				answer.Visibility = Visibility.Visible;
+				answer.Foreground = Hot;
+				answer.Text = to.Length == 0 ? "The address is missing." : "The code has eight characters.";
+				return;
+			}
 			connect.IsEnabled = false;
+			answer.Visibility = Visibility.Visible;
 			answer.Foreground = Quiet;
 			answer.Text = "Connecting ..";
 			var wrong = await Task.Run(() => service.Pair(to, typed));
@@ -353,22 +443,49 @@ class MainWindow : Window
 			answer.Text = wrong ?? "";
 			if (wrong == null)
 				ShowPairing();
+			else
+				code.Clear();
 			Refresh(true);
 		};
 		connect = Press("Connect", go, true);
-		code.KeyDown += (s, e) =>
+		KeyEventHandler enter = (s, e) =>
 		{
 			if (e.Key == Key.Enter)
 				go();
 		};
-		var row = name == null ? Across(where, code, connect, Press("Cancel", ShowPairing)) : Across(code, connect, Press("Cancel", ShowPairing));
+		code.KeyDown += enter;
+		where.KeyDown += enter;
+		// The last letter connects.
+		code.Filled += () =>
+		{
+			if (where.Text.Trim().Length > 0)
+				go();
+		};
+		if (name == null)
+		{
+			where.HorizontalAlignment = HorizontalAlignment.Left;
+			where.Margin = new Thickness(0, 8, 0, 12);
+			all.Children.Add(where);
+			all.Children.Add(Line("The code it shows:", 14, Quiet));
+		}
+		all.Children.Add(code);
+		var row = Across(connect, Press("Cancel", ShowPairing));
 		for (int i = 1; i < row.Children.Count; ++i)
 			((FrameworkElement)row.Children[i]).Margin = new Thickness(8, 0, 0, 0);
-		row.Margin = new Thickness(0, 8, 0, 6);
-		all.Children.Add(row);
+		answer.Margin = new Thickness(0, 0, 0, 10);
+		answer.Visibility = Visibility.Collapsed;
+		code.Edited += () =>
+		{
+			if (code.Code.Length == 1)
+				answer.Visibility = Visibility.Collapsed;       // the next try begins
+		};
 		all.Children.Add(answer);
+		all.Children.Add(row);
 		pairing.Children.Add(Box(all));
-		(name == null ? where : code).Focus();
+		if (name == null)
+			where.Dispatcher.BeginInvoke(new Action(() => where.Focus()), DispatcherPriority.Input);
+		else
+			code.Start();
 	}
 
 	// ---- What changes ----

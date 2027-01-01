@@ -606,7 +606,7 @@ static class Log
 // nobody can sit in between.
 public static class Code
 {
-	const string Letters = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+	public const string Letters = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
 	public static string Fresh()
 	{
@@ -1509,7 +1509,7 @@ public class Service
 				break;
 			case "job":
 				// Another version of the engine would read the files differently.
-				if (link.Version == Version)
+				if (Fits(link.Version))
 					worker.Offer(link, Word(m.Head[1]), long.Parse(m.Head[2]), m.Text);
 				else
 					link.Send("state " + Word(m.Head[1]) + " 3 0");
@@ -1543,6 +1543,14 @@ public class Service
 					break;
 				}
 		}
+	}
+
+	// The first two numbers tell how scenes are written. Whoever changes the files or the structures of spektra.h in a
+	// version that only differs in the third has to change this.
+	bool Fits(string other)
+	{
+		Func<string, string> first = v => string.Join(".", v.Split('.').Take(2));
+		return first(other) == first(Version) && other != "0.6.0";      // that one wants exactly its own
 	}
 
 	static string Word(string text)
@@ -1913,10 +1921,10 @@ public class Service
 				}
 				row.Address = link.Address;
 				row.Detail = link.Gpu;
-				row.SameVersion = link.Version == Version;
+				row.SameVersion = Fits(link.Version);
 				row.Samples = engines.Sum(e => e.SamplesOf(p.Id));
 				row.Renders = engines.Any(e => e.IsRendering(p.Id));
-				row.State = !row.SameVersion ? "has version " + link.Version + ", both need the same" : !p.Enabled ? "switched off here" : row.Renders ? "rendering for you, " + row.Samples + " samples"
+				row.State = !row.SameVersion ? "has version " + link.Version + ", this one " + Version + ". Update the older one" : !p.Enabled ? "switched off here" : row.Renders ? "rendering for you, " + row.Samples + " samples"
 					: link.Shares ? link.Doing.Length > 0 && link.Doing != "rendering for " + Settings.Name ? link.Doing : row.Samples > 0 ? "ready, gave " + row.Samples + " samples" : "ready" : "busy: " + link.Doing;
 				return row;
 			}).ToList();

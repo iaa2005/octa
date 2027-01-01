@@ -72,7 +72,7 @@ Octa Network lets any number of computers render one picture. Tick it in the set
 2. On one of them press Show a code. On the other one choose the computer from the list and type the code. Computers in the same network and in your Tailscale network appear by themselves, for others type an address.
 3. Render as usual. The final render and the Live Viewer in Cinema 4D and the window in KOMPAS-3D get the samples of all computers; the Live Viewer shows them as Network.
 
-Each computer decides for itself when it helps: always, only when nobody uses it, between certain hours, and with how much of its graphics card. It stops when it renders a picture of its own. Scenes travel with everything they need, packed and encrypted, and only between computers that were connected with a code. What the other one already has is not sent again. All computers need the same version of Octa. The port is 47377 (TCP, and UDP for finding each other).
+Each computer decides for itself when it helps: always, only when nobody uses it, between certain hours, and with how much of its graphics card. It stops when it renders a picture of its own. Scenes travel with everything they need, packed and encrypted, and only between computers that were connected with a code. What the other one already has is not sent again. The first two numbers of the version of Octa have to be the same on all computers, and 0.6.0 works only with itself. The port is 47377 (TCP, and UDP for finding each other).
 
 Passes of Cryptomatte, deep images and adaptive sampling use the samples of the own computer only.
 
