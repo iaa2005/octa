@@ -347,7 +347,7 @@ class MainWindow : Window
 		shown = now;
 		computers.Children.Clear();
 		if (rows.Count == 0)
-			computers.Children.Add(Line("None yet. With others around, Cinema 4D and KOMPAS-3D share their pictures with them by themselves.", 13, Quiet));
+			computers.Children.Add(Line("None yet. Once one is added, Cinema 4D and KOMPAS-3D use it automatically.", 13, Quiet));
 		foreach (var r in rows)
 			computers.Children.Add(Computer(r));
 		strangers.Children.Clear();
