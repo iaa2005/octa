@@ -1684,9 +1684,75 @@ maxon::Result<void> SceneSync::AddOctaneVolume(BaseObject* op, const Context& co
 	LocalFileTime time;
 	if (GeGetFileTime(volume.file, GE_FILETIME_MODIFIED, &time))
 		stamp = HashBytes(&time, SIZEOF(time), stamp);
+	const BaseContainer& data = op->GetDataInstanceRef();
+	const Bool generated = data.GetInt32(10031) == 1;
+	const auto* shader = static_cast<const BaseShader*>(data.GetLink(10002, op->GetDocument(), Xbase));
+	if (generated)
+	{
+		stamp = Combine(stamp, DirtyOf(op));
+		if (shader)
+			stamp = Combine(stamp, shader->GetDirty(DIRTYFLAGS::ALL));
+	}
 	Bool extract = false;
 	Geometry* geometry = Touch(Combine(context.key, 'v'), stamp, extract) iferr_return;
-	if (extract)
+	if (extract && generated)
+	{
+		const Vector size = data.GetVector(10000, Vector(100));
+		if (size.GetMin() <= 0.0)
+			return maxon::OK;
+		const Float spacing = maxon::Max(data.GetFloat(10033, 1.0), 0.001);
+		const Int32 n = Int32(maxon::ClampValue(Ceil(size.GetMax() / spacing), 64.0, 256.0));
+		const Float feather = data.GetFloat(10010), gamma = maxon::Max(data.GetFloat(10045, 1.0), 0.001);
+		const Int32 coordinates = data.GetInt32(10044, 1);
+		const Int32 type = shader ? shader->GetType() : 0;
+		const BaseContainer& texture = shader ? shader->GetDataInstanceRef() : data;
+		const Bool noise = type == 1033698 || type == 1058853 || type == 1029522;
+		const Float constant = type == 1029506 ? texture.GetFloat(1080) : type == 1029504 ? texture.GetVector(1200).GetAverage() : 1.0;
+		const Bool cinema = type == 1058853;
+		const Float frequency = cinema ? 1.0 / maxon::Max(texture.GetFloat(2006, 1.0), 0.001) : 1.0;
+		const Int32 octaves = maxon::ClampValue(cinema ? Int32(texture.GetFloat(2003, 5)) : texture.GetInt32(type == 1029522 ? 1222 : 1225, 5), Int32(1), Int32(16));
+		maxon::Volume grid = maxon::VolumeToolsInterface::CreateNewFloat32Volume(0.0f) iferr_return;
+		{
+			auto access = maxon::GridAccessorRef<Float32>::Create() iferr_return;
+			access.InitWithWriteAccess(grid) iferr_return;
+			for (Int32 z = 0; z < n; ++z)
+				for (Int32 y = 0; y < n; ++y)
+					for (Int32 x = 0; x < n; ++x)
+					{
+						const Vector uv = Vector(x + 0.5, y + 0.5, z + 0.5) / Float(n);
+						const Vector local = uv - Vector(0.5);
+						Float value = constant;
+						if (noise)
+						{
+							Vector p = coordinates == 1 ? uv : coordinates == 2 ? local * 2.0 : Vector(local.x * size.x, local.y * size.y, local.z * size.z);
+							p *= frequency;
+							Float sum = 0.0, weight = 1.0;
+							value = 0.0;
+							for (Int32 i = 0; i < octaves; ++i)
+							{
+								const Float sample = Noise(p);
+								value += weight * (type == 1029522 ? Abs(2.0 * sample - 1.0) : sample);
+								sum += weight;
+								p *= 2.0;
+								weight *= 0.5;
+							}
+							value /= sum;
+						}
+						value = Pow(maxon::Max(value, 0.0), gamma);
+						if (feather > 0.0)
+							value *= maxon::Clamp01(maxon::Min(uv.GetMin(), 1.0 - uv.GetMax()) / feather);
+						access.SetValue(maxon::IntVector32(x, y, z), Float32(value)) iferr_return;
+					}
+		}
+		SendVolume(context.key, *geometry, *grid.GetPointer(), nullptr, 0.0) iferr_return;
+		geometry->cube = Matrix();
+		geometry->cube.off = size * -0.5;
+		geometry->cube.sqmat.v1.x = size.x;
+		geometry->cube.sqmat.v2.y = size.y;
+		geometry->cube.sqmat.v3.z = size.z;
+		geometry->burns = false;
+	}
+	else if (extract)
 	{
 		maxon::BaseArray<maxon::String> names;
 		iferr (const maxon::BaseArray<maxon::Volume> volumes = maxon::VolumeToolsInterface::LoadVDBFile(MaxonConvert(volume.file, MAXONCONVERTMODE::READ), volume.unit, &names))

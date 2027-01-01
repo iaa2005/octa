@@ -1823,9 +1823,11 @@ Bool ReadOctaneVolume(BaseObject* op, OctaneVolume& volume)
 	const BaseDocument* doc = op->GetDocument();
 	const BaseContainer& data = op->GetDataInstanceRef();
 	constexpr Int32 kFile = 2;
-	if (!doc || data.GetInt32(10031, kFile) != kFile)
+	const Bool generated = data.GetInt32(10031, kFile) == 1;
+	if (!doc || (!generated && data.GetInt32(10031, kFile) != kFile))
 		return false;
-	volume.file = GetFrameFile(data, doc);
+	if (!generated)
+		volume.file = GetFrameFile(data, doc);
 	// Millimetre, centimetre, decimetre, metre, .. , inch, foot, yard, furlong, mile.
 	constexpr Float kUnits[] = { 0.1, 1.0, 10.0, 100.0, 1e3, 1e4, 1e5, 2.54, 30.48, 91.44, 20116.8, 160934.4 };
 	volume.unit = kUnits[maxon::ClampValue(data.GetInt32(10011, 4), Int32(1), Int32(SIZEOF(kUnits) / SIZEOF(Float))) - 1];
@@ -1897,7 +1899,7 @@ Bool ReadOctaneVolume(BaseObject* op, OctaneVolume& volume)
 		volume.flame = d.GetFloat(body ? 2021 : 2171, 100.0) / PI * Average(link(d, body ? 2024 : 2170), Vector(kEfficiency)).GetAverage();
 	}
 	volume.flame *= scales[2];
-	return volume.file.IsPopulated() && volume.extinction > 0.0;
+	return (generated || volume.file.IsPopulated()) && volume.extinction > 0.0;
 }
 
 Bool ReadOctaneLight(BaseObject* op, Float area, OctaneLight& light)

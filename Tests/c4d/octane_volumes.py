@@ -85,6 +85,15 @@ def look(doc, power=1.0):
     return render(doc, samples=256, settings={ENV_MODE: 0, ENV_COLOR: c4d.Vector(1), ENV_POWER: power, DENOISER: 0})
 
 
+def generated():
+    settings = {10031: 1, 10000: c4d.Vector(100), 10021: 0.0, 10033: 2.0, 10044: 1, 10045: 1.0}
+    image = look(fog("", settings))
+    near("generated fog fills one metre", image.mean(24, 24, 40, 40)[1], math.exp(-1), 0.03)
+    near("outside the box", image.at(10, 32)[1], 1.0, 0.03)
+    soft = look(fog("", {**settings, 10010: 0.4}))
+    check("feather fades the boundary", soft.at(18, 32)[1] > image.at(18, 32)[1] + 0.15, soft.at(18, 32))
+
+
 def smoke():
     path = save("fog_0001.vdb", ("density", 1.0))
     doc = fog(path, {})
@@ -135,7 +144,7 @@ def missing():
 
 
 def steps():
-    for test in (smoke, fire, sequence, missing):
+    for test in (smoke, fire, sequence, missing, generated):
         print("-- " + test.__name__)
         try:
             test()
