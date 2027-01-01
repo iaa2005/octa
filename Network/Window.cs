@@ -535,7 +535,7 @@ class MainWindow : Window
 		if (removing == r.Id)
 		{
 			var ask = new StackPanel();
-			ask.Children.Add(Line("Remove " + r.Name + "? To render together again both computers need a new code.", 14, Paper));
+			ask.Children.Add(Line("Remove " + r.Name + "? This computer goes from the list there as well. To render together again you need a new code.", 14, Paper));
 			var answers = Across(Press("Remove", () =>
 			{
 				removing = null;

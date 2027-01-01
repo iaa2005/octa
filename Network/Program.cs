@@ -114,6 +114,7 @@ static class Program
 				case "power": service.Settings.Power = int.Parse(words[1]); System.Console.WriteLine("ok"); break;
 				case "name": service.Settings.Name = words[1]; System.Console.WriteLine("ok"); break;
 				case "enable": service.Enable(service.Settings.Peers[int.Parse(words[1])].Id, words[2] == "1"); System.Console.WriteLine("ok"); break;
+				case "remove": service.Unpair(service.Settings.Peers[int.Parse(words[1])].Id); System.Console.WriteLine("ok"); break;
 				case "quit": service.Stop(); return 0;
 			}
 		}

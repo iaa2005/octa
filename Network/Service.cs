@@ -36,6 +36,10 @@ public class Peer
 	public string Id, Name, Certificate;        // SHA-256 of the certificate
 	public List<string> Addresses = new List<string>();
 	public bool Enabled = true;                 // help each other
+	// The other one does not know this computer any more, for example because it was removed there.
+	[ScriptIgnore] public bool Forgotten;
+	[ScriptIgnore] public DateTime AskAgain;
+	[ScriptIgnore] public int Rejected;         // times in a row
 }
 
 public class Settings
@@ -140,6 +144,8 @@ public class Link
 	public readonly string Address, Remote;     // where to, and the certificate there
 	public string Id, Name, Version;
 	public volatile bool Trusted;
+	public DateTime Since = DateTime.MaxValue;  // trusted
+	public int Ignored;
 	public DateTime Heard = DateTime.UtcNow;
 	// What the other side told about itself.
 	public string Gpu = "", Doing = "";
@@ -1412,7 +1418,7 @@ public class Service
 		var wanted = new List<Tuple<Peer, string>>();
 		lock (gate)
 			foreach (var peer in Settings.Peers)
-				if (!links.Any(l => l.Id == peer.Id && l.Trusted && !l.Closed) && trying.Add(peer.Id))
+				if (DateTime.UtcNow >= peer.AskAgain && !links.Any(l => l.Id == peer.Id && l.Trusted && !l.Closed) && trying.Add(peer.Id))
 					wanted.Add(Tuple.Create(peer, string.Join(",", peer.Addresses)));
 		foreach (var entry in wanted)
 			ThreadPool.QueueUserWorkItem(_ =>
@@ -1443,7 +1449,7 @@ public class Service
 		{
 			if (code == null || DateTime.UtcNow > codeUntil)
 				return;
-			around = found.Values.Where(f => !Settings.Peers.Any(p => p.Id == f.Id) && !links.Any(l => l.Id == f.Id && !l.Closed) && trying.Add(f.Id)).ToList();
+			around = found.Values.Where(f => !Settings.Peers.Any(p => p.Id == f.Id && !p.Forgotten) && !links.Any(l => l.Id == f.Id && !l.Closed) && trying.Add(f.Id)).ToList();
 		}
 		foreach (var f in around)
 			ThreadPool.QueueUserWorkItem(_ =>
@@ -1471,6 +1477,14 @@ public class Service
 			links.Remove(link);
 			foreach (var e in engines)
 				e.Gone(link);
+			// Version 0.6.0 hangs up on strangers without a word.
+			var peer = Settings.Peers.FirstOrDefault(p => p.Id == link.Id);
+			if (link.Trusted && peer != null && !links.Any(l => l.Id == link.Id && l.Trusted && !l.Closed))
+			{
+				peer.Rejected = DateTime.UtcNow - link.Since < TimeSpan.FromSeconds(2) ? peer.Rejected + 1 : 0;
+				if (peer.Rejected >= 4)
+					Forget(link);
+			}
 		}
 		worker.Drop(link, null);
 		if (link.Trusted)
@@ -1495,9 +1509,24 @@ public class Service
 				link.Doing = "refused";
 				Changed();
 				return;
+			case "stranger":
+			case "remove":
+				// It was removed there, now or while this computer was off. Here it goes as well: one side alone is of no
+				// use. While a code is typed this is no news.
+				if (link.Trusted)
+				{
+					Log.Write(link.Name + " has removed this computer");
+					Unpair(link.Id);
+				}
+				return;
 		}
 		if (!link.Trusted)
-			throw new InvalidDataException("a stranger wants something");
+		{
+			// It may not know yet that it is one, and is told so.
+			if (++link.Ignored > 20)
+				throw new InvalidDataException("a stranger wants something");
+			return;
+		}
 		switch (m.Head[0])
 		{
 			case "ping": break;
@@ -1575,17 +1604,36 @@ public class Service
 		int there = int.Parse(m.Head[3]);
 		if (link.Outgoing && way != null)
 			Seen(link.Id, link.Name, link.Address, there, way);
+		// Here only the code counts, even when one side still remembers the other.
+		if (way == "pair")
+			return;
 		Peer peer;
 		lock (gate)
 			peer = Settings.Peers.FirstOrDefault(p => p.Id == link.Id);
 		if (peer == null || !Code.Same(peer.Certificate, link.Remote))
 		{
 			// Nothing but a code helps now. A connection that only asked who is there ends.
-			if (way != null && way != "pair")
+			if (way != null)
 				link.Close();
+			else
+				link.Send("stranger");
 			return;
 		}
 		Trust(link, peer, there);
+	}
+
+	// It is asked again now and then: maybe it only was a mistake.
+	void Forget(Link link)
+	{
+		lock (gate)
+			foreach (var peer in Settings.Peers.Where(p => p.Id == link.Id && p.Certificate == link.Remote))
+			{
+				if (!peer.Forgotten)
+					Log.Write(peer.Name + " does not know this computer any more");
+				peer.Forgotten = true;
+				peer.AskAgain = DateTime.UtcNow.AddMinutes(1);
+			}
+		Changed();
 	}
 
 	void Trust(Link link, Peer peer, int there)
@@ -1605,6 +1653,7 @@ public class Service
 					return;
 				}
 			link.Trusted = true;
+			link.Since = DateTime.UtcNow;
 		}
 		Settings.Save();
 		Log.Write(link.Name + " is connected through " + link.Address);
@@ -1716,6 +1765,7 @@ public class Service
 			Settings.Peers.RemoveAll(p => p.Id == link.Id);
 			Settings.Peers.Add(peer = new Peer { Id = link.Id, Name = link.Name, Certificate = link.Remote });
 		}
+		Settings.Save();        // whatever becomes of this connection
 		Log.Write("paired with " + link.Name);
 		Trust(link, peer, Link.Port);
 	}
@@ -1730,7 +1780,20 @@ public class Service
 		}
 		Settings.Save();
 		foreach (var link in gone)
-			link.Close();
+		{
+			worker.Drop(link, null);
+			if (!link.Trusted)
+				continue;
+			// Tells the other one, which then hangs up.
+			link.Trusted = false;
+			link.Send("remove");
+			var last = link;
+			ThreadPool.QueueUserWorkItem(_ =>
+			{
+				Thread.Sleep(3000);
+				last.Close();
+			});
+		}
 		Changed();
 	}
 
@@ -1916,7 +1979,7 @@ public class Service
 				var row = new Row { Id = p.Id, Name = p.Name, Enabled = p.Enabled, Connected = link != null };
 				if (link == null)
 				{
-					row.State = "not reachable";
+					row.State = p.Forgotten ? "does not know this computer any more, connect again with a code" : "not reachable";
 					return row;
 				}
 				row.Address = link.Address;
@@ -1933,7 +1996,7 @@ public class Service
 	public List<Found> Strangers()
 	{
 		lock (gate)
-			return found.Values.Where(f => !Settings.Peers.Any(p => p.Id == f.Id)).OrderBy(f => f.Name).ToList();
+			return found.Values.Where(f => !Settings.Peers.Any(p => p.Id == f.Id && !p.Forgotten)).OrderBy(f => f.Name).ToList();
 	}
 
 	public string Scene
