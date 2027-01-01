@@ -10,6 +10,9 @@ static const float kInvPi = 0.31830988618379067154;
 static const float kTwoPi = 6.28318530717958647693;
 static const float kInfinity = 1e30;
 
+// For slab tests. Rays along an axis divide by zero, which not every driver takes for infinity.
+float3 inverseDirection(float3 d) { return 1.0 / select(abs(d) < 1e-20, float3(1e-20), d); }
+
 float square(float x) { return x * x; }
 float average(float4 v) { return dot(v, float4(0.25)); }
 float maxComponent(float4 v) { return max(max(v.x, v.y), max(v.z, v.w)); }

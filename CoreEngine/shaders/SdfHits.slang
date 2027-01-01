@@ -26,7 +26,7 @@ void sdfIntersection()
 	float3 origin = ObjectRayOrigin(), direction = ObjectRayDirection();
 	float size = length(direction);
 	direction /= size;
-	float3 inverse = 1.0 / direction;
+	float3 inverse = inverseDirection(direction);
 	float3 a = (bounds.lo - origin) * inverse, b = (bounds.hi - origin) * inverse;
 	float3 lo = min(a, b), hi = max(a, b);
 	float t = max(max(lo.x, lo.y), max(lo.z, RayTMin() * size));

@@ -242,6 +242,12 @@ void testVolume()
 		build(s, 0.0f, 1.2f);
 		s.settings(32, 32, 8);
 		expectNear("absorbing volume transmittance", mean(s.render(512), 1), std::exp(-1.2 * 0.5 * 2.0), 0.005);
+		// Rays exactly along an axis.
+		spkCamera camera = Scene::lookAt({ 0, 0, 5 }, { 0, 0, 0 }, 1);
+		camera.projection = SPK_ORTHOGRAPHIC;
+		camera.horizontalFov = 1.0f;
+		SPK_VERIFY(spkSetCamera(s.engine, &camera));
+		expectNear("seen along an axis", mean(s.render(512), 1), std::exp(-1.2 * 0.5 * 2.0), 0.005);
 	}
 	{
 		Scene s;

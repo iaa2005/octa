@@ -226,7 +226,7 @@ VolumeSpans collectVolumes(FrameRecord* frame, Ray ray, float tMax)
 	while (query.Proceed())
 	{
 		float3 o = query.CandidateObjectRayOrigin();
-		float3 inverse = 1.0 / query.CandidateObjectRayDirection();
+		float3 inverse = inverseDirection(query.CandidateObjectRayDirection());
 		float3 a = -o * inverse;
 		float3 b = (1.0 - o) * inverse;
 		float3 lo = min(a, b);

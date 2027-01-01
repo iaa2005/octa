@@ -20,7 +20,8 @@ inline maxon::Result<void> Check(spkResult result)
 inline Filename GetUserPath(const Char* name, const Char* nameInPreferences)
 {
 	const Filename folder = GeGetPluginPath() + Filename("user"_s);
-	return GeFExist(folder, true) ? folder + Filename(maxon::String(name)) : GeGetC4DPath(C4D_PATH_PREFS) + Filename(maxon::String(nameInPreferences));
+	// Without a look at the attributes: GeFExist() does not take a link for a folder.
+	return GeFExist(folder + Filename("library"_s), true) ? folder + Filename(maxon::String(name)) : GeGetC4DPath(C4D_PATH_PREFS) + Filename(maxon::String(nameInPreferences));
 }
 
 inline Bool GetData(const BaseList2D* node, Int32 id, GeData& data)

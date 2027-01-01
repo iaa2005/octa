@@ -988,7 +988,7 @@ void Window::panel(float left, float height)
 	const D2D1_RECT_F a = arrowArea();
 	fill(a, hit(a) && dragging_ == 0 ? kEdge : kInk);
 	brush_->SetColor(kPaper);
-	const float middle = 0.5f * (a.left + a.right), centre = 0.5f * (a.top + a.bottom), way = hidden_ ? 3.0f : -3.0f;
+	const float middle = 0.5f * (a.left + a.right), centre = 0.5f * (a.top + a.bottom), way = hidden_ ? -3.0f : 3.0f;
 	target_->DrawLine({ middle - way, centre - 6 }, { middle + way, centre }, brush_, 1.6f);
 	target_->DrawLine({ middle + way, centre }, { middle - way, centre + 6 }, brush_, 1.6f);
 	if (hidden_)

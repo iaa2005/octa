@@ -128,6 +128,7 @@ Tested on AMD Radeon 780M and Intel Arc (Core Ultra 7 155H, driver 101.8826). Wh
 
 - No pointer moved to the slots of one pixel (`frame.deep + offset`): its compiler crashes. Indices work.
 - No any-hit program that notes something and then rejects the hit: the notes are lost. Volumes are collected with a ray query.
+- No division by zero where infinity is meant: rays exactly along an axis missed the bounds of volumes, see `inverseDirection()`.
 - Patience: it compiles the full path tracer for three to four minutes, once per version. The result is kept in the pipeline cache. Scenes that only need shadow catchers and softened caustics, as in KOMPAS-3D, take a lighter one that is ready in 73 seconds.
 
 ## Octane data in .c4d files
