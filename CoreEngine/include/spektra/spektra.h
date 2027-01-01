@@ -645,6 +645,7 @@ typedef struct spkPostSettings
 	float saturateToWhite;          /* 0..1: strong light loses its colour */
 	float veil;                     /* 0..1: share of the light of the whole picture that lies over every part of it */
 	float glow;                     /* 0..1: light brighter than white by far adds this much of itself at every scale */
+	uint32_t linearResponse;        /* with no film, filmGamma alone defines the values shown on an sRGB screen */
 } spkPostSettings;
 
 typedef struct spkStats

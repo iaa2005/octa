@@ -195,6 +195,16 @@ void testImager()
 	settings.gamma = 2;
 	expectNear("gamma", process(s, settings)[center + 1], std::sqrt(plain[center + 1]), 1e-3);
 	reset();
+	settings.linearResponse = 1;
+	settings.filmGamma = 2.2f;
+	for (float screen : { 0.03f, 0.2f, 0.75f })
+	{
+		settings.exposure = std::pow(screen, 2.2f) / plain[center + 1];
+		const double linear = process(s, settings)[center + 1];
+		const double display = linear <= 0.0031308 ? 12.92 * linear : 1.055 * std::pow(linear, 1.0 / 2.4) - 0.055;
+		expectNear("linear response uses only the requested display gamma", display, screen, 1e-4);
+	}
+	reset();
 	// A LUT that swaps red and blue.
 	const uint32_t n = 9;
 	std::vector<float> lut;

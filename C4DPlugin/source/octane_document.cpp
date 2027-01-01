@@ -1050,9 +1050,10 @@ void ReadImager(const BaseContainer& data, const ImagerIds& id, spkPostSettings&
 	Int32 film = data.GetInt32(id.film);
 	if (film < 5000)
 		film += 5000;
-	// Without a film: values for a screen made by the gamma alone, or by sRGB and the gamma.
-	if (film >= 5400)
-		post.gamma = float(film == 5400 ? gamma / 2.2 : gamma);
+	// Linear specifies the display power law itself. sRGB has a linear toe and cannot be undone by dividing gamma by 2.2.
+	post.linearResponse = film == 5400 ? 1u : 0u;
+	if (film > 5400)
+		post.gamma = float(gamma);
 	post.film = GetFilm(film);
 }
 

@@ -567,7 +567,7 @@ struct PostConstants
 	float filmExposure;
 	float veilStrength;
 	uint filmGammaFirst;
-	float pad0;
+	uint linearResponse;
 	float4 filmCurve[6];            // brightness at (i / 20)^2, i = 0..20
 };
 

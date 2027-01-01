@@ -284,15 +284,20 @@ struct Pass
 			float peak = max(max(c.x, c.y), c.z), l = luminance(c);
 			c = lerp(c, float3(max(l, 0.0)), k.saturateToWhite * smoothstep(0.5, 4.0, peak));
 		}
-		if (k.filmStock != 0u)
+		if (k.filmStock != 0u || k.linearResponse != 0u)
 		{
 			// The curve gives what the screen shows; the output is linear, so the view transform is undone.
-			c *= k.filmExposure;
-			if (k.filmGammaFirst != 0u)
+			if (k.filmStock == 0u)
 				c = pow(max(c, 0.0), 1.0 / k.filmGamma);
-			c = float3(filmCurve(c.x), filmCurve(c.y), filmCurve(c.z));
-			if (k.filmGammaFirst == 0u)
-				c = pow(c, 1.0 / k.filmGamma);
+			else
+			{
+				c *= k.filmExposure;
+				if (k.filmGammaFirst != 0u)
+					c = pow(max(c, 0.0), 1.0 / k.filmGamma);
+				c = float3(filmCurve(c.x), filmCurve(c.y), filmCurve(c.z));
+				if (k.filmGammaFirst == 0u)
+					c = pow(c, 1.0 / k.filmGamma);
+			}
 			c = select(c <= 0.04045, c / 12.92, pow((c + 0.055) / 1.055, 2.4));
 		}
 		if (k.contrast != 1.0)

@@ -303,6 +303,7 @@ void PostProcessor::run(const PostInput& input, const LiveFilm* live, uint32_t w
 	imager.filmExposure = std::max(settings.filmExposure, 0.0f);
 	imager.filmGamma = std::max(settings.filmGamma, 0.01f);
 	imager.filmGammaFirst = settings.filmGammaFirst;
+	imager.linearResponse = settings.linearResponse;
 	imager.saturateToWhite = std::clamp(settings.saturateToWhite, 0.0f, 1.0f);
 	imager.vignetting = std::clamp(settings.vignetting, 0.0f, 1.0f);
 	if (settings.lut && settings.lutSize > 1)
