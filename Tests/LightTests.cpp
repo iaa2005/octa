@@ -373,6 +373,30 @@ void testLayers()
 	expect(maxDifference(s.read(SPK_IMAGE_BEAUTY), beauty) == 0, "picking leaves the picture alone", 0, 0);
 }
 
+void testAutoFocus()
+{
+	Scene s;
+	s.add(s.mesh(makeQuad({ -0.5f, -0.5f, 0 }, { 1, 0, 0 }, { 0, 1, 0 })), s.material(makeMaterial(0, 0, 0)));
+	s.commit();
+	s.environment(1, 1, 1);
+	s.settings(32, 32, 1, 5);
+	spkCamera camera = Scene::lookAt({ 0, 0, 4 }, { 0, 0, 0 }, 40);
+	camera.lensRadius = 0.3f;
+	auto picture = [&](float distance, bool automatic) {
+		camera.focusDistance = distance;
+		camera.autoFocus = automatic;
+		SPK_VERIFY(spkSetCamera(s.engine, &camera));
+		return s.render(32);
+	};
+	const auto sharp = picture(4, false);
+	const auto blurred = picture(2, false);
+	expect(maxDifference(sharp, blurred) > 0.1, "manual focus changes the silhouette", maxDifference(sharp, blurred), 0.1);
+	expectNear("centre hit sets the focal plane", maxDifference(sharp, picture(2, true)), 0.0, 1e-5);
+	camera.shift[0] = 0.6f;
+	const auto missed = picture(2, false);
+	expectNear("centre miss keeps manual focus", maxDifference(missed, picture(2, true)), 0.0, 1e-5);
+}
+
 void testRegionAndClay()
 {
 	Scene s;
@@ -425,5 +449,6 @@ void testRegionAndClay()
 void addLightTests(TestList& tests)
 {
 	tests.insert(tests.end(), { { "punctual", testPunctualLights }, { "ies", testIes }, { "daylight", testDaylight },
-		{ "motion", testMotionBlur }, { "black body", testBlackBody }, { "aov", testLayers }, { "region", testRegionAndClay } });
+		{ "motion", testMotionBlur }, { "black body", testBlackBody }, { "aov", testLayers }, { "region", testRegionAndClay },
+		{ "autofocus", testAutoFocus } });
 }

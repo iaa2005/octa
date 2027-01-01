@@ -455,6 +455,7 @@ typedef struct spkCamera
 	float shift[2];                 /* film offset in half frames */
 	uint32_t apertureTexture;       /* bokeh picture, or SPK_NONE */
 	float distortion;               /* radial lens distortion */
+	uint32_t autoFocus;             /* focus on the centre of the frame, using focusDistance on a miss */
 } spkCamera;
 
 typedef struct spkEnvironment

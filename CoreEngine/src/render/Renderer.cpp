@@ -151,6 +151,12 @@ gpu::MaterialRecord toRecord(const spkMaterial& m)
 	return r;
 }
 
+float focusDepth(const gpu::CameraRecord& camera, const gpu::PickResult& hit)
+{
+	return (hit.position.x - camera.position.x) * camera.forward.x + (hit.position.y - camera.position.y) * camera.forward.y
+		+ (hit.position.z - camera.position.z) * camera.forward.z;
+}
+
 gpu::CameraRecord toRecord(const spkCamera& c)
 {
 	requireFinite(c.position, 12, "the camera is not finite");
@@ -1046,6 +1052,7 @@ void Renderer::setCamera(const spkCamera& c)
 	std::lock_guard lock(mutex_);
 	require(c.apertureTexture == SPK_NONE || textures_.count(c.apertureTexture) != 0, "the camera uses an unknown texture");
 	frame_.camera = record;
+	autoFocusFallback_ = c.autoFocus && record.lensRadius > 0.0f ? record.focusDistance : 0.0f;
 	cameraKeys_.clear();
 	hasCamera_ = restart_ = true;
 }
@@ -1726,6 +1733,17 @@ void Renderer::prepare()
 	frame_.selectPunctual = frame_.punctualCount > 0 ? 1.0f / kinds : 0.0f;
 	frame_.selectEnvironment = frame_.environmentWidth > 0 ? 1.0f / kinds : 0.0f;
 	frame_.photonRadius = photonRadius_ > 0.0f ? photonRadius_ : std::max(0.01f * frame_.casterRadius, 1e-6f);
+	if (autoFocusFallback_ > 0.0f)
+	{
+		// The centre ray needs the current acceleration structure, including object motion and displacement.
+		auto& c = frame_.camera;
+		backends_[0]->beginAccumulation(frame_, cameraKeys_);
+		const auto hit = backends_[0]->pick(frame_.width / 2, frame_.height / 2);
+		const float depth = hit.distance >= 0.0f ? focusDepth(c, hit) : 0.0f;
+		c.focusDistance = depth > 0.0f ? depth : autoFocusFallback_;
+		for (auto& key : cameraKeys_)
+			key.focusDistance = c.focusDistance;
+	}
 	forEachBackend([&](RenderBackend& backend) { backend.beginAccumulation(frame_, cameraKeys_); });
 	samples_ = 0;
 	filmSamples_ = 0;
@@ -1950,9 +1968,7 @@ spkPick Renderer::pick(uint32_t x, uint32_t y)
 	pick.position[1] = result.position.y;
 	pick.position[2] = result.position.z;
 	pick.distance = result.distance;
-	const gpu::CameraRecord& c = frame_.camera;
-	pick.focusDistance = (result.position.x - c.position.x) * c.forward.x + (result.position.y - c.position.y) * c.forward.y
-		+ (result.position.z - c.position.z) * c.forward.z;
+	pick.focusDistance = focusDepth(frame_.camera, result);
 	pick.objectId = result.objectId;
 	pick.material = result.material;
 	pick.primitive = result.primitive;

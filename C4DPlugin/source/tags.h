@@ -28,6 +28,7 @@ void ReadObjectTag(BaseObject* op, ObjectOptions& options);
 struct CameraOptions
 {
 	Bool depthOfField = false;
+	Bool autoFocus = false;
 	Float fStop = 2.8;
 	Float lensRadius = 0.0;         // scene units; replaces the f-stop
 	Int32 blades = 0;

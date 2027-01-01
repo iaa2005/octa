@@ -1766,6 +1766,7 @@ maxon::Result<spkCamera> SceneSync::ReadCamera(BaseObject* camera)
 		c.bladeCount = UInt32(maxon::Max(_cameraOptions.blades, Int32(0)));
 		c.bladeRotation = float(_cameraOptions.bladeRotation);
 		c.apertureAspect = float(_cameraOptions.apertureAspect);
+		c.autoFocus = _cameraOptions.autoFocus ? 1u : 0u;
 		c.apertureTexture = _materials.GetPicture(_cameraOptions.apertureImage, true, SPK_WRAP_BLACK) iferr_return;
 	}
 	c.distortion = float(_cameraOptions.distortion);

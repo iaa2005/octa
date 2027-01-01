@@ -142,6 +142,7 @@ private:
 	spkDenoiser denoiserUsed_ = SPK_DENOISER_NONE;
 	uint64_t visibleTriangles_ = 0;
 	bool hasCamera_ = false;
+	float autoFocusFallback_ = 0.0f;
 	bool tablesDirty_ = true;
 	bool restart_ = true;
 	bool partial_ = false;                  // a cancelled sample waits for its other half

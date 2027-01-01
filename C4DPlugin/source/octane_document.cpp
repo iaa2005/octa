@@ -1092,6 +1092,7 @@ void ReadOctaneCamera(BaseObject* camera, CameraOptions& options)
 		return;
 	options.lensRadius = maxon::Max(data->GetFloat(1412), 0.0);
 	options.depthOfField = options.lensRadius > 0.0;
+	options.autoFocus = data->GetBool(1419);
 	options.apertureAspect = maxon::Max(data->GetFloat(1459, 1.0), 0.01);
 }
 
