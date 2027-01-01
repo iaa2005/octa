@@ -68,6 +68,10 @@ void WriteLog(const maxon::String& text)
 void InitRenderSettings(BaseContainer& data)
 {
 	const RenderOptions defaults;
+	data.SetBool(VP_SPEKTRA_LOOK, false);
+	data.SetFloat(VP_SPEKTRA_LOOK_EV, 0.0);
+	data.SetFloat(VP_SPEKTRA_LOOK_CONTRAST, 1.0);
+	data.SetVector(VP_SPEKTRA_LOOK_TINT, Vector(1.0));
 	data.SetInt32(VP_SPEKTRA_SAMPLES, defaults.samples);
 	data.SetBool(VP_SPEKTRA_OCTANE_KERNEL, defaults.octaneKernel);
 	data.SetInt32(VP_SPEKTRA_DEPTH, defaults.depth);
@@ -181,6 +185,10 @@ RenderOptions ReadRenderOptions(const BaseContainer& data, const BaseDocument* d
 	o.sync.sunPower = data.GetFloat(VP_SPEKTRA_SUN_POWER, o.sync.sunPower);
 	o.sync.lightPower = data.GetFloat(VP_SPEKTRA_LIGHT_POWER, o.sync.lightPower);
 	o.sync.shutter = data.GetBool(VP_SPEKTRA_MOTION_BLUR, false) ? data.GetFloat(VP_SPEKTRA_SHUTTER, 0.5) : 0.0;
+	o.sync.look = data.GetBool(VP_SPEKTRA_LOOK);
+	o.sync.lookEV = data.GetFloat(VP_SPEKTRA_LOOK_EV, 0.0);
+	o.sync.lookContrast = data.GetFloat(VP_SPEKTRA_LOOK_CONTRAST, 1.0);
+	o.sync.lookTint = data.GetVector(VP_SPEKTRA_LOOK_TINT, Vector(1.0));
 	o.sync.motionKeys = data.GetInt32(VP_SPEKTRA_MOTION_KEYS, o.sync.motionKeys);
 	o.sync.cameraLayer = data.GetInt32(VP_SPEKTRA_LAYER, 0);
 	o.sync.hairDetail = data.GetFloat(VP_SPEKTRA_HAIR_DETAIL, 1.0);

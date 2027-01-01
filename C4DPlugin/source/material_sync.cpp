@@ -733,7 +733,7 @@ maxon::Result<void> MaterialSync::LoadShaderHeights(BaseShader* shader, Displace
 	if (shader->IsInstanceOf(Xbitmap))
 		return LoadHeights(GetFilename(shader, BITMAPSHADER_FILENAME), target);
 	// The height field must resolve the mesh even when an ordinary colour bake would be smaller.
-	const Int32 size = Int32(maxon::ClampValue(target.values.levelOfDetail, UInt32(kBakeSize), UInt32(2048)));
+	const Int32 size = Int32(maxon::ClampValue(target.values.levelOfDetail, UInt32(kBakeSize), UInt32(4096)));
 	UInt64 key = Combine(HashBytes(&shader, SIZEOF(shader), 23), UInt64(size));
 	key = Combine(key, UInt64(shader->GetDirty(DIRTYFLAGS::ALL)));
 	key = Combine(key, UInt64(shader->GetHDirty(HDIRTYFLAGS::ALL)));

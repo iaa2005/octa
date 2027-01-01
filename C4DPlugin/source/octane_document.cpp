@@ -184,12 +184,12 @@ public:
 		for (const auto& relief : { maxon::Pair<Channel, spkPin>(kBumpChannel, SPK_PIN_BUMP), maxon::Pair<Channel, spkPin>(kNormalChannel, SPK_PIN_NORMAL) })
 			if (BaseShader* shader = data.GetBool(relief.first.use, true) ? Link(data, relief.first.texture) : nullptr)
 			{
-				const Bool normal = relief.second == SPK_PIN_NORMAL && shader->GetType() == OCT_IMAGE;
+				const Bool normal = relief.second == SPK_PIN_NORMAL;
 				_plain = normal;
 				_relief = !normal;
 				UInt32 node = Texture(shader, true, 0) iferr_return;
 				_plain = _relief = false;
-				const Float strength = normal ? maxon::ClampValue(shader->GetDataInstanceRef().GetFloat(1109, 1.0), 0.0, 1.0) : 1.0;
+				const Float strength = normal && shader->GetType() == OCT_IMAGE ? maxon::ClampValue(shader->GetDataInstanceRef().GetFloat(1109, 1.0), 0.0, 1.0) : 1.0;
 				if (strength < 1.0)
 				{
 					// Not in the scale of the material, which a bump map would share.
@@ -199,7 +199,7 @@ public:
 					_build.Connect(node, weak, 2);
 					node = weak;
 				}
-				if (relief.second == SPK_PIN_BUMP && shader->GetType() != OCT_IMAGE)
+				if (relief.second == SPK_PIN_BUMP && shader->GetType() != OCT_IMAGE && shader->GetType() != Xbitmap)
 				{
 					const UInt32 flat = _build.Add(SPK_NODE_MULTIPLY) iferr_return;
 					_build.Connect(node, flat, 0);
@@ -346,6 +346,13 @@ private:
 		if (shader && !plain)
 		{
 			const UInt32 node = Texture(shader, !color, 0) iferr_return;
+			if (pin == SPK_PIN_FILM_THICKNESS)
+			{
+				const UInt32 nm = _build.Add(SPK_NODE_MULTIPLY) iferr_return;
+				_build.Connect(node, nm, 0);
+				_build.SetInput(nm, 1, 1000.0); // micrometres to nanometres
+				return _build.Link(pin, nm);
+			}
 			return _build.Link(pin, node);
 		}
 		// A black colour leaves it to the number. A channel that is switched off takes nothing away from glass and hides nothing.
@@ -360,7 +367,7 @@ private:
 			case SPK_PIN_SPECULAR: StorePositive(value, 1.0, m.specular); break;
 			case SPK_PIN_ROUGHNESS: m.roughness = float(maxon::Clamp01(value.GetAverage())); break;
 			case SPK_PIN_TRANSMISSION: m.transmission = float(maxon::Clamp01(value.GetAverage())); break;
-			case SPK_PIN_FILM_THICKNESS: m.filmThickness = float(maxon::Max(value.GetAverage(), 0.0)); break;
+			case SPK_PIN_FILM_THICKNESS: m.filmThickness = float(1000.0 * maxon::Max(value.GetAverage(), 0.0)); break;
 			case SPK_PIN_OPACITY: m.opacity = float(maxon::Clamp01(value.GetAverage())); break;
 			default: break;
 		}
@@ -479,6 +486,21 @@ private:
 		scaleOffset[3] = float((ov + p.moveV) / p.scaleV);
 	}
 
+	// TextureProjection.h: 2 is mesh UV, 0 box, 1 cylinder, 3 perspective, 4 sphere, 5 XYZ.
+	void Project(const BaseShader* projection, UInt32 node, Int32 slot)
+	{
+		if (!projection || projection->GetType() != OCT_PROJECTION)
+			return;
+		const BaseContainer& q = projection->GetDataInstanceRef();
+		const Int32 type = q.GetInt32(1360);
+		if (type == 2 || type < 0 || type > 6)
+			return;
+		const Bool locked = q.GetBool(1389);
+		const Float x = Abs(q.GetFloat(1372, 1.0));
+		_build.Assign(node, slot, x, locked ? x : Abs(q.GetFloat(1373, 1.0)), locked ? x : Abs(q.GetFloat(1374, 1.0)), Float(type + 1));
+		_build.Assign(node, slot + 1, q.GetFloat(1375), q.GetFloat(1376), q.GetFloat(1377), Float(q.GetInt32(1361, 1)));
+	}
+
 	Filename GetPictureName(const BaseContainer& data) const
 	{
 		// The path of the author's computer is of no use, the name next to the document usually is.
@@ -571,7 +593,7 @@ private:
 				const Bool own = shader->GetType() == Xbitmap;
 				// Any gamma but the usual one is applied to the values as they are in the file.
 				// Directions are not colours: their gamma does not matter and their power is a strength.
-				const Float gamma = own ? 2.2 : _plain ? 1.0 : maxon::Max(data.GetFloat(1102, 2.2), 0.01);
+				const Float gamma = _plain ? 1.0 : own ? 2.2 : maxon::Max(data.GetFloat(1102, 2.2), 0.01);
 				const Bool usual = Abs(gamma - 2.2) < 0.05, linear = !usual;
 				const UInt32 picture = _sync.GetPicture(own ? GetFilename(shader, BITMAPSHADER_FILENAME) : GetPictureName(data), isData && (own || linear) ? true : linear, SPK_WRAP_REPEAT) iferr_return;
 				if (picture == SPK_NONE)
@@ -580,20 +602,14 @@ private:
 				const BaseShader* projection = own ? nullptr : Link(data, 1111);
 				const Placement place = GetPlacement(data, 1110);
 				UInt32 node = SPK_NONE;
-				if (projection && projection->GetType() == OCT_PROJECTION && projection->GetDataInstanceRef().GetInt32(1360) == 2)
-				{
-					node = _build.Add(SPK_NODE_TRIPLANAR) iferr_return;
-					// One tile is a metre.
-					_build.SetInput(node, 1, 0.01 / place.scaleU);
-				}
-				else
 				{
 					node = _build.Add(SPK_NODE_IMAGE) iferr_return;
 					Place(place, _build.nodes[node].inputs[1].value);
 					// Average the shaded samples, not the directions or gamma-encoded values.
-					const Bool perRay = !own && (_plain || (!usual && Abs(gamma - 1.0) >= 1e-3));
+					const Bool perRay = _plain || (!usual && Abs(gamma - 1.0) >= 1e-3);
 					_build.Assign(node, 2, place.turn, perRay ? 1.0 : 0.0, 0.0, 0.0);
 				}
+				Project(projection, node, 3);
 				_build.nodes[node].texture = picture;
 				if (usual || Abs(gamma - 1.0) < 1e-3)
 				{
@@ -721,14 +737,9 @@ private:
 				const BaseShader* projection = Link(data, marble ? 1135 : turbulence ? 1231 : 1224);
 				// The coordinates of the mesh, or else those of space.
 				const Bool placed = projection && projection->GetType() == OCT_PROJECTION, solid = placed && projection->GetDataInstanceRef().GetInt32(1360) != 2;
-				Vector size(place.scaleU, place.scaleV, place.scaleU);
-				if (placed)
-				{
-					const BaseContainer& q = projection->GetDataInstanceRef();
-					const Bool even = q.GetBool(1389);
-					const Vector s(maxon::Max(Abs(q.GetFloat(1372, 1.0)), 1e-4), maxon::Max(Abs(q.GetFloat(1373, 1.0)), 1e-4), maxon::Max(Abs(q.GetFloat(1374, 1.0)), 1e-4));
-					size = Vector(size.x * s.x, size.y * (even ? s.x : s.y), size.z * (even ? s.x : s.z)) * (solid ? 100.0 : 1.0);   // one unit is a metre
-				}
+				float uv[4];
+				Place(place, uv);
+				Vector size(1.0 / uv[0], 1.0 / uv[1], place.scaleU);
 				// Measured on finished water: on the coordinates of a mesh the waves of this node are short and steep.
 				const Bool waves = turbulence && !placed;
 				if (waves)
@@ -742,7 +753,10 @@ private:
 				_build.SetInput(node, 1, Float(octaves));
 				_build.SetInput(node, 2, marble ? 1.99 : 2.0);
 				_build.SetInput(node, 3, gain);
-				_build.SetInput(node, 4, Vector(0.0, marble ? data.GetFloat(1132) : 0.0, 0.0));
+				_build.Assign(node, 4, uv[2], uv[3] + (marble ? data.GetFloat(1132) : 0.0), 0.0, 0.0);
+				if (!solid)
+					_build.Assign(node, 7, place.turn, 0.0, 0.0, 0.0);
+				Project(projection, node, 6);
 				if (marble)
 					_build.SetInput(node, 5, data.GetFloat(1134, 0.2));
 				const Bool plain = marble || turbulence;
@@ -764,7 +778,22 @@ private:
 				const Float contrast = plain ? 1.0 : 1.0 + maxon::Max(data.GetFloat(1232), 0.0);
 				if (contrast != 1.0 && !_relief)
 				{
-					source = Contrast(source, contrast) iferr_return;
+					// Approximation: a symmetric sigmoid with unit endpoints and
+					// growing midtone slope. A hard clamp makes roughness binary.
+					const UInt32 curve = _build.Add(SPK_NODE_GRADIENT) iferr_return;
+					constexpr Int32 intervals = 64;
+					for (Int32 i = 0; i <= intervals; ++i)
+					{
+						const Float x = Float(i) / intervals, t = 2.0 * x - 1.0;
+						const Float y = 0.5 + 0.5 * t * Sqrt(contrast / (1.0 + (contrast - 1.0) * t * t));
+						for (Float v : { x, y, y, y })
+						{
+							_build.stops[curve].Append(float(v)) iferr_return;
+						}
+					}
+					_build.nodes[curve].stopCount = intervals + 1;
+					_build.Connect(source, curve, 0);
+					source = curve;
 				}
 				const UInt32 corrected = Correct(source, data.GetFloat(marble ? 1131 : turbulence ? 1232 : 1228, 1.0), marble ? 1.0 : data.GetFloat(turbulence ? 1239 : 1231, 1.0), 1.0,
 					!marble && data.GetBool(turbulence ? 1238 : 1227)) iferr_return;

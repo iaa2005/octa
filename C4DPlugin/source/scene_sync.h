@@ -27,6 +27,9 @@ struct SyncOptions
 	Vector sunDirection = Vector(0.4, 0.7, -0.5);      // used unless the scene has an infinite light
 	Float sunPower = 1.0;
 	Float lightPower = 10.0;
+	Bool look = false;
+	Float lookEV = 0.0, lookContrast = 1.0;
+	Vector lookTint = Vector(1.0);
 	Int32 cameraLayer = 0;          // 0: all render layers are visible
 	Float shutter = 0.0;            // in frames; 0 disables motion blur
 	Int32 motionKeys = 3;
@@ -157,6 +160,7 @@ private:
 	UInt32 GetLightId(const BaseObject* light, const Context& context) const;
 	UInt32 GetExcludedLights(const Context& context) const;
 	maxon::Result<void> Walk(BaseObject* first, const Context& parent, Bool siblings);
+	maxon::Result<void> AddScatter(BaseObject* op, const Context& context);
 	maxon::Result<void> AddInstances(BaseObject* op, const Context& context);
 	maxon::Result<void> AddPolygons(PolygonObject* op, const Context& context);
 	struct PolygonData

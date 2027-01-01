@@ -67,11 +67,38 @@ float noiseValue(uint kind, float3 p, float octaves, float lacunarity, float gai
 	return saturate(kind == 1u ? 0.5 + 0.5 * sum : sum);
 }
 
+// Projection type + 1 in w (zero keeps the native node coordinates).
+// Projection scale is in metres. Transform the projected coordinates separately.
+float3 projectPoint(GraphContext c, float4 projection, float4 origin)
+{
+	float3 p = origin.w == 0.0 ? c.position : origin.w == 1.0 ? c.objectPosition : c.normal;
+	p = (p * (origin.w == 2.0 ? 1.0 : 0.01) - origin.xyz) / max(projection.xyz, 1e-6);
+	if (projection.w == 1.0 || projection.w == 7.0)
+	{
+		float3 n = abs(origin.w == 1.0 ? cross(c.objectTangent, c.objectBitangent) : c.normal);
+		return float3(n.x > max(n.y, n.z) ? p.zy : n.y > n.z ? p.xz : p.xy, 0.0);
+	}
+	if (projection.w == 2.0 || projection.w == 5.0)
+	{
+		float u = atan2(p.x, p.z + 1e-12) / (2.0 * kPi) + 0.5;
+		float v = projection.w == 2.0 ? p.y : acos(clamp(p.y / max(length(p), 1e-9), -1.0, 1.0)) / kPi;
+		return float3(u, v, 0.0);
+	}
+	if (projection.w == 4.0)
+		return float3(p.xy / max(abs(p.z), 1e-5), 0.0);
+	return p;
+}
+
 // space: 0 object position, 1 world position, 2 uv.
 float4 nodeNoise(GraphContext c, uint kind, uint space, float4 scale, float4 octaves, float4 lacunarity, float4 gain, float4 offset,
-	float4 variation)
+	float4 variation, float4 projection, float4 origin)
 {
-	float3 p = space == 0u ? c.objectPosition : space == 1u ? c.position : float3(c.uv, 0.0);
+	float3 p = projection.w > 0.0 ? projectPoint(c, projection, origin) : space == 0u ? c.objectPosition : space == 1u ? c.position : float3(c.uv, 0.0);
+	if (space == 2u && projection.w == 0.0 && origin.x != 0.0)
+	{
+		float s = sin(origin.x), k = cos(origin.x);
+		p.xy = float2(k * p.x - s * p.y, s * p.x + k * p.y);
+	}
 	if (kind == 5u)
 	{
 		// Layers along y that a fractal sum bends (Pharr et al., Physically Based Rendering).
@@ -90,18 +117,18 @@ float4 nodeNoise(GraphContext c, uint kind, uint space, float4 scale, float4 oct
 	return float4(noiseValue(kind, p * scale.xyz + offset.xyz, octaves.x, lacunarity.x, gain.x));
 }
 
-float4 nodeImage(GraphContext c, uint texture, float4 multiplier, float4 scaleOffset, float4 rotation, bool invert)
+float4 nodeImage(GraphContext c, uint texture, float4 multiplier, float4 scaleOffset, float4 rotation, float4 projection, float4 origin, bool invert)
 {
 	if (texture == kInvalidIndex)
 		return multiplier;
 	float s = sin(rotation.x), k = cos(rotation.x);
-	float2 centered = c.uv - 0.5;
+	float2 centered = projection.w > 0.0 ? projectPoint(c, projection, origin).xy : c.uv - 0.5;
 	float2 uv = float2(k * centered.x - s * centered.y, s * centered.x + k * centered.y) * scaleOffset.xy + 0.5 + scaleOffset.zw;
 	float2 dx = float2(k * c.dx.x - s * c.dx.y, s * c.dx.x + k * c.dx.y) * scaleOffset.xy;
 	float2 dy = float2(k * c.dy.x - s * c.dy.y, s * c.dy.x + k * c.dy.y) * scaleOffset.xy;
 	// A scalar angle can be splatted. An explicit (angle, 1, 0, 0) asks for
 	// bilinear sampling per ray before a nonlinear operation such as normal mapping.
-	bool perRay = rotation.y == 1.0 && rotation.z == 0.0;
+	bool perRay = projection.w > 0.0 || (rotation.y == 1.0 && rotation.z == 0.0);
 	float4 value = perRay ? sampleTextureTop(texture, uv) : sampleTexture(texture, uv, dx, dy);
 	if (invert)
 		value.xyz = 1.0 - value.xyz;

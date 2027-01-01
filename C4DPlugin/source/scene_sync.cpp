@@ -358,6 +358,14 @@ maxon::Result<void> SceneSync::Walk(BaseObject* first, const Context& parent, Bo
 				Walk(cache, inner, true) iferr_return;
 			}
 		}
+		else if (op->GetType() == 1035961 && op->GetDataInstanceRef().GetInt32(10002) == 1)
+		{
+			if (context.visible)
+			{
+				AddScatter(op, context) iferr_return;
+			}
+			continue; // the children are prototypes
+		}
 		else if (op->IsInstanceOf(Oinstance) && GetInt(op, INSTANCEOBJECT_RENDERINSTANCE_MODE, INSTANCEOBJECT_RENDERINSTANCE_MODE_NONE)
 			!= INSTANCEOBJECT_RENDERINSTANCE_MODE_NONE)
 		{
@@ -531,6 +539,172 @@ maxon::Result<void> SceneSync::AddInstance(UInt32 geometry, const Matrix& m, UIn
 	instance.lightId = context.lightId != SPK_NONE ? context.lightId : UInt32(context.options.lightId - 1);
 	_instances.Append(instance) iferr_return;
 	_instanceNames.Append(context.name) iferr_return;
+	return maxon::OK;
+}
+
+// Surface distribution (ScatterObject.h). Pick a triangle by world area and
+// sample it uniformly. Child geometry is shared just as for multi-instances.
+maxon::Result<void> SceneSync::AddScatter(BaseObject* op, const Context& context)
+{
+	iferr_scope;
+	const BaseContainer& data = op->GetDataInstanceRef();
+	BaseObject* surface = static_cast<BaseObject*>(data.GetLink(10000, _doc, Obase));
+	if (!surface || !op->GetDown() || data.GetInt32(10002) != 1)
+		return maxon::OK;
+	for (Int32 i = 0; i < kMaxHierarchyDepth && surface; ++i)
+	{
+		if (surface->GetDeformCache())
+			surface = surface->GetDeformCache();
+		else if (surface->IsInstanceOf(Opolygon))
+			break;
+		else
+			surface = surface->GetCache();
+	}
+	if (!surface || !surface->IsInstanceOf(Opolygon))
+		return maxon::OK;
+
+	const auto* mesh = ToPoly(surface);
+	const auto* points = mesh->GetPointR();
+	const auto* faces = mesh->GetPolygonR();
+	const Matrix world = surface->GetMg();
+	Vector up = data.GetVector(10049, Vector(0, 1, 0));
+	up = up.IsZero() ? Vector(0, 1, 0) : !up;
+	const Float low = data.GetFloat(10011), high = data.GetFloat(10012, PI2);
+	struct Face { Vector a, ab, ac, normal; Float end; Int32 polygon, corner; };
+	maxon::BaseArray<Face> triangles;
+	Float total = 0.0;
+	for (Int32 i = 0; i < mesh->GetPolygonCount(); ++i)
+	{
+		const CPolygon& f = faces[i];
+		const Int32 ids[] = { f.a, f.b, f.c, f.d };
+		const Vector a = world * points[f.a];
+		for (Int32 j = 1; j <= (f.c == f.d ? 1 : 2); ++j)
+		{
+			const Vector ab = world * points[ids[j]] - a, ac = world * points[ids[j + 1]] - a;
+			const Vector n = Cross(ab, ac);
+			const Float area = n.GetLength();
+			if (area <= 1e-12)
+				continue;
+			const Float angle = ACos(ClampValue(Dot(n / area, up), -1.0, 1.0));
+			if (angle < low || angle > high)
+				continue;
+			total += area;
+			triangles.Append(Face{ a, ab, ac, n / area, total, i, j }) iferr_return;
+		}
+	}
+	if (triangles.IsEmpty())
+		return maxon::OK;
+
+	struct Prototype
+	{
+		BaseObject* child;
+		Int first = -1;
+	};
+	maxon::BaseArray<Prototype> children;
+	for (BaseObject* child = op->GetDown(); child; child = child->GetNext())
+	{
+		children.Append(Prototype{ child }) iferr_return;
+	}
+	const Int32 count = data.GetInt32(10004);
+	const Float align = Clamp01(data.GetFloat(10010)), separation = data.GetFloat(10041);
+	const Vector offset = data.GetVector(10043), scale = data.GetVector(10023, Vector(1.0));
+	const Matrix local = HPBToMatrix(data.GetVector(10028), ROTATIONORDER::HPB) * MatrixScale(scale);
+	UInt32 seed = UInt32(Int64(data.GetFloat(10019)));
+	auto sample = [&]() {
+		seed = seed * 1664525u + 1013904223u;
+		return Float(seed) / 4294967296.0;
+	};
+	const UVWTag* uvw = static_cast<const UVWTag*>(mesh->GetTag(Tuvw));
+	BaseShader* mask = static_cast<BaseShader*>(data.GetLink(10007, _doc, Xbase));
+	InitRenderStruct init(_doc);
+	if (!uvw || !mask || mask->GetType() != Xnoise || mask->InitRender(init) != INITRENDERRESULT::OK)
+		mask = nullptr;
+	finally { if (mask) mask->FreeRender(); };
+	ChannelData channel;
+	channel.t = _doc->GetTime().Get();
+	channel.n = Vector(0, 0, 1);
+	channel.d = Vector(0.0);
+	channel.off = channel.scale = 0.0;
+	channel.texflag = 0;
+	// Only populated with a nonzero keep-away distance.
+	struct Entry { Vector point; Int next; };
+	maxon::BaseArray<Entry> accepted;
+	maxon::HashMap<UInt64, Int> cells;
+	auto cell = [](Int64 x, Int64 y, Int64 z) {
+		return UInt64(x) * 73856093u ^ UInt64(y) * 19349663u ^ UInt64(z) * 83492791u;
+	};
+	Context inner = context;
+	inner.cached = false;
+	for (Int32 i = 0; i < count; ++i)
+	{
+		const Float pick = sample() * total;
+		const Face& f = *std::upper_bound(triangles.GetFirst(), triangles.GetFirst() + triangles.GetCount(), pick,
+			[](Float v, const Face& face) { return v < face.end; });
+		const Float u = Sqrt(sample()), v = sample() * u;
+		const Vector point = f.a + (u - v) * f.ab + v * f.ac;
+		if (mask)
+		{
+			UVWStruct coords;
+			UVWTag::Get(uvw->GetDataAddressR(), f.polygon, coords);
+			channel.p = (1.0 - u) * coords.a + (u - v) * (f.corner == 1 ? coords.b : coords.c) + v * (f.corner == 1 ? coords.c : coords.d);
+			const Float weight = mask->Sample(&channel).GetAverage();
+			if (weight < data.GetFloat(10008) || weight > data.GetFloat(10009, 1.0) || weight < sample())
+				continue;
+		}
+		if (separation > 0.0)
+		{
+			const Int64 x = Int64(Floor(point.x / separation)), y = Int64(Floor(point.y / separation)), z = Int64(Floor(point.z / separation));
+			Bool close = false;
+			for (Int32 k = -1; k <= 1 && !close; ++k)
+				for (Int32 j = -1; j <= 1 && !close; ++j)
+					for (Int32 h = -1; h <= 1 && !close; ++h)
+						if (const auto* bucket = cells.Find(cell(x + h, y + j, z + k)))
+							for (Int n = bucket->GetValue(); n >= 0; n = accepted[n].next)
+								if ((point - accepted[n].point).GetSquaredLength() < separation * separation)
+								{
+									close = true;
+									break;
+								}
+			if (close)
+				continue;
+			const UInt64 key = cell(x, y, z);
+			auto* bucket = cells.Find(key);
+			accepted.Append(Entry{ point, bucket ? bucket->GetValue() : -1 }) iferr_return;
+			if (bucket)
+				bucket->GetValue() = accepted.GetCount() - 1;
+			else
+			{
+				cells.Insert(key, accepted.GetCount() - 1) iferr_return;
+			}
+		}
+		Matrix frame;
+		Vector y = up * (1.0 - align) + f.normal * align;
+		frame.sqmat.v2 = y.IsZero() ? up : !y;
+		frame.sqmat.v1 = !Cross(frame.sqmat.v2, Abs(frame.sqmat.v2.z) < 0.99 ? Vector(0, 0, 1) : Vector(1, 0, 0));
+		frame.sqmat.v3 = Cross(frame.sqmat.v1, frame.sqmat.v2);
+		frame.off = point + frame.sqmat * offset;
+		Prototype& model = children[Int(sample() * children.GetCount())];
+		const Matrix placement = context.transform * frame * local * MatrixScale(model.child->GetAbsScale());
+		if (model.first >= 0)
+		{
+			// A single polygon mesh needs no repeated hierarchy or tag traversal.
+			spkInstance copy = _instances[model.first];
+			StoreMatrix(placement, copy.transform);
+			copy.objectId = UInt32(_instances.GetCount());
+			copy.index = UInt32(i);
+			const UInt32 name = _instanceNames[model.first];
+			_instances.Append(copy) iferr_return;
+			_instanceNames.Append(name) iferr_return;
+			continue;
+		}
+		const Int first = _instances.GetCount();
+		inner.transform = placement * ~model.child->GetMg();
+		inner.index = UInt32(i);
+		Walk(model.child, inner, false) iferr_return;
+		if (_options.shutter <= 0.0 && model.child->IsInstanceOf(Opolygon) && !model.child->GetDeformCache()
+			&& !model.child->GetCache() && !model.child->GetDown() && _instances.GetCount() == first + 1)
+			model.first = first;
+	}
 	return maxon::OK;
 }
 
@@ -1822,6 +1996,25 @@ maxon::Result<void> SceneSync::SendCamera()
 	_cameraOptions = CameraOptions();
 	ReadOctaneCamera(camera, _cameraOptions);
 	ReadCameraTag(camera, _colors, _cameraOptions);
+	// A look composes with the document imager, including its response and gamma.
+	if (_options.look)
+	{
+		auto& post = _cameraOptions.post;
+		post.exposure *= float(Pow(2.0, _options.lookEV));
+		post.contrast *= float(_options.lookContrast);
+		// The engine divides by white and normalizes the gains to unit
+		// luminance. Undo that normalization so tint can also darken a channel.
+		const Vector tint = _colors.ToLinear(_options.lookTint);
+		const Vector luma(0.2126390, 0.7151687, 0.0721923);
+		Vector gains, tinted;
+		for (Int32 k = 0; k < 3; ++k)
+		{
+			gains[k] = 1.0 / maxon::Max(Float(post.whiteBalance[k]), 1e-3);
+			tinted[k] = gains[k] * maxon::Max(tint[k], 0.0);
+			post.whiteBalance[k] = float(1.0 / maxon::Max(tinted[k], 1e-12));
+		}
+		post.exposure *= float(Dot(luma, tinted) / Dot(luma, gains));
+	}
 	if (_cameraOptions.lut != _lutName)
 	{
 		_lutName = _cameraOptions.lut;
