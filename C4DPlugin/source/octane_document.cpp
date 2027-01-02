@@ -109,7 +109,7 @@ struct Channel
 {
 	Int32 color, number, texture, use;
 };
-constexpr Int32 kType = 2509, kDiffuse = 2510, kSpecular = 2513, kMetallic = 2514, kToon = 2515, kUniversal = 2516,
+constexpr Int32 kType = 2509, kDiffuse = 2510, kGlossy = 2511, kSpecular = 2513, kMetallic = 2514, kToon = 2515, kUniversal = 2516,
 	kFilmIndex = 2538, kIndex = 2551, kDispersion = 2552, kEmission = 2557, kDisplacement = 2580, kMedium = 2560,
 	kUseEmission = 2575, kUseMedium = 2576, kUseDisplacement = 2578;
 // A share without a colour of its own, given by a number or a texture.
@@ -323,7 +323,9 @@ public:
 			default: return maxon::OK;
 		}
 		const Int32 type = data.GetInt32(kType, kDiffuse);
-		const Bool glass = type == kSpecular, matte = type == kDiffuse, metal = type == kMetallic, universal = type == kUniversal;
+		const Bool glass = type == kSpecular, matte = type == kDiffuse, universal = type == kUniversal;
+		// An index of one switches Fresnel off: a mirror in the specular colour, the usual way to chrome.
+		const Bool mirror = type == kGlossy && data.GetFloat(kIndex, 1.3) < 1.001, metal = type == kMetallic || mirror;
 		m.ior = float(maxon::Max(data.GetFloat(kIndex, 1.5), 1.0));
 		if (glass)
 		{
@@ -408,7 +410,7 @@ public:
 				Mix(data, { 2611, 2625 }, SPK_PIN_SHEEN_ROUGHNESS, 0.2) iferr_return;
 			}
 			// One index for every colour instead of a colour.
-			if ((metal || m.metallic > 0.0f) && data.GetInt32(2606) == 2)
+			if (!mirror && (metal || m.metallic > 0.0f) && data.GetInt32(2606) == 2)
 			{
 				auto reflectance = [&](Int32 index) {
 					const Float n = data.GetFloat(index), k = data.GetFloat(index + 1);
@@ -976,6 +978,12 @@ private:
 	{
 		Float scaleU = 1.0, scaleV = 1.0, moveU = 0.0, moveV = 0.0, turn = 0.0;
 	};
+	// What lies beyond the picture: again, black, white, its edge or mirrored. White is not known here.
+	static spkWrapMode BorderOf(Int32 mode)
+	{
+		return mode == 1 ? SPK_WRAP_BLACK : mode == 2 || mode == 3 ? SPK_WRAP_CLAMP : mode == 4 ? SPK_WRAP_MIRROR : SPK_WRAP_REPEAT;
+	}
+
 	Placement GetPlacement(const BaseContainer& data, Int32 id) const
 	{
 		Placement p;
@@ -1127,7 +1135,7 @@ private:
 				UInt32 picture = SPK_NONE;
 				if (!tiled)
 				{
-					picture = _sync.GetPicture(file, isData && (own || linear) ? true : linear, SPK_WRAP_REPEAT) iferr_return;
+					picture = _sync.GetPicture(file, isData && (own || linear) ? true : linear, own ? SPK_WRAP_REPEAT : BorderOf(data.GetInt32(1112))) iferr_return;
 				}
 				if (!tiled && picture == SPK_NONE)
 					return Constant(Vector(0.5));
@@ -1659,6 +1667,15 @@ private:
 		// Black stays in place. An inverted picture pushes inwards what it would have raised.
 		d.midLevel = float(maxon::Clamp01((d.invert ? 1.0 : 0.0) + data.GetFloat(2054)));
 		d.levelOfDetail = 1u << UInt32(maxon::ClampValue(data.GetInt32(2051, 10), Int32(8), Int32(13)));
+		// The shift moves everything by a distance, which is another level that stays in place.
+		if (d.height3d > 1e-6f)
+			d.midLevel -= float(data.GetFloat(2053)) / d.height3d;
+		// Older versions of Octane had no direction, so the numbers of the filter are one less there.
+		const Int32 first = data.GetType(2057) == DA_REAL ? 2056 : 2057;
+		const Int32 filter = data.GetInt32(first);
+		target.filter = filter == 1 ? Displacement::Filter::BOX : filter == 2 ? Displacement::Filter::GAUSSIAN : Displacement::Filter::NONE;
+		target.filterRadius = float(data.GetFloat(first + 1, 1.0));
+		target.reduces = true;
 		const Placement place = image ? GetPlacement(picture->GetDataInstanceRef(), 1110) : Placement();
 		float placed[4];
 		Place(place, placed);
@@ -1770,11 +1787,22 @@ maxon::Result<void> TranslateOctaneMaterial(BaseMaterial* material, const Textur
 
 void ReadOctaneObjectTag(BaseObject* op, ObjectOptions& options)
 {
+	// Octane counts to 20, here the last one stands for all from 8 on.
+	if (const BaseContainer* light = FindTag(op, OCT_LIGHT_TAG))
+		options.lightId = maxon::ClampValue(light->GetInt32(1165, 1), Int32(1), Int32(8));
 	const BaseContainer* data = FindTag(op, OCT_OBJECT_TAG);
 	if (!data)
 		return;
 	options.visibility = data->GetFloat(1282, 1.0) <= 0.0 ? 0u : (data->GetBool(1283, true) ? SPK_VISIBLE_CAMERA : 0u) | SPK_VISIBLE_INDIRECT
 		| (data->GetBool(1284, true) ? SPK_VISIBLE_SHADOW : 0u);
+	constexpr Int32 kMaskEnabled = 1327;
+	if (data->GetInt32(1326) == kMaskEnabled)
+	{
+		// Whatever is ticked lights the object.
+		options.lightMask = (data->GetBool(1329, true) ? 0u : 1u << SPK_LIGHT_ID_SUN) | (data->GetBool(1330, true) ? 0u : 1u << SPK_LIGHT_ID_ENVIRONMENT);
+		for (Int32 i = 0; i < 8; ++i)
+			options.lightMask |= data->GetBool(1331 + i, true) ? 0u : 1u << i;
+	}
 	if (data->GetBool(1303))
 	{
 		// Thickness is measured across.
@@ -1918,6 +1946,7 @@ Bool ReadOctaneLight(BaseObject* op, Float area, OctaneLight& light)
 		color = texture->GetType() == OCT_RGB ? t.GetVector(1200) : texture->GetType() == OCT_FLOAT ? Vector(t.GetFloat(1080)) : Vector(1.0);
 	}
 	light.radiance = color * (exitance / PI);
+	light.twoSided = data->GetBool(1172);
 	light.visible = data->GetBool(1163, true) && data->GetFloat(1162, 1.0) > 0.0 && data->GetFloat(1158, 1.0) > 0.0;
 	return true;
 }
@@ -2002,9 +2031,9 @@ namespace
 struct ImagerIds
 {
 	Int32 exposure, gamma, film, vignetting, saturation, saturateToWhite, whiteBalance, compression, gammaFirst;
-	Int32 post, bloom, glare, rays, angle;
+	Int32 post, bloom, glare, rays, angle, cutoff;
 };
-constexpr ImagerIds kCameraImager = { 1424, 1427, 1428, 1429, 1430, 1435, 1436, 1454, 1471, 1520, 1521, 1522, 1523, 1524 };
+constexpr ImagerIds kCameraImager = { 1424, 1427, 1428, 1429, 1430, 1435, 1436, 1454, 1471, 1520, 1521, 1522, 1523, 1524, 1539 };
 constexpr ImagerIds kDocumentImager = { 3041, 3044, 3045, 3046, 3047, 3052, 3053, 3054, 3056, 3101, 3100, 3104, 3105, 3102 };
 
 void ReadImager(const BaseContainer& data, const ImagerIds& id, spkPostSettings& post)
@@ -2039,6 +2068,7 @@ void ReadPost(const BaseContainer& data, const ImagerIds& id, spkPostSettings& p
 	post.bloom = float(1.0 - Exp(-power / 80.0));
 	post.glow = float(maxon::Clamp01(power * glare * 0.0004));
 	post.veil = float(maxon::Clamp01(power * glare * 0.0055));
+	post.bloomCutoff = float(maxon::Max(id.cutoff ? data.GetFloat(id.cutoff) : 0.0, 0.0));
 }
 
 constexpr Int32 kOwnSettings = 1005;    // the render settings hold a kernel of their own
@@ -2064,6 +2094,15 @@ void ReadOctaneCamera(BaseObject* camera, CameraOptions& options)
 	options.depthOfField = options.lensRadius > 0.0;
 	options.autoFocus = data->GetBool(1419);
 	options.apertureAspect = maxon::Max(data->GetFloat(1459, 1.0), 0.01);
+	if (!options.autoFocus)
+		options.focusDistance = maxon::Max(data->GetFloat(1418), 0.0);
+	// A rounded opening has no corners whatever their number.
+	if (data->GetFloat(1476, 1.0) < 0.5)
+	{
+		options.blades = maxon::ClampValue(data->GetInt32(1474, 6), Int32(3), Int32(64));
+		options.bladeRotation = data->GetFloat(1475);
+	}
+	options.distortion = data->GetFloat(1443);
 }
 
 Bool ReadOctaneKernel(const BaseDocument* doc, OctaneKernel& kernel)

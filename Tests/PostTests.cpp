@@ -270,6 +270,13 @@ void testBloom()
 	const auto bloom = process(s, settings);
 	expectNear("bloom moves light without creating it", mean(bloom, 1) / mean(plain, 1), 1.0, 0.05);
 	expect(bloom[(64 * 128 + 80) * 4] > 0.01 && plain[(64 * 128 + 80) * 4] == 0, "light spreads around the source", bloom[(64 * 128 + 80) * 4], 0.1);
+	settings.bloomCutoff = 1e4f;
+	const auto kept = process(s, settings);
+	expect(kept[(64 * 128 + 80) * 4] == 0 && std::abs(mean(kept, 1) / mean(plain, 1) - 1.0) < 1e-3, "light below the cutoff stays where it is", kept[(64 * 128 + 80) * 4], 0);
+	settings.bloomCutoff = 1e-4f;
+	const auto all = process(s, settings);
+	expectNear("and a low one lets everything through", all[(64 * 128 + 80) * 4] / bloom[(64 * 128 + 80) * 4], 1.0, 0.02);
+	settings.bloomCutoff = 0;
 	settings.bloom = 0;
 	settings.glow = 0.1f;
 	const auto glow = process(s, settings);

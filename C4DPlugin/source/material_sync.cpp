@@ -2,9 +2,11 @@
 
 #include "collect.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <string>
+#include <vector>
 
 #include "node_materials.h"
 #include "octane_document.h"
@@ -247,6 +249,92 @@ maxon::Result<void> MaterialSync::StoreHeights(UInt64 key, maxon::BaseArray<floa
 	return maxon::OK;
 }
 
+// The weights that turn a picture into the map of Octane: the texels of a larger picture are averaged, then comes the filter.
+static std::vector<float> HeightKernel(const Displacement& target, Int32 size)
+{
+	std::vector<float> kernel{ 1.0f };
+	if (!target.reduces || target.values.levelOfDetail == 0)
+		return kernel;
+	const double texel = double(size) / target.values.levelOfDetail;        // in pixels of the picture
+	// How much of pixel i lies within a box around the middle.
+	auto box = [](double half) {
+		std::vector<double> weights;
+		for (int i = 0; i == 0 || i - 0.5 < half; ++i)
+			weights.push_back(std::min(half, i + 0.5) - std::max(-half, i - 0.5));
+		return weights;     // the right half
+	};
+	auto combine = [](const std::vector<double>& a, const std::vector<double>& b) {
+		const int na = int(a.size()) - 1, nb = int(b.size()) - 1;
+		std::vector<double> sum(size_t(na + nb + 1));
+		for (int i = 0; i <= na + nb; ++i)
+			for (int k = -nb; k <= nb; ++k)
+				if (std::abs(i - k) <= na)
+					sum[i] += a[size_t(std::abs(i - k))] * b[size_t(std::abs(k))];
+		return sum;
+	};
+	std::vector<double> half{ 1.0 };
+	if (texel > 1.0)
+		half = box(0.5 * texel);
+	const double radius = std::min(double(target.filterRadius), 20.0) * texel;
+	if (target.filter == Displacement::Filter::BOX)
+		half = combine(half, box(radius + 0.5 * texel));
+	else if (target.filter == Displacement::Filter::GAUSSIAN)
+	{
+		std::vector<double> weights;
+		for (int i = 0; i == 0 || i <= radius * 1.5; ++i)
+			weights.push_back(std::exp(-2.0 * i * i / std::max(radius * radius, 1e-6)));
+		half = combine(half, weights);
+	}
+	while (half.size() > 1 && half.back() < half[0] * 1e-3)
+		half.pop_back();
+	double sum = half[0];
+	for (size_t i = 1; i < half.size(); ++i)
+		sum += 2.0 * half[i];
+	kernel.assign(half.size() * 2 - 1, 0.0f);
+	for (size_t i = 0; i < half.size(); ++i)
+		kernel[half.size() - 1 + i] = kernel[half.size() - 1 - i] = float(half[i] / sum);
+	return kernel;
+}
+
+// Applies it along rows and columns. The picture repeats beyond its borders.
+static maxon::Result<void> SmoothHeights(maxon::BaseArray<float>& pixels, Int32 width, Int32 height, const std::vector<float>& across, const std::vector<float>& down)
+{
+	iferr_scope;
+	if (across.size() > 1)
+	{
+		const Int32 half = Int32(across.size() / 2);
+		std::vector<float> row(size_t(width) + across.size());
+		for (Int32 y = 0; y < height; ++y)
+		{
+			float* line = &pixels[Int(y) * width];
+			for (Int32 x = 0; x < Int32(row.size()); ++x)
+				row[size_t(x)] = line[((x - half) % width + width) % width];
+			std::fill_n(line, width, 0.0f);
+			for (size_t k = 0; k < across.size(); ++k)
+				for (Int32 x = 0; x < width; ++x)
+					line[x] += across[k] * row[size_t(x) + k];
+		}
+	}
+	if (down.size() > 1)
+	{
+		const Int32 half = Int32(down.size() / 2);
+		maxon::BaseArray<float> source;
+		source.CopyFrom(pixels) iferr_return;
+		for (Int32 y = 0; y < height; ++y)
+		{
+			float* line = &pixels[Int(y) * width];
+			std::fill_n(line, width, 0.0f);
+			for (Int32 k = 0; k < Int32(down.size()); ++k)
+			{
+				const float* from = &source[Int(((y + k - half) % height + height) % height) * width];
+				for (Int32 x = 0; x < width; ++x)
+					line[x] += down[size_t(k)] * from[x];
+			}
+		}
+	}
+	return maxon::OK;
+}
+
 maxon::Result<void> MaterialSync::LoadHeights(const Filename& name, Displacement& target)
 {
 	iferr_scope;
@@ -266,6 +354,11 @@ maxon::Result<void> MaterialSync::LoadHeights(const Filename& name, Displacement
 	LocalFileTime time;
 	if (GeGetFileTime(path, GE_FILETIME_MODIFIED, &time))
 		key = HashBytes(&time, SIZEOF(time), key);
+	if (target.reduces)
+	{
+		const float how[] = { float(target.filter), target.filterRadius, float(target.values.levelOfDetail) };
+		key = HashBytes(how, SIZEOF(how), key);
+	}
 	if (FindHeights(key, target))
 		return maxon::OK;
 	AutoAlloc<BaseBitmap> bitmap;
@@ -295,6 +388,10 @@ maxon::Result<void> MaterialSync::LoadHeights(const Filename& name, Displacement
 			else
 				std::memcpy(out, color, sizeof(color));
 		}
+	}
+	if (channels == 1)
+	{
+		SmoothHeights(pixels, width, height, HeightKernel(target, width), HeightKernel(target, height)) iferr_return;
 	}
 	return StoreHeights(key, std::move(pixels), width, height, target);
 }

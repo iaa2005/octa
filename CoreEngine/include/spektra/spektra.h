@@ -671,6 +671,7 @@ typedef struct spkPostSettings
 	float veil;                     /* 0..1: share of the light of the whole picture that lies over every part of it */
 	float glow;                     /* 0..1: light brighter than white by far adds this much of itself at every scale */
 	uint32_t linearResponse;        /* with no film, filmGamma alone defines the values shown on an sRGB screen */
+	float bloomCutoff;              /* only light about this bright, after the exposure, is spread; 0: all of it */
 } spkPostSettings;
 
 typedef struct spkStats

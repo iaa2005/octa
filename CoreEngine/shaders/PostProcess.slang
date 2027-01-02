@@ -172,6 +172,12 @@ struct Pass
 		return total > 0.0 ? float4(sum / total, sumVariance / (total * total)) : center;
 	}
 
+	// What is bright enough to be spread.
+	float4 bright(float4 value)
+	{
+		return k.glowCutoff > 0.0 ? value * smoothstep(0.7 * k.glowCutoff, 1.1 * k.glowCutoff, max(max(value.x, value.y), value.z)) : value;
+	}
+
 	float4 sampleSource(float2 uv) { return sampleLevel(k.source, uv); }
 
 	float4 sampleLevel(float4* level, float2 uv)
@@ -185,8 +191,8 @@ struct Pass
 		{
 			int2 s = clamp(base + int2(o & 1, o >> 1), int2(0), size2 - 1);
 			float4 value = level[s.y * size2.x + s.x];
-			if (k.glowCutoff > 0.0)
-				value *= smoothstep(0.7 * k.glowCutoff, 1.1 * k.glowCutoff, max(max(value.x, value.y), value.z));
+			if (k.mode == kPostDown)
+				value = bright(value);
 			r += ((o & 1) != 0 ? f.x : 1.0 - f.x) * ((o >> 1) != 0 ? f.y : 1.0 - f.y) * value;
 		}
 		return r;
@@ -261,7 +267,7 @@ struct Pass
 			glow += k.veilStrength / float(max(count, 1u)) * sum;
 		}
 		if (k.bloomStrength > 0.0)
-			c = lerp(c, k.bloom[i].xyz, k.bloomStrength);
+			c += k.bloomStrength * (k.bloom[i].xyz - bright(float4(c, 0.0)).xyz);
 		if (k.glareStrength > 0.0)
 			c = lerp(c, k.glare[i].xyz, k.glareStrength);
 		c = (c + glow) * (k.whiteBalance.xyz * k.whiteBalance.w);
@@ -334,7 +340,7 @@ void postProcess(uint3 id : SV_DispatchThreadID)
 		case kPostRemodulate: result = float4(k.source[i].xyz * pass.modulation(i), k.film[i].w / k.samples); break;
 		case kPostResolve: result = float4(xyzToRgb(k.film[i].xyz / k.samples), k.film[i].w / k.samples); break;
 		case kPostDown: result = pass.tent(p); break;
-		case kPostUp: result = k.share < 0.0 ? pass.tent(p) + (k.bloom != nullptr ? k.bloom[i] : float4(0.0)) : lerp(pass.tent(p), k.bloom[i], k.share); break;
+		case kPostUp: result = k.share < 0.0 ? pass.tent(p) + (k.bloom != nullptr ? k.bloom[i] : float4(0.0)) : lerp(pass.tent(p), pass.bright(k.bloom[i]), k.share); break;
 		case kPostStreak: result = pass.streak(p); break;
 		case kPostImager: result = pass.imager(p); break;
 		case kPostSurround:

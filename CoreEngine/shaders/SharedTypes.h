@@ -566,7 +566,7 @@ struct PostConstants
 	uint filmStock;                 // 0: none
 	float filmGamma;
 	float saturateToWhite;
-	float glowCutoff;               // down: darker light is left out; 0: none
+	float glowCutoff;               // down, up and imager: darker light is not spread; 0: all is
 	float glowStrength;
 	float share;                    // up: of the finer level; negative: the levels are added
 	float filmExposure;

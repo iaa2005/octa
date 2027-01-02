@@ -19,6 +19,7 @@ struct OctaneLight
 {
 	Vector radiance;                // linear
 	Bool visible = true;            // to the camera
+	Bool twoSided = false;
 };
 struct OctaneDaylight
 {

@@ -430,8 +430,10 @@ private:
 		}
 		if (divisor > 1 && samples > 0 && now - lastChange > (reduction == 0 ? kQuiet : kQuietFixed))
 		{
-			// Every step shows about four times as many pixels. The last picture stays until the next is there.
-			Apply(reduction == 0 && divisor > 3 ? divisor / 2 : 1);
+			// The last picture stays until the next is there. One step between only where the full size takes long.
+			constexpr Float kLong = 800.0;      // milliseconds
+			const Float whole = _speed > 0.0 ? Float(full.width) * Float(full.height) / _speed : 0.0;
+			Apply(reduction == 0 && divisor > 3 && whole > kLong ? 2 : 1);
 			lastChange = now;
 		}
 	}
@@ -876,6 +878,8 @@ private:
 	Float64 _drawTime = 0.0;
 
 	Int32 _syncs = 0, _restarts = 0;
+	Float64 _reliefSince = 0.0;     // since when finished relief waits for the rest
+	Bool _takeRelief = false;       // all of it is there
 	Int32 _geometryRead = 0, _geometrySent = 0, _geometryRefitted = 0;
 	Float _syncTime = 0.0;
 	spektra::SyncStats _lastSync;
@@ -2173,8 +2177,9 @@ maxon::Result<void> LiveViewerDialog::Synchronize(BaseDocument* doc)
 	iferr_scope;
 	const Float64 now = GeGetMilliSeconds();
 	// The first look at a scene is never held back.
-	const Bool moved = _dirty && (!(_hold & HOLD_ALL) || _settings.width == 0);
-	_dirty = false;
+	const Bool onlyRelief = _takeRelief && !_dirty && !_restart;
+	const Bool moved = (_dirty || _takeRelief) && (!(_hold & HOLD_ALL) || _settings.width == 0);
+	_dirty = _takeRelief = false;
 	_options = spektra::ReadDocumentOptions(doc);
 	if (!_motionBlur)
 		_options.sync.shutter = 0.0;
@@ -2201,7 +2206,8 @@ maxon::Result<void> LiveViewerDialog::Synchronize(BaseDocument* doc)
 		{
 			_lastSync = stats;
 			_restart = true;
-			_thread.interactive = true;
+			// Nobody waits for new relief: the last picture stays until the next one is there in its full size.
+			_thread.interactive = !onlyRelief;
 			_thread.lastChange = now;
 		}
 	}
@@ -2314,17 +2320,24 @@ void LiveViewerDialog::Timer(const BaseContainer& msg)
 			}
 			_error = _thread.error;
 		}
+		// Relief is taken over all at once: every object on its own would start the picture again.
+		constexpr Float64 kReliefPatience = 5000.0;
+		const Bool relief = !(_hold & (HOLD_ALL | HOLD_GEOMETRY)) && _sync->HasRelief();
+		if (!relief)
+			_reliefSince = 0.0;
+		else if (_reliefSince == 0.0)
+			_reliefSince = now;
+		_takeRelief = relief && (_sync->GetPendingRelief() == 0 || now - _reliefSince > kReliefPatience);
 		// The viewport evaluates and draws the document in threads of its own. Reading the scene
 		// has to wait for them, or stop them when they take long; anything else corrupts memory.
 		Bool free = true;
-		if (_dirty && CheckIsRunning(CHECKISRUNNING::VIEWDRAWING))
+		if ((_dirty || _takeRelief) && CheckIsRunning(CHECKISRUNNING::VIEWDRAWING))
 		{
 			if (_waitingSince == 0.0)
 				_waitingSince = now;
 			free = now - _waitingSince > 150.0;
 		}
-		_dirty |= !(_hold & (HOLD_ALL | HOLD_GEOMETRY)) && _sync->HasRelief();
-		if (free && (_dirty || _restart))
+		if (free && (_dirty || _takeRelief || _restart))
 		{
 			_thread.hold.StoreRelease(true);
 			Bool locked = _thread.engineLock.AttemptLock();
@@ -2340,8 +2353,8 @@ void LiveViewerDialog::Timer(const BaseContainer& msg)
 			}
 			if (locked)
 			{
-				const Bool interrupted = _dirty && CheckIsRunning(CHECKISRUNNING::VIEWDRAWING);
-				if (_dirty)
+				const Bool interrupted = (_dirty || _takeRelief) && CheckIsRunning(CHECKISRUNNING::VIEWDRAWING);
+				if (_dirty || _takeRelief)
 					StopAllThreads();
 				_waitingSince = 0.0;
 				iferr (Synchronize(doc))

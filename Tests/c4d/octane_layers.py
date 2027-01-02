@@ -130,6 +130,8 @@ def layers():
     fuzzy = level(lambda doc: octane(doc, UNIVERSAL, {**BLACK, 2604: True, 2624: 1.0, 2611: 0.5}))
     check("sheen brightens", fuzzy > plain + 0.02, (plain, fuzzy))
     glossy = {2515: c4d.Vector(0), 2522: c4d.Vector(1), 2532: 0.4, 2551: 3.0}
+    chrome = level(lambda doc: octane(doc, GLOSSY, {2515: c4d.Vector(0), 2522: c4d.Vector(0), 2523: 0.8, 2532: 0.0, 2551: 1.0}))
+    near("an index of one makes a mirror", chrome, 0.8, 0.03)
     round_, wide = (ball(lambda doc: octane(doc, GLOSSY, {**glossy, 2597: True, 2590: a})) for a in (0.0, 0.9))
 
     def shape(image):

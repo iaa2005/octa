@@ -17,7 +17,8 @@ foreach ($name in $names) { Remove-Item (Join-Path $Build "c4d_$name.log") -Erro
 $env:SPEKTRA_TEST_FOLDER = $Folder
 $env:SPEKTRA_TEST_OUTPUT = $Build
 $env:SPEKTRA_TESTS = $Tests
-$modules = '"g_additionalModulePath=' + $Build + '\plugin\' + $Configuration + ';' + $PSScriptRoot + '\autotest"'
+# Preferences of their own keep an installed Octa, and everything else somebody has added, out of the tests.
+$modules = @('"g_additionalModulePath=' + $Build + '\plugin\' + $Configuration + ';' + $PSScriptRoot + '\autotest"', ('"g_prefsPath=' + $Build + '\c4d_prefs"'))
 $process = Start-Process -FilePath (Join-Path $Cinema4D 'Cinema 4D.exe') -ArgumentList $modules -PassThru
 $end = (Get-Date).AddSeconds($Seconds)
 while ((Get-Date) -lt $end -and -not $process.HasExited -and -not (Test-Path $done)) { Start-Sleep -Milliseconds 300 }

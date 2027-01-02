@@ -16,6 +16,10 @@ struct Displacement
 	UInt64 key = 0;                 // identifies pixels and parameters; 0: none
 	Filename picture;               // only when files are recorded or kept
 	Bool linear = true;             // otherwise the picture holds sRGB values
+	// How Octane smooths heights, in texels of its map with levelOfDetail texels on a side.
+	enum class Filter { NONE, BOX, GAUSSIAN } filter = Filter::NONE;
+	float filterRadius = 0.0f;
+	Bool reduces = false;           // a larger picture is averaged to that map first
 
 	Bool IsUsed() const { return key != 0; }
 };

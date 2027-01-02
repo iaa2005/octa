@@ -905,7 +905,7 @@ maxon::Result<void> SceneSync::ReadPolygons(PolygonObject* op, const maxon::Base
 	return maxon::OK;
 }
 
-Bool SceneSync::GetDisplacementView(PolygonObject* op, const Matrix& world, spkDisplacementView& view, UInt64& stamp) const
+Bool SceneSync::GetDisplacementView(UInt64 key, PolygonObject* op, const Matrix& world, spkDisplacementView& view, UInt64& stamp)
 {
 	// The keys of motion blur need the same points.
 	BaseObject* camera = _options.pictureWidth > 0 && _options.pictureHeight > 0 && _options.shutter <= 0.0 ? FindCamera(_doc, _view) : nullptr;
@@ -942,10 +942,14 @@ Bool SceneSync::GetDisplacementView(PolygonObject* op, const Matrix& world, spkD
 	const Float radius = maxon::Max((world.sqmat * op->GetRad()).GetLength(), 1e-3);
 	const Vector way = ~camera->GetMg() * (world * op->GetMp());
 	const Float distance = perspective ? maxon::Max(way.GetLength() / radius, 0.05) : 1.0;
-	stamp = Combine(stamp, UInt64(Int64(Floor(Ln(distance / view.pixel) / 0.4))));
+	const Float detail = Ln(distance / view.pixel);
+	// Compared with the view it was last built for, so that it never goes back and forth around a limit.
+	ReliefView& last = _reliefViews[key];
+	if (last.detail == 0.0 || Abs(detail - last.detail) > 0.4 || (perspective && distance < 2.0 && (way - last.way).GetLength() > 0.25 * radius))
+		last = { way, detail };
+	stamp = Combine(stamp, HashBytes(&last.detail, SIZEOF(last.detail)));
 	if (perspective && distance < 2.0)
-		for (Int32 i = 0; i < 3; ++i)
-			stamp = Combine(stamp, UInt64(Int64(Floor(way[i] / (0.25 * radius)))));
+		stamp = Combine(stamp, HashBytes(&last.way, SIZEOF(last.way)));
 	return true;
 }
 
@@ -1035,7 +1039,7 @@ maxon::Result<void> SceneSync::AddPolygons(PolygonObject* op, const Context& con
 	for (const spkDisplacement* d : displacements)
 		seen |= d && d->levelOfDetail > 0;
 	UInt64 viewStamp = 0;
-	seen = seen && GetDisplacementView(op, world, view, viewStamp);
+	seen = seen && GetDisplacementView(context.key, op, world, view, viewStamp);
 
 	// Scenes of Octane count on the projection of the texture tag, such as a box around the object.
 	maxon::BaseArray<Projection> projections;
@@ -1733,7 +1737,7 @@ maxon::Result<void> SceneSync::AddOctaneVolume(BaseObject* op, const Context& co
 		stamp = HashBytes(&time, SIZEOF(time), stamp);
 	const BaseContainer& data = op->GetDataInstanceRef();
 	const Bool generated = data.GetInt32(10031) == 1;
-	const auto* shader = static_cast<const BaseShader*>(data.GetLink(10002, op->GetDocument(), Xbase));
+	auto* shader = static_cast<BaseShader*>(data.GetLink(10002, op->GetDocument(), Xbase));
 	if (generated)
 	{
 		stamp = Combine(stamp, DirtyOf(op));
@@ -1748,12 +1752,23 @@ maxon::Result<void> SceneSync::AddOctaneVolume(BaseObject* op, const Context& co
 		if (size.GetMin() <= 0.0)
 			return maxon::OK;
 		const Float spacing = maxon::Max(data.GetFloat(10033, 1.0), 0.001);
-		const Int32 n = Int32(maxon::ClampValue(Ceil(size.GetMax() / spacing), 64.0, 256.0));
 		const Float feather = data.GetFloat(10010), gamma = maxon::Max(data.GetFloat(10045, 1.0), 0.001);
 		const Int32 coordinates = data.GetInt32(10044, 1);
 		const Int32 type = shader ? shader->GetType() : 0;
 		const BaseContainer& texture = shader ? shader->GetDataInstanceRef() : data;
 		const Bool noise = type == 1033698 || type == 1058853 || type == 1029522;
+		// Cinema 4D knows its own shaders best.
+		InitRenderStruct init(_doc);
+		const Bool sampled = shader && !noise && type != 1029506 && type != 1029504 && shader->InitRender(init) == INITRENDERRESULT::OK;
+		finally
+		{
+			if (sampled)
+				shader->FreeRender();
+		};
+		ChannelData channel = {};
+		channel.n = Vector(0, 1, 0);
+		channel.t = _doc->GetTime().Get();
+		const Int32 n = Int32(maxon::ClampValue(Ceil(size.GetMax() / spacing), 64.0, sampled ? 96.0 : 160.0));
 		const Float constant = type == 1029506 ? texture.GetFloat(1080) : type == 1029504 ? texture.GetVector(1200).GetAverage() : 1.0;
 		const Bool cinema = type == 1058853;
 		const Float frequency = cinema ? 1.0 / maxon::Max(texture.GetFloat(2006, 1.0), 0.001) : 1.0;
@@ -1784,6 +1799,12 @@ maxon::Result<void> SceneSync::AddOctaneVolume(BaseObject* op, const Context& co
 								weight *= 0.5;
 							}
 							value /= sum;
+						}
+						else if (sampled)
+						{
+							channel.p = uv;
+							// Octane gets such shaders as pictures with a gamma.
+							value = Pow(maxon::Max(shader->Sample(&channel).GetAverage(), 0.0), 2.2);
 						}
 						value = Pow(maxon::Max(value, 0.0), gamma);
 						if (feather > 0.0)
@@ -1945,7 +1966,7 @@ maxon::Result<void> SceneSync::AddLight(BaseObject* op, const Context& context)
 	const Int32 shape = type == LIGHT_TYPE_TUBE ? LIGHT_AREADETAILS_SHAPE_LINE
 		: GetInt(op, LIGHT_AREADETAILS_SHAPE, LIGHT_AREADETAILS_SHAPE_RECTANGLE);
 	const Bool flat = shape == LIGHT_AREADETAILS_SHAPE_RECTANGLE || shape == LIGHT_AREADETAILS_SHAPE_DISC;
-	build.values.flags = SPK_MATERIAL_EMIT_FRONT;
+	build.values.flags = fromOctane && octane.twoSided ? 0u : SPK_MATERIAL_EMIT_FRONT;
 	const Bool hiddenLamp = fromOctane && !octane.visible;
 	if (hiddenLamp)
 	{
@@ -2294,7 +2315,7 @@ maxon::Result<spkCamera> SceneSync::ReadCamera(BaseObject* camera)
 	Store(!m.sqmat.v2, 1.0, c.up);
 	Store(!m.sqmat.v3, 1.0, c.forward);
 	c.apertureTexture = SPK_NONE;
-	c.focusDistance = float(maxon::Max(GetFloat(camera, CAMERAOBJECT_TARGETDISTANCE, 1000.0), 1e-3));
+	c.focusDistance = float(maxon::Max(_cameraOptions.focusDistance > 0.0 ? _cameraOptions.focusDistance : GetFloat(camera, CAMERAOBJECT_TARGETDISTANCE, 1000.0), 1e-3));
 	if (_cameraOptions.panorama)
 		c.projection = SPK_SPHERICAL;
 	else if (GetInt(camera, CAMERA_PROJECTION, Pperspective) == Pperspective)

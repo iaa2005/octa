@@ -122,7 +122,7 @@ void ReadCameraTag(BaseObject* camera, const ColorSpace& colors, CameraOptions& 
 	options.depthOfField = data.GetBool(SPEKTRA_CAMERA_DOF);
 	options.autoFocus = false;
 	options.fStop = data.GetFloat(SPEKTRA_CAMERA_FSTOP);
-	options.lensRadius = 0.0;
+	options.lensRadius = options.focusDistance = 0.0;
 	options.blades = data.GetInt32(SPEKTRA_CAMERA_BLADES);
 	options.bladeRotation = data.GetFloat(SPEKTRA_CAMERA_BLADE_ROTATION);
 	options.apertureAspect = data.GetFloat(SPEKTRA_CAMERA_APERTURE_ASPECT);

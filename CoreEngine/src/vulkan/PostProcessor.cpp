@@ -199,6 +199,7 @@ void PostProcessor::run(const PostInput& input, const LiveFilm* live, uint32_t w
 
 	// Spreads light over all scales alike. The result is either an average of the levels or, for a glow,
 	// their sum without the picture itself.
+	const float bloomCutoff = std::max(settings.bloomCutoff, 0.0f) / std::max(settings.exposure, 1e-6f);
 	auto spread = [&](const Buffer* target, bool added) {
 		const size_t count = levels_.size();
 		for (size_t i = 0; i < count; ++i)
@@ -208,8 +209,8 @@ void PostProcessor::run(const PostInput& input, const LiveFilm* live, uint32_t w
 			pass.sourceHeight = i ? levels_[i - 1].height : height;
 			pass.width = levels_[i].width;
 			pass.height = levels_[i].height;
-			if (added && i == 0)
-				pass.glowCutoff = 2.0f / std::max(settings.exposure, 1e-6f);
+			if (i == 0)
+				pass.glowCutoff = added ? 2.0f / std::max(settings.exposure, 1e-6f) : bloomCutoff;
 		}
 		if (!target)
 			return;     // only the levels were asked for
@@ -229,6 +230,7 @@ void PostProcessor::run(const PostInput& input, const LiveFilm* live, uint32_t w
 		pass.sourceWidth = levels_[0].width;
 		pass.sourceHeight = levels_[0].height;
 		pass.bloom = added ? 0 : work_[resultIndex].address();
+		pass.glowCutoff = added ? 0.0f : bloomCutoff;
 		pass.share = added ? -1.0f : 1.0f / float(count + 1);
 	};
 	if (settings.bloom > 0.0f || settings.glow > 0.0f || settings.veil > 0.0f)
@@ -290,6 +292,7 @@ void PostProcessor::run(const PostInput& input, const LiveFilm* live, uint32_t w
 	imager.bloom = bloom_.address();
 	imager.glare = glare_.address();
 	imager.bloomStrength = levels_.empty() ? 0.0f : std::clamp(settings.bloom, 0.0f, 1.0f);
+	imager.glowCutoff = bloomCutoff;
 	imager.glow = glow_.address();
 	if (settings.veil > 0.0f && !levels_.empty())
 	{

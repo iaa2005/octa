@@ -5,6 +5,8 @@
 // the final renderer, which syncs once, and the Live Viewer, which syncs on every change.
 #pragma once
 
+#include <map>
+
 #include "relief_worker.h"
 #include "material_sync.h"
 #include "octane_document.h"
@@ -192,7 +194,7 @@ private:
 	// Gives the engine another mesh for an object.
 	maxon::Result<void> SendMesh(UInt64 key, Geometry& geometry, const spkMeshDesc& mesh, Bool deformable);
 	// How the camera sees an object of this matrix; false when that does not matter.
-	Bool GetDisplacementView(PolygonObject* op, const Matrix& world, spkDisplacementView& view, UInt64& stamp) const;
+	Bool GetDisplacementView(UInt64 key, PolygonObject* op, const Matrix& world, spkDisplacementView& view, UInt64& stamp);
 	maxon::Result<void> AddPrimitiveSphere(const Matrix& transform, const Context& context, UInt32 material);
 	maxon::Result<void> AddCurves(const maxon::BaseArray<float>& points, const maxon::BaseArray<UInt32>& segments, UInt32 degree,
 		UInt32 segmentsPerStrand, const Context& context, UInt32 material);
@@ -231,6 +233,9 @@ private:
 
 	maxon::HashMap<UInt64, maxon::UniqueRef<Geometry>> _geometries;
 	ReliefWorker _relief;
+	// From where the relief of an object was last wanted: direction and distance, and the size of a pixel there.
+	struct ReliefView { Vector way; Float detail = 0.0; };
+	std::map<UInt64, ReliefView> _reliefViews;
 	UInt32 _unitSphere = SPK_NONE;
 	maxon::BaseArray<spkInstance> _instances;
 	maxon::BaseArray<UInt32> _materialTable;

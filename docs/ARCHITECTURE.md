@@ -194,7 +194,9 @@ How the values are meant was measured: eight scenes of several artists were rend
 
 A view that the scene was not made for can be black: film, gamma and bloom belong to the camera. On ship 2 the picture of Octane was taken apart into the light of every lamp, the sky and the glow; the strengths agree, and what lifts its dark parts is the bloom of the bright sky. The viewer therefore has an automatic exposure of its own.
 
-Known gaps: material layers and layered materials, fog from textures, particles of the system of Cinema 4D 2024.4 and later, light masks, animated pictures, the tint of films that are not neutral. Post work that authors did in Photoshop is of course not in the scene.
+Also read: the filter, the shift and the averaging of displacement maps, light masks, the focal depth, the cutoff of the bloom, and an index of one in glossy materials, which makes a mirror. Shaders of Cinema 4D that give the density of a fog box are raised to the power 2.2: Octane gets them as pictures with a gamma, and the haze in finished pictures agrees with that.
+
+Known gaps: pictures and gradients on lamps (they count as white), the alpha type of pictures, the direction of displacement, rotations about X and Y in transforms, lens flares, light beams and the fog of the camera, frames of movie files, the tint of films that are not neutral. Post work that authors did in Photoshop is of course not in the scene.
 
 ## Mix Material and relief
 
